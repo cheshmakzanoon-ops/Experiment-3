@@ -1,4 +1,5 @@
 import { RUNWAY_RUBBER as R } from '../../simulation/open-world/airfield-layout.ts';
+import { ROAD_CLASSES } from '../../simulation/open-world/region-data.ts';
 import * as T from 'three';
 import type { TrackPoint } from '../../simulation/track.ts';
 import { trackPoint } from '../../simulation/track.ts';
@@ -248,6 +249,28 @@ float festivalGrain = 0.0;
   float edgeDust = smoothstep(halfRoad - edgeWidth - footprint.x, halfRoad - 0.025 + footprint.x, abs(q.x));
   edgeDust *= admission * max(roadUse, circuitUse) * (0.55 + 0.45 * age);
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.17, 1.105, 0.99), edgeDust * 0.6);
+
+  // The divided-width carriageway has a separately rolled hard shoulder.
+  // A narrow longitudinal joint, milled warning slots and a broken gravel
+  // margin continue along it. Integrate each slot across the pixel width
+  // before reducing it to the area average on a distant bend.
+  float shoulder=abs(q.x)-halfRoad;
+  if (roadUse>.5 && halfRoad>lanePitch*1.65 && shoulder>.0) {
+    float width=${f(ROAD_CLASSES.highway.shoulder)};
+    float phase=fract(q.y/.317)-.5;
+    float px=max(.001,footprint.y/.317);
+    float reach=clamp((min(.19,phase+.5*px)-max(-.19,phase-.5*px))/px,0.,1.);
+    float slots=mix(reach,.38,smoothstep(.29,1.,px));
+    float strip=1.-smoothstep(.105,.153+footprint.x,abs(shoulder-.27));
+    float chatter=strip*slots*admission*(1.-smoothstep(.16,.66,footprint.x));
+    float joint=1.-smoothstep(.006,.02+footprint.x,abs(shoulder-.047));
+    float salt=owNoise(vec2(q.y*1.73,seed+q.x*3.83));
+    float grain=festivalGrain*.41 + .135*(salt-.5);
+    float fringe=smoothstep(width-.38,width+.074,shoulder+grain+.29*(wearNoise-.5));
+    diffuseColor.rgb*=1.16-.46*chatter-.36*joint+.13*(wearNoise-.5);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.138,.125,.094)*(1.+grain)*(1.-.26*wet),fringe*.81);
+    festivalRelief-=.007*chatter+.003*joint;
+  }
 
   // Sparse independently sized utility/resurfacing patches. A bounded
   // rectangle has a fine chipped edge and a separate darker bitumen seal.

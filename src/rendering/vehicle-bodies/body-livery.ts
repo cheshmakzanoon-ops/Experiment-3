@@ -29,6 +29,8 @@ export interface LayerFrame {
   half: number;
   /** Optional ends (metres) of a pressed, tapered bonnet insert. */
   bonnetInset?: readonly [number, number];
+  /** Let the lower band rise into a mid-engine car's rear inlet. */
+  sweptSill?: boolean;
 }
 export interface LayerLook {
   secondary: number;
@@ -76,7 +78,22 @@ const GLSL = /* glsl */ `{
     // Only the painted roof and pillars carry this attribute. A coordinate
     // box also catches the scuttle and the rising rear haunch on low cars.
     float roof = bodyLayerMask.x * vBodyRoof;
-    float lower = bodyLayerMask.y * (1.0 - smoothstep(low - lw.y, low + lw.y, lp.y));
+    float sillY=low;
+    if(bodyLayerA.w>0.5) {
+      // An uninterrupted paint break, sweeping from the nose through a
+      // shallow door scallop to the base of the outboard radiator inlet.
+      float travel=clamp((zWs-lp.z)/(zWs-zRw),0.0,1.0);
+      float inlet=smoothstep(0.39,0.86,travel);
+      float lowerDoor=smoothstep(0.0,0.39,travel)*(1.0-inlet);
+      float tail=smoothstep(0.04,0.77,zRw-lp.z);
+      float nose=smoothstep(0.16,0.79,lp.z-zWs);
+      sillY+=-0.121-0.053*lowerDoor+0.09*inlet-0.032*tail;
+      sillY+=nose*(0.075-0.098*smoothstep(0.63,0.99,lax/hw));
+      sillY+=tail*0.009*smoothstep(0.43,0.91,lax/hw);
+    }
+    float sillDistance = lp.y - sillY;
+    float sillAA = max(fwidth(sillDistance)*0.68,0.0001);
+    float lower = bodyLayerMask.y * (1.0 - smoothstep(-sillAA,sillAA,sillDistance));
     // Bonnet: the centre panel ahead of the screen, above the intake mouths.
     float bonnet = bodyLayerMask.z *
       smoothstep(zWs + 0.1 - lw.z, zWs + 0.1 + lw.z, lp.z) *
@@ -115,9 +132,12 @@ const GLSL = /* glsl */ `{
       smoothstep(hw * 0.78 - lw.x, hw * 0.78 + lw.x, lax) *
       (1.0 - smoothstep(0.034 - lw.y, 0.034 + lw.y, abs(lp.y - flashY)));
     // Accent pin where the roof and lower bands end.
+    float halfPin=mix(0.004,0.0022,bodyLayerA.w);
+    float pinOffset=mix(0.012,0.005,bodyLayerA.w);
     float pin = bodyLayerMask2.z * clamp(
       roof * (1.0 - smoothstep(0.004, 0.004 + lw.y, abs(lp.y - belt - 0.05))) +
-      (1.0 - smoothstep(0.004, 0.004 + lw.y, abs(lp.y - low - 0.012))) * bodyLayerMask.y, 0.0, 1.0);
+      (1.0 - smoothstep(halfPin, halfPin + sillAA, abs(sillDistance - pinOffset))) * bodyLayerMask.y
+        * min(1.0,halfPin*2.0/sillAA), 0.0, 1.0);
     float second = clamp(roof + lower + bonnet + nose + stripes, 0.0, 1.0);
     diffuseColor.rgb = mix(diffuseColor.rgb, bodyLayerSecondary, second);
     diffuseColor.rgb = mix(diffuseColor.rgb, bodyLayerAccent, clamp(pin + flash, 0.0, 1.0));
@@ -157,7 +177,7 @@ export function installBodyLayers(material: T.MeshPhysicalMaterial, frame: Layer
       uniforms.bodyLayerAccent.value.set(next.accent);
     },
     setFrame(f) {
-      uniforms.bodyLayerA.value.set(f.belt, f.low, f.roof, 0);
+      uniforms.bodyLayerA.value.set(f.belt, f.low, f.roof, f.sweptSill?1:0);
       uniforms.bodyLayerB.value.set(f.windscreen, f.rearGlass, f.front, f.rear);
       uniforms.bodyLayerC.value.set(f.half, f.bonnetInset?.[0] ?? 0, f.bonnetInset?.[1] ?? 0, 0);
     },
@@ -165,7 +185,7 @@ export function installBodyLayers(material: T.MeshPhysicalMaterial, frame: Layer
   handle.setFrame(frame);
   handle.setLook(NONE);
   handles.set(material, handle);
-  chainShaderHook(material, 'body-livery-layers-v3', (shader) => {
+  chainShaderHook(material, 'body-livery-layers-v4', (shader) => {
     Object.assign(shader.uniforms, uniforms);
     injectDeclarations(
       shader,

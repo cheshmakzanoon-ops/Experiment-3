@@ -5,6 +5,7 @@ import { STADIUM, stadiumFloor } from './stadium-dimensions.ts';
 import type { Track } from '../../simulation/track.ts';
 
 export const MX_ARENA_LIGHT_HOOK = 'mx-arena-floodlights-v2';
+export const MX_GALLERY_HEIGHT = 26.83;
 
 /** The roof's regular floodlight grid in world metres (`Stadium.lampGrid`). */
 export interface MxArenaGrid {
@@ -24,6 +25,46 @@ export function mxArenaLampGrid(track: Track): MxArenaGrid {
     minX: min.x, minZ: min.z, spanX: max.x - min.x, spanZ: max.z - min.z,
     y: min.y + STADIUM.roof - MX_LAMP_OPTICS.belowRoof, columns: 8, rows: 5,
   };
+}
+
+/** Use the seat centre in both representations. A spotlight computed from
+ * a camera-facing card's normal would turn with the camera. The illuminated
+ * course, warm window bays and balcony strips are fixed in the building. */
+export function installMxAudienceSpill(material: T.MeshStandardMaterial, grid: MxArenaGrid) {
+  chainShaderHook(material, 'mx-seating-light-v1', shader => {
+    shader.uniforms.mxSeating = { value: new T.Vector4(
+      grid.minX + .5 * grid.spanX, grid.minZ + .5 * grid.spanZ,
+      grid.spanX / grid.columns, grid.spanZ / grid.rows,
+    ) };
+    shader.uniforms.mxSeatFloor = { value: grid.y - STADIUM.roof + MX_LAMP_OPTICS.belowRoof };
+    injectDeclarations(shader, 'common', `
+      varying vec3 vMxSeatLight;
+      uniform vec4 mxSeating;
+      uniform float mxSeatFloor;`, 'vertex');
+    // Both spectator rigs preserve the UV stage. Each replaces a different
+    // transform stage with the posing or camera-facing projection.
+    injectAfter(shader, 'uv_vertex', `{
+      vec3 chair = (modelMatrix * instanceMatrix[3]).xyz;
+      float h = chair.y - mxSeatFloor;
+      vec2 delta = chair.xz - mxSeating.xy;
+      // The locally authored shoulder axis points along a straight row.
+      vec2 row = abs(instanceMatrix[2].xz);
+      float run = dot(delta, row);
+      float offset = dot(row, vec2(0., .5));
+      float pitch = max(1., dot(mxSeating.zw, row));
+      float along = fract(run / pitch + offset) - .5;
+      float bank = 1. / (1. + 6. * along * along);
+      float floorView = max(.18, 1. - .043 * h);
+      float lip = min(abs(h - 9.55), abs(h - 17.72));
+      float nearStrip = 1. / (1. + 1.3 * lip * lip);
+      float suites = smoothstep(11., 19., h) * (.82 + .18 * cos(.64 * run));
+      vMxSeatLight = vec3(.26, .31, .415) * (bank * (.9 + floorView) + .42 * nearStrip)
+        + vec3(.30, .22, .16) * (.71 * floorView + suites);
+    }`, 'vertex');
+    injectDeclarations(shader, 'common', 'varying vec3 vMxSeatLight;', 'fragment');
+    injectAfter(shader, 'lights_fragment_end', `
+      reflectedLight.indirectDiffuse += material.diffuseColor * vMxSeatLight;`, 'fragment');
+  });
 }
 
 /** Floodlights of the supercross roof: 40 lamps on a regular 8 x 5 grid, each
@@ -203,6 +244,25 @@ uniform vec4 mxRoofBanks;`,
   float dist2 = max(dot(delta, delta), .01);
   float spill = max(dot(up, delta) * inversesqrt(dist2), 0.) / (1. + .11 * dist2);
   vec3 bounce = vec3(.20, .17, .15) * (mxRoofBanks.w * floorView) + vec3(.50, .64, .78) * spill;
+  // Project the outer acoustic wall and service galleries in the same
+  // coordinates as the actual light boxes. Integrate the long light strips
+  // as a line. The warmer press rooms throw short pools between mullions.
+  vec2 outer = min(p, farEdge) + vec2(${(STADIUM.tiers * STADIUM.depth + STADIUM.concourse + 0.42).toFixed(2)});
+  float edge = min(outer.x, outer.y);
+  float run = outer.x < outer.y ? p.y : p.x;
+  float gallery = height - ${MX_GALLERY_HEIGHT.toFixed(2)};
+  float suite = height - 20.4;
+  float wash = inversesqrt(1. + .84 * gallery * gallery + .27 * edge * edge);
+  float room = 1. / (1. + .13 * edge * edge + .32 * suite * suite);
+  float wall = .61 + .39 * (1. - abs(up.y));
+  bounce += wall * (vec3(.56, 1.0, 1.46) * wash * wash
+    + vec3(1.68, 1.26, .77) * room * (.81 + .19 * cos(.64 * run)));
+  // The banks graze the lip of the dark, suspended display housing and
+  // spill onto its exposed service tray. The fender ends stay in shade.
+  vec2 radial = abs(p - .5 * mxRoofFloor.zw);
+  float tray = (1. - smoothstep(8., 14., max(radial.x, radial.y)))
+    * (1. - smoothstep(2., 5., abs(height - 22.7)));
+  bounce += tray * (vec3(.56, .85, 1.29) * (.54 - .38 * up.y));
   bounce *= smoothstep(12., 23., height);
   reflectedLight.indirectDiffuse += BRDF_Lambert(material.diffuseColor) * bounce;
   reflectedLight.indirectSpecular += .09 * material.roughness * material.specularColor * bounce;

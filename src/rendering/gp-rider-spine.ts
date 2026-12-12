@@ -48,9 +48,9 @@ export class GpRiderSpine {
     );
   }
 
-  /** Reuse the original torso's material batches and triangle count. Collar,
-   * shoulder armour and zip receive the same skin transform as
-   * the underlying suit, so none can float off when the waist bends. */
+  /** Reuse the original torso's material batches and triangle count.
+   * Collar and zip receive the underlying suit's skin transform as the
+   * waist bends. The shoulder cups move independently on the upper arms. */
   bindTorso(leathers: T.Mesh) {
     if (!this.skeleton) return;
     const buckets = new Map<T.Material, T.Mesh[]>();

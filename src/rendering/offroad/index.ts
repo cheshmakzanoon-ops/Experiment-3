@@ -22,6 +22,7 @@ import { MxRidgeWoodland } from './mx-ridge-woodland.ts';
 import { installMxArenaLighting } from './mx-arena-lighting.ts';
 import { MxTyreTraces } from './mx-tyre-traces.ts';
 import { MxLooseSoil } from './mx-loose-soil.ts';
+import { MxEarthWindrows } from './mx-earth-windrows.ts';
 import { MxMeadow } from './mx-meadow.ts';
 import { MxSpectators } from './mx-spectators.ts';
 import { mxMarshalLocations } from './mx-trackside-furniture.ts';
@@ -46,6 +47,7 @@ export class OffroadScene {
   landmarks: MxCourseLandmarks | null = null;
   ridgeWoodland: MxRidgeWoodland | null = null;
   looseSoil: MxLooseSoil | null = null;
+  windrows: MxEarthWindrows | null = null;
   spectators: MxSpectators | null = null;
   meadow: MxMeadow | null = null;
   readonly roost: Roost;
@@ -76,7 +78,7 @@ export class OffroadScene {
       if (object) roots.push(object);
     }
     if (pass === 'probe') {
-      for (const object of [this.meadow?.root, this.dressing?.turf, this.looseSoil?.root])
+      for (const object of [this.meadow?.root, this.dressing?.turf, this.looseSoil?.root, this.windrows?.root])
         if (object) roots.push(object);
     } else {
       roots.push(this.gate.movingLeaves);
@@ -139,7 +141,8 @@ export class OffroadScene {
         });
         this.queue(construction, 'MX loose soil', 1, () => {
           this.looseSoil = new MxLooseSoil(track);
-          this.group.add(this.looseSoil.root);
+          this.windrows = new MxEarthWindrows(track);
+          this.group.add(this.looseSoil.root, this.windrows.root);
           this.syncLooseSoil();
         });
         if (course.kind === 'motocross')
@@ -240,6 +243,7 @@ export class OffroadScene {
     if (!this.terrain || !this.looseSoil) return;
     this.looseSoil.conform(this.terrain);
     this.looseSoil.setWetness(this.terrain.soilWetness);
+    this.windrows?.conform(this.terrain);
   }
   update(frame: Float32Array, measured = frame) {
     if (this.disposed) return;
@@ -278,6 +282,7 @@ export class OffroadScene {
     this.landmarks?.dispose();
     this.ridgeWoodland?.dispose();
     this.looseSoil?.dispose();
+    this.windrows?.dispose();
     this.spectators?.dispose();
     this.meadow?.dispose();
     this.marshalLocations.length = 0;

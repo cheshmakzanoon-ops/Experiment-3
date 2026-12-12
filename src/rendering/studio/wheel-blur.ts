@@ -79,12 +79,38 @@ export function wheelCoverMaterial(
 	float ring = smoothstep( ${f(WHEEL_LOOK.ring[0])} - px, ${f(WHEEL_LOOK.ring[0])} + px, r ) * ( 1.0 - smoothstep( ${f(WHEEL_LOOK.ring[1])} - px, ${f(WHEEL_LOOK.ring[1])} + px, r ) );
 	float band = smoothstep( ${f(WHEEL_LOOK.sweep[0])}, ${f(WHEEL_LOOK.sweep[0] + 0.012)}, r ) * ( 1.0 - smoothstep( ${f(WHEEL_LOOK.sweep[1] - 0.012)}, ${f(WHEEL_LOOK.sweep[1])}, r ) );
 	float phase = fract( a * ${WHEEL_LOOK.sweeps}.0 + r * 2.4 );
-	float aw = max( fwidth( phase ), 1e-3 );
+	// The angular footprint is continuous across the atan seam.
+	float aw = clamp( .48 * px / max( r, .04 ) + 2.4 * px, 1e-3, .16 );
 	float sweep = smoothstep( 0.0, aw, phase ) * ( 1.0 - smoothstep( ${f(WHEEL_LOOK.sweepCoverage)} - aw, ${f(WHEEL_LOOK.sweepCoverage)}, phase ) );
 	sweep = mix( sweep, ${f(WHEEL_LOOK.sweepCoverage)}, clamp( coverBlur, 0.0, 1.0 ) ) * band;
 	diffuseColor.rgb = mix( diffuseColor.rgb, coverSecondary, sweep );
-	diffuseColor.rgb = mix( diffuseColor.rgb, coverAccent, ring );
+	// Exposed composite central dish, interrupted by the twelve pressed ribs.
+	// The flutes converge to their coverage as shutter angle or footprint rises.
+	float blur = clamp( coverBlur, 0., 1. );
+	float dish = 1.-smoothstep( .114-px, .114+px, r );
+	float ribWidth = clamp( 12. * px / max( r*6.28318531, .24 ), .001, .25 );
+	float flutePhase = abs(fract( a*12. - .172*sin(clamp((r-.065)/.15,0.,1.)*3.141593) + .5 )-.5);
+	float flutes = 1. - smoothstep( .086-ribWidth, .086+ribWidth, flutePhase );
+	flutes = mix( flutes, .172, max(blur,smoothstep(.12,.24,ribWidth)) );
+	vec3 graphite = mix( vec3(.017,.020,.026), coverSecondary, .19 );
+	diffuseColor.rgb = mix( diffuseColor.rgb, graphite, dish*(.97-.52*flutes) );
+	// Two enamel pinlines with a gap instead of a flat, full-width disc.
+	float bevel = 1.-smoothstep(.002-px,.002+px,abs(r-.123));
+	float channel = 1.-smoothstep(.0038-px,.0038+px,abs(r-.2048));
+	diffuseColor.rgb = mix( diffuseColor.rgb, coverAccent, max(bevel,ring*(1.-.85*channel)) );
+	float flycut = 1.-smoothstep(.0018-px,.0018+px,abs(r-.224));
+	diffuseColor.rgb = mix( diffuseColor.rgb, vec3(.24,.25,.26), flycut );
 }`,
+      'fragment',
+    );
+    injectAfter(
+      shader,
+      'roughnessmap_fragment',
+      `{
+        float face = length(vWheelLocal.yz);
+        float dish = 1. - smoothstep(.109,.118,face);
+        roughnessFactor = mix(roughnessFactor,.51,dish);
+      }`,
       'fragment',
     );
   });

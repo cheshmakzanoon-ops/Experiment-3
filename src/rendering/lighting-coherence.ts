@@ -77,3 +77,45 @@ export function applyCircuitLightPalette(
   // aero/kerb geometry. Keep the original light-space texel-snapped projection.
   sun.shadow.normalBias = mode === 'sunset' ? 0.004 : 0.008;
 }
+
+export type LocalReflector = 'asphalt' | 'earth' | 'street';
+/**
+ * Diffuse interreflection from the near kerbs, walls and banks. The distant
+ * environment already contains a flat asphalt hemisphere. This is the small
+ * *additional* solid angle occupied by surfaces above that plane. It doesn't
+ * brighten the dome, sun, lamps or reflections in the display transform.
+ *
+ * Multiplying Three's hemisphere colour by its intensity gives irradiance.
+ * Add energy only to the lower pole. The original sky contribution to an
+ * upward-facing surface is unchanged. Call once after resetting the palette.
+ */
+export function applySurfaceBounce(
+  fill: T.HemisphereLight,
+  key: T.DirectionalLight,
+  solarDirection: T.Vector3,
+  terrain: LocalReflector,
+  water: number,
+  environment: number,
+) {
+  const height = solarDirection.y / Math.max(1e-8, solarDirection.length());
+  const direct = key.intensity * Math.max(0, height);
+  if (!Number.isFinite(direct + water + environment + fill.intensity) || fill.intensity < 0.001)
+    return;
+  // A wet aggregate darkens and returns more of the incident light through
+  // the specular path. Keep some dry return from the surrounding verges.
+  const wet = T.MathUtils.smoothstep(water, 0.0, 0.65);
+  const dry = 1 - 0.6 * wet;
+  const view = terrain === 'street' ? 0.075 : terrain === 'earth' ? 0.069 : 0.055;
+  const scale = (view * dry) / fill.intensity;
+  const sky = clamp(environment, 0, 1.5) * 0.44;
+  const energy = clamp(direct, 0, 4.5);
+  const red = scale * (key.color.r * energy + sky * fill.color.r);
+  const green = scale * (key.color.g * energy + sky * fill.color.g);
+  const blue = scale * (key.color.b * energy + sky * fill.color.b);
+  // Compact earth is rich in iron oxide. Painted concrete barriers return
+  // much more neutral light, with a small warm contribution from the verge.
+  const ground = fill.groundColor;
+  ground.r += red;
+  ground.g += green * (terrain === 'earth' ? 0.69 : 0.965);
+  ground.b += blue * (terrain === 'earth' ? 0.47 : 0.895);
+}

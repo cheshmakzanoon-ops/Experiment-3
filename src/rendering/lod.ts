@@ -1,3 +1,6 @@
+import { fitSidepodGraphics } from './car-livery.ts';
+import { mountEndplateDetails, mountFootplates, sweepFrontWing } from './formula-aero-trim.ts';
+import { mountCarrierHardware } from './formula-wheel-aero.ts';
 import { beamOutletClearance } from './formula-detail.ts';
 import { mountLowerChassis } from './formula-keel.ts';
 import { mountFormulaCameraPod } from './formula-camera-pod.ts';
@@ -89,7 +92,10 @@ export class ReducedCar {
       // cloned materials or a stale, unmarked opponent at the handoff.
       const pod = mesh(
         body,
-        hero?.copy('sidepod') ?? openFrontCap(sidepodShell(detail, false)),
+        fitSidepodGraphics(
+          hero?.copy('sidepod') ?? openFrontCap(sidepodShell(detail, false)),
+          side,
+        ),
         flanks[side < 0 ? 0 : 1],
         side * 0.53,
       );
@@ -100,6 +106,7 @@ export class ReducedCar {
       // Minor hardware shares carbon at this screen size.
       const materials = { paint, carbon, metal: carbon, dark: rubber };
       mountAuthoredWing(this.front, hero, 'front', materials);
+      mountFootplates(this.front, carbon, paint, detail);
       mountAuthoredWing(this.rear, hero, 'rear', materials, this.rearFlap.skin);
       mesh(body, hero.copy('safety'), paint); // D18: painted halo
     } else {
@@ -200,6 +207,7 @@ export class ReducedCar {
         wheel.add(carrier);
         for (const suffix of ['duct', 'upright', 'caliper'] as const)
           mesh(carrier, hero.copy(`${end}_${suffix}`, side), carbon);
+        mountCarrierHardware(carrier, i < 2, side, detail, carbon, carbon);
         mergeStatic(carrier);
       } else {
         const cover = mesh(
@@ -216,11 +224,13 @@ export class ReducedCar {
       mergeStatic(spin);
       spin.add(tire);
     }
+    mountEndplateDetails(this.rear, paint, carbon, detail);
     mountLowerChassis(body, carbon, rubber, carbon, detail);
     mountFormulaCameraPod(body, paint, carbon, rubber, detail);
     mountTailLampHousing(body, carbon);
     mergeStatic(body);
     mergeStatic(this.front);
+    if (hero) sweepFrontWing(this.front);
     this.rearFlap.buildDrive(this.rear, carbon, carbon, detail);
     mergeStatic(this.rear);
     this.rearFlap.mount(this.rear);

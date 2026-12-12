@@ -1,5 +1,7 @@
 import * as T from 'three';
 import { describe, it, expect } from 'vitest';
+import { F, CAR_STRIDE, HEADER } from '../src/simulation/protocol.ts';
+import { electricReadout } from '../src/rendering/vehicle-bodies/cabin-display.ts';
 import { VEHICLES } from '../src/simulation/vehicles.ts';
 import { bodySheetFor } from '../src/rendering/vehicle-bodies/body-sheet.ts';
 import { cabinLayout } from '../src/rendering/vehicle-bodies/cabin.ts';
@@ -9,6 +11,27 @@ import { MirrorViews } from '../src/rendering/mirrors.ts';
 
 const roadCars = Object.values(VEHICLES).filter((def) => def.classId === 'road');
 describe('Festival driver eye and footwell', () => {
+  it('uses the single speed drivetrain and measured road inputs on the EH-3 display', () => {
+    const frame = new Float32Array(HEADER + CAR_STRIDE), engine = VEHICLES.eh3.spec;
+    frame[HEADER + F.GEAR] = -1;
+    frame[HEADER + F.SPEED] = -10;
+    frame[HEADER + F.THROTTLE] = 0.55;
+    frame[HEADER + F.BRAKE] = 0.12;
+    frame[HEADER + F.G_LAT] = 0.8;
+    frame[HEADER + F.G_LONG] = -0.6;
+    frame[HEADER + F.RPM] = engine.limiterRPM * 0.5;
+    const reverse = electricReadout(frame, HEADER, engine);
+    expect(reverse.direction).toBe('R');
+    expect(reverse.speed).toBe(36);
+    expect(reverse.motor).toBeCloseTo(0.5);
+    expect(reverse.brake).toBeCloseTo(0.12);
+    expect(reverse.pedal).toBeCloseTo(0.55);
+    expect(reverse.load).toBeCloseTo(1);
+    frame[HEADER + F.GEAR] = 1;
+    expect(electricReadout(frame, HEADER, engine).direction).toBe('D');
+    frame[HEADER + F.GEAR] = 0;
+    expect(electricReadout(frame, HEADER, engine).direction).toBe('N');
+  });
   it.each(roadCars)(
     '$id fits its instrument face and signs the materials on its rotating wheel',
     (def) => {
@@ -19,6 +42,21 @@ describe('Festival driver eye and footwell', () => {
       c.head.visible = false;
       c.detail.visible = true;
       root.updateMatrixWorld(true);
+      if (def.id === 'eh3' || def.id === 'sc7') {
+        expect(c.display?.kind).toBe(def.id === 'eh3' ? 'electric' : 'road');
+        const eye = new T.Vector3(...c.layout.eye);
+        const view = c.layout.cockpit;
+        const camera = new T.PerspectiveCamera(view.fov,16/9,0.045,120);
+        camera.position.copy(eye);
+        camera.lookAt(eye.x,eye.y+Math.tan(view.pitch),eye.z+1);
+        camera.updateMatrixWorld(true);
+        for (const hand of c.arms!.gloves()) {
+          const p=hand.project(camera);
+          expect(p.y).toBeGreaterThan(-1);
+          expect(p.y).toBeLessThan(-0.45);
+          expect(Math.abs(p.x)).toBeLessThan(0.6);
+        }
+      }
       const wheel = c.steering.children[0] as T.Mesh;
       const geometry = wheel.geometry,
         finish = geometry.getAttribute('wheelFinish');

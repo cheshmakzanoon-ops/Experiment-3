@@ -247,8 +247,8 @@ function foliageLightingHook(shader: T.WebGLProgramParametersWithUniforms, visib
 /** Racing circuits use the same light gradient on the three-dimensional
  * crown and the two-view impostor. Keep some sky bounce deep in the crown,
  * and warmer young growth at its tips. No extra samples, instances or draws. */
-export function installCircuitCanopy(material: T.MeshStandardMaterial) {
-  return chainShaderHook(material, 'circuit-canopy-v1', (shader) => {
+export function installCircuitCanopy(material: T.MeshStandardMaterial, layered = false) {
+  return chainShaderHook(material, layered ? 'circuit-canopy-v2' : 'circuit-canopy-v1', (shader) => {
     const declaration = 'varying float vCrownHeight;';
     injectAfter(shader, 'common', declaration, 'vertex');
     injectAfter(shader, 'common', '#define CIRCUIT_CANOPY\n' + declaration, 'fragment');
@@ -273,6 +273,67 @@ export function installCircuitCanopy(material: T.MeshStandardMaterial) {
     vegVisibility = mix(vegVisibility, 1., .12 + .17*crownTip);`,
       'fragment',
     );
+    if (!layered) return;
+    // Irradiance breaks at branch junctions on both cards and impostors.
+    // The low-frequency envelope is fixed to the trunk in world space.
+    // Filter each smaller cluster by its projected width on the canopy.
+    const vary='varying vec3 vCrownLocal;';
+    injectAfter(shader,'common',vary,'vertex');
+    injectAfter(shader,'common',vary,'fragment');
+    injectAfter(shader,'begin_vertex',`
+      vCrownLocal=vegBasis()*transformed;
+      vCrownLocal.xz+=mod(vegOrigin().xz,57.45);
+    `,'vertex');
+    injectBefore(shader,'lights_fragment_begin',/* glsl */`
+      vec2 branch=vec2(dot(vCrownLocal.xz,vec2(.927,.376)),vCrownLocal.y);
+      float footprint=length(fwidth(branch));
+      float branchFine=1.-smoothstep(.032,.145,footprint);
+      float branchMiddle=1.-smoothstep(.19,.71,footprint);
+      float mass=sin(branch.x*2.836+branch.y*.716+1.14*cos(branch.y*1.42));
+      float leaflets=sin(branch.y*6.85+1.76*mass+sin(branch.x*7.5));
+      float tips=sin(branch.x*25.17+4.13*leaflets+sin(branch.y*26.87));
+      float fleck=(mass*.34+.25*leaflets)*branchMiddle+tips*.13*branchFine;
+      float crownLight=smoothstep(-.39,.56,fleck);
+      vegVisibility=clamp(vegVisibility+.207*fleck,.12,1.);
+      vegThin*=1.+.31*fleck;
+      // Affect reflected irradiance without altering cutout coverage.
+      material.diffuseColor*=mix(vec3(.767,.855,.923),vec3(1.46,1.28,1.03),crownLight);
+    `,'fragment');
+  });
+}
+
+/** Keep the trunk visible under a minified crown. The photographic bark
+ * disappears first as the two azimuth views blend in alpha. Project a
+ * tapered stem onto only those missing texels, on the existing quad, in
+ * colour and depth. The very last few-pixel tree fades the stem out. */
+export function installCircuitStem(material:T.MeshStandardMaterial|T.MeshDepthMaterial) {
+  const lit=material instanceof T.MeshStandardMaterial;
+  return chainShaderHook(material,'circuit-impostor-stem-v1',shader=>{
+    const vary='varying vec3 vStem;';
+    injectAfter(shader,'common',vary,'vertex');
+    injectAfter(shader,'common',vary,'fragment');
+    injectAfter(shader,'begin_vertex',/* glsl */`
+      vStem=vec3(position.x*vegImpostor.w,position.y,vegPlantHeight);
+    `,'vertex');
+    injectBefore(shader,'alphatest_fragment',/* glsl */`
+      float stemPixel=max(.003,fwidth(vStem.x));
+      float stemRadius=vStem.z*(.0164-.014*vStem.y);
+      // The subpixel taper conserves coverage at the root until the
+      // whole crown is under about eight pixels. Retain the baked branch
+      // silhouettes where the photographed fork meets the foliage.
+      float stemWidth=max(stemRadius,.525*stemPixel);
+      float stemScale=1.-smoothstep(.118,.306,stemPixel/max(vStem.z,.1));
+      float stemBark=(1.-smoothstep(stemWidth-.48*stemPixel,stemWidth+.48*stemPixel,abs(vStem.x)))*
+        (1.-smoothstep(.232,.398,vStem.y))*stemScale;
+      float stemMix=stemBark*(1.-smoothstep(.05,.58,diffuseColor.a));
+      diffuseColor.a=max(diffuseColor.a,stemBark);
+      ${lit?'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.071,.052,.035),stemMix);':''}
+    `,'fragment');
+    if(lit)injectAfter(shader,'normal_fragment_maps',/* glsl */`
+      vec3 stemNormal=normalize(vec3(clamp(vStem.x/stemWidth,-1.,1.)*.74,.08,1.));
+      normal=normalize(mix(normal,stemNormal,stemMix));
+      impVisibility=mix(impVisibility,.53,stemMix);
+    `,'fragment');
   });
 }
 

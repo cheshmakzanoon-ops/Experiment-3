@@ -48,8 +48,12 @@ export function gpRearBrakeAngle(input = 0) {
   return (Number.isFinite(input) ? T.MathUtils.clamp(input, 0, 1) : 0) * 0.12;
 }
 
-export function gpBootFrame(target: T.Quaternion, rearBraking = 0) {
-  bootActuation.setFromAxisAngle(bootAxis, gpRearBrakeAngle(rearBraking));
+export function gearPedalAngle(angle = 0) {
+  return Number.isFinite(angle) ? T.MathUtils.clamp(angle, -.15, .15) : 0;
+}
+
+export function gpBootFrame(target: T.Quaternion, rearBraking = 0, shift = 0) {
+  bootActuation.setFromAxisAngle(bootAxis, gpRearBrakeAngle(rearBraking) + gearPedalAngle(shift));
   return target.copy(bootFrame).premultiply(bootActuation);
 }
 

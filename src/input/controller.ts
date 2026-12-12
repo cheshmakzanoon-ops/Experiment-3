@@ -12,7 +12,8 @@ import {
   steeringResponse,
 } from './calibration.ts';
 import { boundAction, isHeld } from './bindings.ts';
-import { approach, clamp } from '../core/math.ts';
+import { clamp } from '../core/math.ts';
+import { digitalSteering, stickSteering } from './steering.ts';
 import { controls, type Controls } from '../simulation/config.ts';
 import type { Settings } from '../storage/data.ts';
 import { MAX_PENDING_SHIFTS, ShiftInputQueue } from '../workers/input-queue.ts';
@@ -30,6 +31,7 @@ export class InputController {
   readonly state: Controls = controls();
   private keys = new Set<string>();
   private steering = 0;
+  private stickReturning = false;
   private previousButtons = new Set<number>();
   private readonly pendingShifts = new ShiftInputQueue();
   private enabled = false;
@@ -179,6 +181,7 @@ export class InputController {
     this.generation++;
     this.keys.clear();
     this.steering = 0;
+    this.stickReturning = false;
     this.pendingShifts.clear();
     Object.assign(this.state, controls());
     this.previousButtons.clear();
@@ -321,7 +324,7 @@ export class InputController {
     // the established owner before reading that replacement's held controls.
     if (this.lostDevice(pad))
       return this.deviceFault('Selected controller disconnected or changed.', false);
-    let wheelInput = false;
+    let wheelInput = false, stickInput = false;
     if (pad) {
       this.gamepadName = pad.id;
       this.observeButtons(pad);
@@ -334,7 +337,8 @@ export class InputController {
       const normalized = (sc ? calibratedSteer(raw, sc) : raw) * (m.invertSteer ? -1 : 1);
       const v = steeringResponse(normalized, m.deadzone, m.saturation, m.exponent);
       wheelInput = m.wheelSteering && steer === 0;
-      if (wheelInput || (!m.wheelSteering && Math.abs(v) > 0.001)) steer = v;
+      stickInput = !m.wheelSteering && Math.abs(v) > 0.001;
+      if (wheelInput || stickInput) steer = v;
       const pedal = (
         name: 'throttle' | 'brake' | 'clutch',
         axis: number,
@@ -403,13 +407,11 @@ export class InputController {
         ? 'Selected controller unavailable; keyboard remains available.'
         : 'Standard gamepad auto-detection. Select custom wheels in settings.';
     }
-    this.steering = wheelInput
-      ? steer
-      : approach(
-          this.steering,
-          steer,
-          Math.max(0, Math.min(dt, 0.25)) * (Math.abs(steer) < 0.001 ? 4.8 : 2.6),
-        );
+    const returning = this.stickReturning && steer === 0 && pad && !wheelInput;
+    if (wheelInput) this.steering = steer;
+    else if (stickInput || returning) this.steering = stickSteering(this.steering, steer, dt);
+    else this.steering = digitalSteering(this.steering, steer, dt);
+    this.stickReturning = !!(stickInput || returning) && this.steering !== 0;
     // The simulation is right-handed with +Z forward and +X to the driver's
     // left. Devices use right-positive input, so convert exactly once here.
     // AI controls already use the simulation's left-positive convention.

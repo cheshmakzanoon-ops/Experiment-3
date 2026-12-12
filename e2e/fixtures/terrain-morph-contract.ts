@@ -70,11 +70,26 @@ function tileData(request: TileRequest): TileMeshData {
 function stream(maxTiles: number) {
   const pending = new Map<number, TileRequest>();
   let lastRequest: TileRequest | undefined;
-  let receive: (event: MessageEvent<FromTileWorker>) => void = () => {},
-    removed = 0;
+  let receive: (event: MessageEvent<FromTileWorker>) => void = () => {};
+  // Use the browser's listener lifetime semantics. Aborting an event signal
+  // removes its listeners internally, bypassing removeEventListener overrides.
+  const target = new EventTarget();
+  const registered: string[] = [],
+    retained: string[] = [];
+  let probing = false;
   const worker = {
-    addEventListener: (_: string, listener: typeof receive) => (receive = listener),
-    removeEventListener: () => removed++,
+    addEventListener(type: string, listener: typeof receive, options: AddEventListenerOptions) {
+      registered.push(type);
+      if (type === 'message') receive = listener;
+      target.addEventListener(
+        type,
+        (event) => {
+          if (probing) retained.push(type);
+          else listener(event as MessageEvent<FromTileWorker>);
+        },
+        options,
+      );
+    },
     postMessage(message: ToTileWorker) {
       if (message.type === 'tile') pending.set(message.id, message);
       else pending.delete(message.id);
@@ -89,13 +104,18 @@ function stream(maxTiles: number) {
       if (!accept(request)) continue;
       pending.delete(request.id);
       lastRequest = request;
-      receive({ data: tileData(request) } as MessageEvent<FromTileWorker>);
+      target.dispatchEvent(new MessageEvent('message', { data: tileData(request) }));
     }
   };
   const deliverStale = () => {
     if (lastRequest) receive({ data: tileData(lastRequest) } as MessageEvent<FromTileWorker>);
   };
-  return { terrain, camera, pending, deliver, deliverStale, removed: () => removed };
+  const probeListeners = () => {
+    probing = true;
+    for (const type of new Set(registered)) target.dispatchEvent(new Event(type));
+    return { registered: registered.sort(), retained };
+  };
+  return { terrain, camera, pending, deliver, deliverStale, probeListeners };
 }
 
 const visible = (terrain: TerrainStreamer) =>
@@ -118,8 +138,14 @@ function reference(terrain: TerrainStreamer, control?: 'height' | 'normal' | 'ma
       if (!parent || wrong) continue;
       const base = source.geometry.getAttribute(name),
         values = new Float32Array(base.count * base.itemSize);
-      for (let i = 0; i < values.length; i++)
-        values[i] = base.array[i] * (1 - factor) + parent.array[i] * factor;
+      // The vertex fetch decodes the unsigned splat and signed shade masks
+      // before interpolating. Read those same units for the CPU surface.
+      for (let vertex = 0; vertex < base.count; vertex++) {
+        for (let c = 0; c < base.itemSize; c++) {
+          values[vertex * base.itemSize + c] =
+            base.getComponent(vertex, c) * (1 - factor) + parent.getComponent(vertex, c) * factor;
+        }
+      }
       geometry.setAttribute(name, new T.BufferAttribute(values, base.itemSize));
     }
     geometry.morphAttributes = {};
@@ -452,14 +478,14 @@ export function capture() {
     owner.terrain.dispose();
     const pendingRequests = owner.pending.size;
     owner.deliver();
-    // Emulate a callback already queued before removeEventListener. It must
+    // Emulate a callback already queued before cancellation. It must
     // not recreate a mesh, change residency, or dispose the material again.
     owner.deliverStale();
     return {
       geometries,
       geometriesDisposed,
       materialDisposals,
-      listenersRemoved: owner.removed(),
+      listeners: owner.probeListeners(),
       children: owner.terrain.root.children.length,
       resident: owner.terrain.stats.resident,
       totalRequests,

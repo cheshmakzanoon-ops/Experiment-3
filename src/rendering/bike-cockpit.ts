@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { GP_DISPLAY_MOUNT, GP_DISPLAY_PITCH, gpInstrumentCase } from './gp-instrument-case.ts';
 import { GP_TFT_LED_COUNT, drawGpRaceDisplay } from './gp-race-display.ts';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
@@ -127,13 +128,15 @@ export class BikeCockpit {
     this.root.name = 'Snapshot-driven GP instruments';
     if (gp) {
       // Satin carbon-black moulded housing with a deeper bezel lip.
-      this.shellMaterial.color.setHex(0x0b0c0e);
+      this.shellMaterial.color.setHex(0xffffff);
+      this.shellMaterial.vertexColors = true;
+      this.shellMaterial.metalness = .18;
       this.shellMaterial.roughness = 0.52;
       this.shellMaterial.name = 'GP dash housing';
     }
     const shell = new T.Mesh(
       gp
-        ? new RoundedBoxGeometry(face.width + 0.016, face.height + 0.016, 0.022, 2, 0.007)
+        ? gpInstrumentCase()
         : new RoundedBoxGeometry(0.152, 0.081, 0.018, 2, 0.006),
       this.shellMaterial,
     );
@@ -148,9 +151,9 @@ export class BikeCockpit {
     this.root.add(display);
     // Recessed below the windscreen; the cowl provides a real open well. The
     // GP unit stands on the inner upper fairing a little further forward.
-    if (gp) this.root.position.set(0, 0.305, 0.625);
+    if (gp) this.root.position.copy(GP_DISPLAY_MOUNT);
     else this.root.position.set(0, 0.31, 0.6);
-    this.root.rotation.x = 0.72;
+    this.root.rotation.x = gp ? GP_DISPLAY_PITCH : .72;
     this.update({});
   }
   faceCentre(out: T.Vector3) {

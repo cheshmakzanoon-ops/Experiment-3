@@ -298,77 +298,27 @@ function bodyNet(variant: GpShellVariant): P3[][] {
 /** Fuel tank and airbox cover under the rider's chest, closing the opening
  * between the flank upper edges. Columns: crown to the hidden lower edge. */
 function tankNet(variant: GpShellVariant): P3[][] {
-  const r2 = variant === 'gpr2';
-  const h = r2 ? 0.985 : 1;
-  // A flat-topped, creased cover high under the rider's chest. The airbox
-  // end stays behind the clip-on sweep (bars at z ~0.37-0.40).
+  // Measured from the sprung origin. The prototype cover has a saddle
+  // behind the filler to support the forearms and a lower sternum pocket.
+  // The road mould keeps its deeper fuel cell and taller shoulders.
+  const sport = variant === 'sport', h = variant === 'gpr2' ? .985 : 1;
+  const station = (z: number, xs: number[], road: number[], race: number[]): Section => ({
+    z,
+    c: xs.map((x, j) => [x, sport ? road[j] : race[j] * h] as const),
+  });
   return net([
-    {
-      z: -0.21,
-      c: [
-        [0, 0.272],
-        [0.06, 0.27],
-        [0.098, 0.262],
-        [0.118, 0.228],
-        [0.12, 0.17],
-        [0.11, 0.12],
-      ],
-    },
-    {
-      z: -0.1,
-      c: [
-        [0, 0.318 * h],
-        [0.075, 0.316 * h],
-        [0.118, 0.304],
-        [0.142, 0.255],
-        [0.146, 0.17],
-        [0.14, 0.09],
-      ],
-    },
-    {
-      z: 0.03,
-      c: [
-        [0, 0.37 * h],
-        [0.085, 0.367 * h],
-        [0.13, 0.352],
-        [0.157, 0.29],
-        [0.162, 0.2],
-        [0.158, 0.11],
-      ],
-    },
-    {
-      z: 0.15,
-      c: [
-        [0, 0.392 * h],
-        [0.085, 0.389 * h],
-        [0.13, 0.372],
-        [0.157, 0.31],
-        [0.163, 0.24],
-        [0.16, 0.17],
-      ],
-    },
-    {
-      z: 0.25,
-      c: [
-        [0, 0.386 * h],
-        [0.072, 0.382 * h],
-        [0.11, 0.362],
-        [0.134, 0.31],
-        [0.142, 0.25],
-        [0.14, 0.19],
-      ],
-    },
-    {
-      z: 0.31,
-      c: [
-        [0, 0.352],
-        [0.05, 0.348],
-        [0.078, 0.332],
-        [0.096, 0.295],
-        [0.104, 0.25],
-        [0.1, 0.2],
-      ],
-    },
+    station(-.21, [0,.06,.098,.118,.12,.11],
+      [.272,.270,.262,.228,.170,.120], [.268,.265,.258,.228,.170,.120]),
+    station(-.10, [0,.075,.118,.142,.146,.14],
+      [.318,.316,.304,.255,.170,.090], [.293,.291,.276,.241,.170,.090]),
+    station(.03, [0,.085,.13,.157,.162,.158],
+      [.370,.367,.352,.290,.200,.110], [.326,.322,.298,.257,.200,.110]),
+    station(.15, [0,.085,.13,.157,.163,.16],
+      [.392,.389,.372,.310,.240,.170], [.357,.353,.328,.276,.240,.170]),
+    station(.25, [0,.072,.11,.134,.142,.14],
+      [.386,.382,.362,.310,.250,.190], [.353,.350,.322,.280,.250,.190]),
+    station(.31, [0,.05,.078,.096,.104,.10],
+      [.352,.348,.332,.295,.250,.200], [.320,.316,.302,.269,.250,.200]),
   ]);
 }
 
@@ -379,8 +329,9 @@ function tailNet(variant: GpShellVariant): P3[][] {
   const hump = r2 ? 0.78 : 1;
   const top = (y: number) => 0.262 + (y - 0.262) * hump;
   const road: Section[] = [
-    { z: -.955, c: [[0,.384],[.034,.383],[.05,.374],[.052,.33],[.049,.286],[.03,.272],[0,.27]] },
-    { z: -.905, c: [[0,.405],[.042,.404],[.061,.394],[.064,.335],[.06,.264],[.038,.25],[0,.247]] },
+    { z: -.955, c: [[0,.386,-.008],[.03,.384,-.006],[.049,.366,-.004],
+      [.051,.344,-.003],[.045,.319,.005],[.029,.31,.011],[0,.304,.014]] },
+    { z: -.905, c: [[0,.402],[.043,.396],[.062,.384],[.064,.347],[.056,.303],[.035,.284],[0,.273]] },
     { z: -.78, c: [[0,.416],[.049,.415],[.072,.402],[.076,.33],[.073,.244],[.046,.225],[0,.221]] },
     { z: -.63, c: [[0,.39],[.055,.388],[.084,.374],[.087,.305],[.084,.221],[.055,.196],[0,.192]] },
   ];
@@ -1600,7 +1551,7 @@ function drawTailDeck(
   if (layer !== 'relief') {
     const digits = String(gpRaceNumber(entrant)).padStart(2, '0');
     const style = { weight: .19, width: .98, slant: .10, tracking: .13 };
-    c.strokeStyle = paint('#f0f0e9', 'gloss');
+    c.strokeStyle = paint('#f0f0e9', 'matte');
     c.translate(0, .874);
     c.scale(1, 1.73);
     drawWordmark(c, digits, 0, 0, fitHeight(digits, .076, .068, style), style);
@@ -1928,16 +1879,17 @@ export function gpRaceBodywork(
   const tailSections = tailNet(variant);
   const tailSurface = shellPanelGeometry({
     name: 'GP tail',
-    net: variant === 'sport' ? tailSections : tailSections.map(row => row.slice(2)),
+    net: variant === 'sport'
+      ? far ? tailSections : tailSections.map(row => row.slice(0, 5))
+      : tailSections.map(row => row.slice(2, 5)),
     creases: variant === 'sport' ? [2, 4] : [2],
     rows, cols,
-    caps: { start: variant === 'sport' },
+    caps: { start: variant === 'sport' && far },
   });
   // The GP tail has a continuous liner sewn onto its rear ring. Only the
   // base meets the seat mould. Neither edge is a free, rolled sheet edge.
-  const tailSkin = variant === 'sport' ? hemmed(tailSurface) : tailSurface;
-  const tailGeometry = variant === 'sport' ? liveryUv(tailSkin)
-    : painted([tailSkin, tailFoils(variant, detail)], tailDeck(tailSections, rows, cols));
+  const tailGeometry = variant === 'sport' ? liveryUv(tailSurface)
+    : painted([tailSurface, tailFoils(variant, detail)], tailDeck(tailSections, rows, cols));
   const outlet =
     variant !== 'sport' && !far
       ? gpFairingOutlet(bodyGeometry, variant === 'gpr2', high)
@@ -1954,8 +1906,15 @@ export function gpRaceBodywork(
   }
   const mouth = variant === 'sport' ? (!far && intakeMouth(variant, detail)) : prototypeIntake(variant, cols);
   if (mouth) {
-    const liners = variant === 'sport' ? mouth : painted([
-      mouth, tailLampPocket(tailSections[0], variant === 'gpr2', cols), ...(outlet ? [outlet.liner] : []),
+    // Fold the raw lower skin into the dark liner batch. Sharing the side
+    // paint atlas here reflected a white stripe underneath the rear lamp.
+    const liners = painted([
+      mouth,
+      tailLampPocket(tailSections[0], variant === 'gpr2', cols),
+      shellPanelGeometry({
+        name: 'GP tail lower return', net: tailSections.map(row => row.slice(4)), rows, cols,
+      }),
+      ...(outlet ? [outlet.liner] : []),
     ]);
     mesh(liners, materials.dark,
       'GP race shell / ram-air mouth', false);

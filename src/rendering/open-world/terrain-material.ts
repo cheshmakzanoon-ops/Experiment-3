@@ -1,3 +1,4 @@
+import { PORT_JOINT_GLSL } from './port-paving.ts';
 import { FIELD_LAYER_GLSL } from './farm-material.ts';
 import * as T from 'three';
 import { SCAN_COMMON_GLSL } from '../ground/ground-glsl.ts';
@@ -205,6 +206,7 @@ varying vec4 vSplat;
 varying vec4 vShade;
 varying vec3 vOwWorld;
 ${OW_NOISE_GLSL}
+${PORT_JOINT_GLSL}
 ${FIELD_LAYER_GLSL}
 float owRoughness;
 float owBedRelief;
@@ -236,9 +238,11 @@ ${SCAN_COMMON_GLSL}`,
   float town = abs(vShade.w);
   float forest = vShade.y;
   // Grass: lush to dry by macro noise, darker forest floor under woods.
-  vec3 lush = vec3(0.075, 0.13, 0.035), dry = vec3(0.16, 0.17, 0.065);
+  vec3 lush = vec3(0.055, 0.111, 0.039), dry = vec3(0.141, 0.159, 0.057);
   vec3 grass = mix(lush, dry, smoothstep(0.35, 0.75, macro));
-  grass *= 0.82 + 0.36 * meso;
+  float upland = smoothstep(140.,515.,vOwWorld.y);
+  grass *= (.674 + .574 * meso) * mix(vec3(1.),vec3(.82,.88,.95),upland);
+  grass *= 1.+.086*(micro-.5);
   grass = mix(grass, vec3(0.055, 0.07, 0.03) * (0.8 + 0.4 * micro), smoothstep(0.3, 0.8, forest) * 0.85);
   if (owGrassDetail > 0.5) {
     // Sward mosaic (High and ULTRA): species and moisture patches tens of
@@ -286,14 +290,18 @@ ${SCAN_COMMON_GLSL}`,
   vec3 snowC = vec3(0.82, 0.84, 0.88) * (0.94 + 0.06 * micro) * owSnowTint;
   ${FESTIVAL_SCAN_GLSL}
   // Road verges: compacted, dusty.
-  float verge = smoothstep(0.25, 1.0, vShade.x) * (1.0 - snow);
+  float verge = smoothstep(.38, .88, vShade.x+.29*(micro-.5)+.17*(meso-.5)) * (1.-snow);
   vec3 col = grass;
   col = mix(col, soilC, soil);
   vec4 cropBed = owFieldLayer(p, dFdx(p), dFdy(p), meso, micro);
   col = mix(col, cropBed.rgb, cropBed.a);
   col = mix(col, sandC, sand);
   col = mix(col, rockC, rock);
-  col = mix(col, vec3(0.19, 0.17, 0.14) * (0.85 + 0.3 * micro), verge * 0.6);
+  // Keep the weathered shoulder and the cut bank close in albedo
+  // where their different tessellations meet on a banking transition.
+  vec3 dust = vec3(.152,.139,.118)*(.73+.54*micro);
+  dust *= 1.+.2*(owNoise(p*9.72)-.5)*(1.-smoothstep(.02,.13,max(fwidth(p.x),fwidth(p.y))));
+  col = mix(col, dust, verge * .74);
   col = mix(col, snowC, snow);
   owGrass = (1.0 - soil) * (1.0 - sand) * (1.0 - rock) * (1.0 - snow) * (1.0 - verge * 0.6) * (1.0 - town * 0.5);
   owRoughness = mix(0.93, 0.78, rock);
@@ -344,32 +352,50 @@ ${SCAN_COMMON_GLSL}`,
   vec2 wallFootprint = max(fwidth(wallMetres), vec2(0.0001));
   urban *= 1.0-quay;
   if(urban>0.001) {
-    // Staggered granite setts near the road, larger concrete yard slabs
-    // farther back. Filter both the mortar line and individual stone relief.
-    vec2 size = verge>0.16 ? vec2(0.46,0.23) : vec2(1.20,0.84);
+    // A stretcher course of granite setts meets buff limestone flags in
+    // the squares. Break the bond on irregular rows and at inlaid borders.
+    bool apron = verge > .16;
+    float rowHeight = apron ? .23 : .72;
+    float row = floor(p.y/rowHeight);
+    float width = apron ? .46 : mix(.93,1.43,owHash(vec2(row,15.)));
+    vec2 size = vec2(width,rowHeight);
     vec2 grid = p/size;
-    grid.x += 0.5*mod(floor(grid.y),2.0);
-    vec2 cell = floor(grid), f=fract(grid);
-    vec2 edge = min(f,1.0-f)*size;
-    float joint = verge>0.16 ? 0.004 : 0.0055;
-    vec2 mask = smoothstep(vec2(joint),vec2(joint)+footprint,edge);
-    float resolve = 1.0-smoothstep(0.10,0.62,max(footprint.x/size.x,footprint.y/size.y));
-    float grain = (owNoise(p*45.0)-0.5)*(1.0-smoothstep(0.003,0.025,max(footprint.x,footprint.y)));
-    float value=owHash(cell + vec2(72,114));
-    vec3 mean=mix(vec3(0.165,0.15,0.13),vec3(0.215,0.216,0.206),0.4+0.45*meso);
-    vec3 stone=mean*(0.87+0.27*value+grain*0.14);
-    float face=mask.x*mask.y;
-    vec3 paved=mix(mean*0.97,mix(vec3(0.057,0.055,0.051),stone,face),resolve)*(0.93+0.12*micro);
-    diffuseColor.rgb=mix(diffuseColor.rgb,paved*(1.0-wet*0.26),urban);
-    owRoughness=mix(owRoughness,mix(0.88,mix(0.36,0.51,face),wet),urban);
+    grid.x += .5*mod(row,2.) + (apron ? 0. : .23*owHash(vec2(row,25.)));
+    vec2 cell = floor(grid), f = fract(grid);
+    vec2 pixel = footprint/size;
+    float joint = apron ? .004 : .0055;
+    float joints = max(portBand(grid.x,joint/width,pixel.x),portBand(grid.y,joint/rowHeight,pixel.y));
+    float res = max(pixel.x,pixel.y);
+    float resolve = 1.-smoothstep(.11,.69,res);
+    float value = (owHash(cell + vec2(72,114))-.5)*resolve;
+    float px = max(footprint.x,footprint.y);
+    float grain = (owNoise(p*45.)-.5)*(1.-smoothstep(.003,.025,px));
+    float weather = owNoise(p*1.27+17.)-.5;
+    float border = portBand((p.y+.19)/8.64,.019,footprint.y/8.64);
+    vec3 mean = mix(vec3(.226,.203,.168),vec3(.285,.278,.252),.28+.58*meso);
+    mean = mix(mean,vec3(.173,.176,.166),apron ? .62 : .38*border);
+    vec3 stone = mean*(1.+.22*value+grain*.16+weather*.095);
+    vec3 paved = mix(stone,mean*.45,joints)*(.91+.16*micro);
+#ifdef APEX_SCAN
+    // Use the photographed aggregate at a smaller scale than the beach.
+    // Only its fine pores survive the cutting and honing of the stone.
+    if (px < .25) {
+      sLayer = ${scanLayerCall('gravel','p*2.6','scanDx*2.6','scanDy*2.6',1.5,false)};
+      float pore = .34*(1.-smoothstep(.06,.25,px));
+      paved *= 1.+pore*(clamp(dot(sLayer.ratio, ${SCAN_LUMA}),.47,1.56)-1.);
+      owScanN = normalize(mix(owScanN,mix(vec3(0,0,1),sLayer.n,pore),urban));
+    } else owScanN = normalize(mix(owScanN,vec3(0,0,1),urban));
+    owRockSlope *= 1.-urban;
+#endif
+    float moisture = min(1.,wet*(1.12-.2*weather+.36*joints));
+    diffuseColor.rgb=mix(diffuseColor.rgb,paved*(1.-moisture*.31),urban);
+    owRoughness=mix(owRoughness,mix(.84+.065*weather+.048*value,.32+.16*joints,moisture),urban);
     // The shallow rounded joints catch side light. Their slope vanishes
     // before the sett does, keeping long street views stable in motion.
-    vec2 bevel=(1.0-smoothstep(vec2(joint),vec2(joint+0.009)+footprint,edge))*sign(0.5-f);
-    owBump=mix(owBump,bevel*0.17*resolve,urban);
-    owGrass*=1.0-urban;
-#ifdef APEX_SCAN
-    owScanN=normalize(mix(owScanN,vec3(0,0,1),urban));
-#endif
+    vec2 edge = min(f,1.-f)*size;
+    vec2 bevel = (1.-smoothstep(vec2(joint),vec2(joint+.012),edge))*sign(.5-f);
+    owBump=mix(owBump,bevel*.21*(1.-smoothstep(.006,.033,px)),urban);
+    owGrass*=1.-urban;
   }
   if (quay>0.001) {
     // Course endpoints vary independently along each row. Filter in metres
@@ -379,9 +405,8 @@ ${SCAN_COMMON_GLSL}`,
     float row = floor(v);
     float width = mix(0.79,1.24,owHash(vec2(row,16.4)));
     float u = wallMetres.x/width + owHash(vec2(row,81.2));
-    vec2 local = fract(vec2(u,v));
-    vec2 edge = min(local,1.0-local)*vec2(width,courseHeight);
-    vec2 face = smoothstep(vec2(0.004),vec2(0.014)+wallFootprint,edge);
+    vec2 face = 1. - vec2(portBand(u,.007/width,wallFootprint.x/width),
+      portBand(v,.007/courseHeight,wallFootprint.y/courseHeight));
     float resolve = 1.0-smoothstep(0.12,0.65,max(wallFootprint.x/width,wallFootprint.y/courseHeight));
     float block = owHash(vec2(floor(u),row));
     float tooth = (owNoise(wallMetres*21.0)-0.5)*(1.0-smoothstep(0.012,0.06,max(wallFootprint.x,wallFootprint.y)));
@@ -445,7 +470,7 @@ normal = normalize(normal + 1.1 * (owRockView-normal*dot(normal,owRockView)));
 #endif`,
       );
   };
-  material.customProgramCacheKey = () => 'festival-terrain-v10-tidal-blockwork';
+  material.customProgramCacheKey = () => 'festival-terrain-v12-honed-stone';
   scannedGround.register(material, FESTIVAL_SCAN_LAYERS);
   return material;
 }

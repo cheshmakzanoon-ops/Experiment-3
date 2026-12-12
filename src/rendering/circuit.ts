@@ -26,6 +26,7 @@ import type { StartGantryKit } from './start-gantry.ts';
 import { StartFinishVenue } from './start-finish-venue.ts';
 import { type PitBuildingFrontage } from './pit-building-frontage.ts';
 import { buildPitTimingDesks, timingDeskLivery } from './pit-timing-desks.ts';
+import { buildGalleryObservers } from './gallery-observers.ts';
 import { PitWallStation, pitWallPlacement } from './pit-wall-station.ts';
 import { HERO_GARAGE, type HeroGarage } from './hero-garage.ts';
 import type { TyreBlanketSet } from './tyre-blankets.ts';
@@ -40,6 +41,7 @@ import { buildServiceAreas } from './venue-service.ts';
 import type { CrowdCluster } from './crowd.ts';
 import { apronWithSkirt } from './studio/apron-skirt.ts';
 import { splitTerrainGrid } from './studio/terrain-tiles.ts';
+import { buildHillsideVillage } from './studio/hillside-village.ts';
 import { installTerrainFinish, terrainTrackDistance } from './studio/terrain-finish.ts';
 import { barrierMaterials, buildBarrierChunk } from './circuit-barriers.ts';
 import { installCircuitFinish } from './circuit-finish.ts';
@@ -503,7 +505,8 @@ export class CircuitScene {
       this.surfaceMaterials.add(land);
       // D17: forest carpet, strata rock and dry meadows by distance to the circuit.
       terrainTrackDistance(track, terrain);
-      installTerrainFinish(land, isGpCourse(track), this.venueKit?.context.style);
+      const village = buildHillsideVillage(track);
+      installTerrainFinish(land, isGpCourse(track), this.venueKit?.context.style, village);
       if (model.seaLevel !== null && model.coastZ) {
         const shore = new Float32Array(pos.count);
         for (let i = 0; i < pos.count; i++)
@@ -517,6 +520,7 @@ export class CircuitScene {
       for (const tile of splitTerrainGrid(terrain, segments))
         reflectInWetRoad(mesh(this.surfaces, tile, land));
       terrain.dispose();
+      if (village) this.surfaces.add(village);
       if (model.seaLevel !== null) {
         const sea = buildSea(model.seaLevel);
         reflectInWetRoad(sea);
@@ -1086,19 +1090,6 @@ export class CircuitScene {
           g.add(this.heroGarage!.root);
           if (this.tyreBlankets) g.add(this.tyreBlankets.root);
         } else buildGarageBay(g, paddock, i);
-        if (!authored) {
-          const panel = mesh(
-            g,
-            new T.PlaneGeometry(7.5, 0.9),
-            new T.MeshStandardMaterial({
-              map: label(`${this.track.circuit.short}  ${String(i + 1).padStart(2, '0')}`),
-            }),
-            -6.62,
-            3.5,
-            0,
-          );
-          panel.rotation.y = -Math.PI / 2;
-        }
         const boxS = this.track.boxS(i),
           mark = this.track.at(boxS, trackPoint());
         const painting = new T.Group();
@@ -1110,6 +1101,8 @@ export class CircuitScene {
       });
     }
     this.construction.add('A21 hero pit-building frontage', 2, () => {
+      if ((!this.venueKit && this.pitBuildingFrontage) || isGpCourse(this.track))
+        this.crowd.add(buildGalleryObservers(this.track));
       if (!this.pitBuildingFrontage || this.venueKit) return;
       this.props.add(this.pitBuildingFrontage.root);
       this.pitBuildingFrontage.place(this.track, this.sightlines);

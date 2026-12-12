@@ -31,6 +31,7 @@ interface DetailGroup {
   level: number;
   radius: number;
   kind: string;
+  localBounds: T.Box3;
 }
 const TIERS: readonly VenueTier[] = ['near', 'mid', 'far'];
 export function venueDetail(distance: number, previous = 0) {
@@ -39,6 +40,17 @@ export function venueDetail(distance: number, previous = 0) {
   if (previous === 1 && distance > 130 && distance < 350) return 1;
   if (previous === 2 && distance > 300) return 2;
   return distance < 140 ? 0 : distance < 325 ? 1 : 2;
+}
+// A 46 cm seat projects to about 21 pixels at 22 visual metres and
+// 6 pixels at 76. Hysteresis prevents flicker when the car pitches.
+export function seatDetail(distance: number, height: number, previous = 0): SeatTier {
+  if (!Number.isFinite(distance + height) || distance < 0 || height <= 0)
+    throw new Error('Invalid seat detail view');
+  const d = distance * (1080 / height);
+  if (previous === 0 && d < 25) return 0;
+  if (previous === 1 && d > 19 && d < 84) return 1;
+  if (previous === 2 && d > 68) return 2;
+  return d < 22 ? 0 : d < 76 ? 1 : 2;
 }
 /** Display real rank, completed laps and speed, never guessed intervals or video. */
 export function raceBoardRows(frame: Float32Array) {
@@ -76,6 +88,7 @@ export class StartFinishVenue {
   readonly roots: T.Group[] = [];
   readonly shadowBounds: StaticInstanceShadowBounds[] = [];
   private readonly details: DetailGroup[] = [];
+  private readonly localEye = new T.Vector3();
   private readonly materials = {
     stone: new T.MeshStandardMaterial({ color: 0x969b95, roughness: 0.87 }),
     steel: new T.MeshStandardMaterial({ color: 0x334b52, roughness: 0.43, metalness: 0.65 }),
@@ -120,20 +133,29 @@ export class StartFinishVenue {
     root.add(mesh);
     return mesh;
   }
-  /** Near/next seat tiers for shadow-pass substitution (see ShadowProxies). */
+  /** Advance only one step from the main camera's seat tier. Never
+   * promote a far shell or drop an occupied row from the light pass. */
   shadowSubstitutes() {
     return this.details
-      .filter((d) => d.kind === 'seats' && d.levels.length > 1)
-      .map((d) => ({ fine: d.levels[0], coarse: d.levels[1] }));
+      .filter((d) => d.kind === 'seats' && d.level + 1 < d.levels.length)
+      .map((d) => ({ fine: d.levels[d.level], coarse: d.levels[d.level + 1] }));
   }
   private register(root: T.Group, levels: T.Group[], radius: number, kind: string) {
     root.updateWorldMatrix(true, false);
+    // All batches are expressed in the local stand frame. Include aisle
+    // modules too, which extend beyond the centroid of a long terrace.
+    const localBounds = new T.Box3();
+    for (const part of levels[0].children) {
+      if (part instanceof T.InstancedMesh && part.boundingBox)
+        localBounds.union(part.boundingBox);
+    }
     this.details.push({
       root,
       levels,
       centre: root.getWorldPosition(new T.Vector3()),
       radius,
       kind,
+      localBounds,
       level: 0,
     });
     levels.forEach((g, i) => (g.visible = i === 0));
@@ -298,7 +320,39 @@ export class StartFinishVenue {
     // A new session may begin at the same timestamp as the previous paused grid.
     if (this.board) this.board.last = NaN;
   }
-  update(frame: Float32Array, camera?: T.PerspectiveCamera, night = false) {
+  /** Resolve the moulded seat shell by its own projected size. Measuring to
+   * the stand's bounding sphere makes a long stand look metres away from a
+   * mirror even when the nearest chair is across the track. The batch and
+   * each of its child tiers are identity transforms in the stand frame. */
+  private seatLevel(item: DetailGroup, camera: T.PerspectiveCamera, height: number) {
+    const eye = item.root.worldToLocal(this.localEye.copy(camera.position));
+    const distance = item.localBounds.distanceToPoint(eye);
+    return seatDetail(detailDistance(distance, camera.fov, camera.aspect), height, item.level);
+  }
+  /** Mirror cameras traverse the same scene. Borrow the appropriate tiers
+   * without changing main-camera hysteresis or the board update clock. */
+  showFeedDetail(camera: T.PerspectiveCamera, height: number) {
+    for (const item of this.details) {
+      if (item.level === item.levels.length - 1) continue;
+      const lensTier = item.kind === 'seats'
+        ? this.seatLevel(item, camera, height)
+        : venueDetail(
+            detailDistance(
+              item.localBounds.distanceToPoint(item.root.worldToLocal(this.localEye.copy(camera.position))),
+              camera.fov, camera.aspect,
+            ) * (1080 / height),
+            item.level,
+          );
+      const level = Math.max(item.level, lensTier);
+      item.levels.forEach((group, i) => (group.visible = i === level));
+    }
+  }
+  restoreFeedDetail() {
+    for (const item of this.details) {
+      item.levels.forEach((group, i) => (group.visible = i === item.level));
+    }
+  }
+  update(frame: Float32Array, camera?: T.PerspectiveCamera, night = false, height = 1080) {
     if (camera)
       for (const item of this.details) {
         const d = detailDistance(
@@ -306,7 +360,9 @@ export class StartFinishVenue {
           camera.fov,
           camera.aspect,
         );
-        item.level = venueDetail(d, item.level);
+        item.level = item.kind === 'seats'
+          ? this.seatLevel(item, camera, height)
+          : venueDetail(d, item.level);
         item.levels.forEach((g, i) => (g.visible = i === item.level));
       }
     if (!this.board) return;

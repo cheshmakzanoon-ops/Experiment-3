@@ -60,7 +60,7 @@ export function fitRoadDeck(model: ClosedBodyModel, ring: Ring, detail: Detail):
 }
 
 function bPillar(house: Greenhouse) {
-  return (house.zRF + house.zRR) / 2 - 0.08;
+  return (house.zRF + house.zRR) / 2 - (house.model.forwardCanopy?0.154:0.08);
 }
 
 function pillarWidth(form: RoadWindowForm) {
@@ -158,15 +158,20 @@ export function roadWindowRings(
       // The front and rear screens bow in plan. The quarterlight runs aft
       // along its sill and the division bar rakes back toward the roof rail.
       const plane = (frontBow * front - backBow * rear) * (1 - across * across);
-      const quarterRun = Math.min((zRR - zRW) * 0.62, coupe ? 0.23 : 0.14);
+      const quarterRun = Math.min((zRR - zRW) * 0.62, form==='canopy'?0.178:coupe ? 0.23 : 0.14);
       const actualZ =
         z +
         plane -
         quarter * quarterRun * (1 - sideHeight) -
         post * (coupe ? 0.105 : 0.06) * sideHeight;
       const seat = 1 - smooth((y - base) / 0.14);
-      const deck = sweptDeckHeight(model.surfaceY(actualZ - plane, x), model.surfaceY(actualZ, x));
-      half.push([x, y + (deck + 0.002 - base) * seat]);
+      // The swept C-pillar meets a different longitudinal station from
+      // its rail. Carry the bottom of the quarterlight out to that sill.
+      // Otherwise the light and painted pillar tuck inside the broad arch.
+      const move = form==='canopy' ? (model.halfWidth(actualZ-plane)-model.halfWidth(z))*0.8*(1-smooth(sideHeight)) : 0;
+      const railX=x+move;
+      const deck = sweptDeckHeight(model.surfaceY(actualZ - plane, railX), model.surfaceY(actualZ, railX));
+      half.push([railX, y + (deck + 0.002 - base) * seat]);
       depths.push(actualZ);
     }
     return { z, half: inset ? insetProfile(half, inset) : half, depths };

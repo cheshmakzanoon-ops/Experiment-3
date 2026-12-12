@@ -1,3 +1,4 @@
+import { installGloveFinish } from './formula-glove.ts';
 import * as T from 'three';
 import {
   installSuitRecolour,
@@ -81,7 +82,7 @@ export function driverMaterials(design?: DriverDesign) {
     design?.primary ?? 0,
   );
   if (design) installSuitRecolour(suit, design);
-  return {
+  const kit = {
     // Coarse fire-suit yarn, finer glove textile, and a flat reinforcement panel
     // share the same mipmapped fields. No emissive fill or extra lighting is used.
     suit,
@@ -102,4 +103,6 @@ export function driverMaterials(design?: DriverDesign) {
     }),
     stitch: new T.MeshStandardMaterial({ name: 'Glove stitching', color: 0xaaa895, roughness: 1 }),
   };
+  if (design) installGloveFinish(kit.glove, kit.panel, design);
+  return kit;
 }

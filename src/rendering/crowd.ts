@@ -3,15 +3,20 @@ import { CROWD_WARDROBE_GLSL } from './crowd-wardrobe.ts';
 import { audienceAtlas } from './start-finish-assets.ts';
 import {
   HEAD_VARIATION_GLSL,
-  HUMAN_FACE_GLSL,
   HUMAN_TONE_GLSL,
   skinWrapLighting,
   spectatorKitGeometry,
 } from './human-kit.ts';
 import { installAudienceActions } from './audience-actions.ts';
+import {
+  SPECTATOR_EXPRESSION_GLSL,
+  SPECTATOR_PORTRAIT_GLSL,
+} from './spectator-portrait.ts';
+import { SPECTATOR_APPAREL_FRAGMENT, SPECTATOR_APPAREL_VERTEX } from './spectator-apparel.ts';
+import { SPECTATOR_GESTURES_GLSL } from './spectator-gestures.ts';
 import { FLAG_ARM_GLSL, FLAG_BEARER } from './spectator-flag-grip.ts';
 import { MX_SPECTATOR_GESTURE_GLSL } from './offroad/mx-spectator-gesture.ts';
-import { MxTerraceSeats } from './offroad/mx-terrace-seats.ts';
+import { TerraceSeats } from './terrace-seats.ts';
 import { detailDistance } from './view-detail.ts';
 import type { ShadowSubstitute } from './shadow-proxies.ts';
 import { tagWeatherSurface } from './weather-presentation.ts';
@@ -103,7 +108,11 @@ export function crowdLodRanges(distance: number, out: readonly T.Vector2[], gpCa
 }
 const deform = `
 ${HEAD_VARIATION_GLSL}
+${SPECTATOR_EXPRESSION_GLSL}
+${SPECTATOR_APPAREL_VERTEX}
+varying vec4 vFanExpression;
 attribute vec3 crowdPerson;
+attribute vec3 crowdSurface;
 #define crowdJoint crowdPerson.x
 #define skinMask crowdPerson.y
 #define crowdAccessory crowdPerson.z
@@ -200,6 +209,7 @@ vec3 crowdPivot() {
   p += vec3(-.44,.50,0.) * spectatorStyle.z;
   return crowdShape(p);
 }
+${SPECTATOR_GESTURES_GLSL}
 `;
 
 /** Match colour and shadow deformation. Bounded angles are smaller than the
@@ -223,7 +233,7 @@ export function installCrowdShader(material: T.Material, uniforms: CrowdUniforms
       'varying float vCrowdRank;\n' +
       deform +
       (colour
-        ? 'attribute vec3 spectatorSkin; attribute vec3 crowdSurface; varying float vCrowdCloth; varying vec4 vCrowdBind; varying vec4 vCrowdTop; varying vec3 vCrowdSkinTone; varying vec2 vCrowdTags; varying vec3 vCrowdSurface;\n'
+        ? 'attribute vec3 spectatorSkin; varying float vCrowdCloth; varying vec4 vCrowdBind; varying vec4 vCrowdTop; varying vec3 vCrowdSkinTone; varying vec2 vCrowdTags; varying vec3 vCrowdSurface;\n'
         : '') +
       shader.vertexShader;
     // Resolve a joint's local pose once, before both normal and position.
@@ -241,6 +251,12 @@ float crowdCup = step(fract(spectatorPhase * 4.37), .22) * crowdHandFree * (1. -
 vCrowdAccessory = crowdAccessory < .5 ? 1. : crowdAccessory < 1.5 ? step(.55,spectatorStyle.w)
   : crowdAccessory < 2.5 ? crowdPhone : crowdAccessory < 3.5 ? 1. - crowdArmsFolded
   : crowdAccessory < 4.5 ? crowdArmsFolded : crowdAccessory < 5.5 ? 0. : crowdCup;
+#ifdef CIRCUIT_AUDIENCE
+// Use the fully jointed free-arm surface for crossed arms as well. The
+// fixed folded-arm shell is retained for the independent stadium pose.
+if (crowdAccessory==3.) vCrowdAccessory=1.;
+if (crowdAccessory==4.) vCrowdAccessory=0.;
+#endif
 float attention = crowdFocus();
 float chestYaw = 0.;
 mat3 jointTurn = crowdTurn();
@@ -254,11 +270,26 @@ mat3 jointTurn = crowdTurn();
     else if (crowdCup > .5) jointTurn = mat3(1.);
   }
 #endif
-if (crowdJoint > 2.5) jointTurn = crowdYaw(attention - chestYaw) * jointTurn;
+vFanExpression = vec4(0.);
+if (crowdJoint > 2.5) {
+  vFanExpression = fanExpression(spectatorPhase, crowdClock, attention, crowdReaction);
+  jointTurn = crowdYaw(attention - chestYaw) * jointTurn;
+  // Rotate the jaw and cranium through the top of the neck only. The
+  // shirt collar stays with the ribcage in both baked body poses.
+  jointTurn = mat3(1.) + smoothstep(.547,.599,position.y)*(jointTurn-mat3(1.));
+}
 mat3 chestTurn = crowdYaw(chestYaw);
 vec3 hip = crowdShape(mix(vec3(.06,.11,0.), vec3(-.35,.53,0.), spectatorStyle.z));
 vec3 jointPivot = crowdPivot();
 vec3 socket = hip + chestTurn * (jointPivot - hip);
+#ifdef CIRCUIT_AUDIENCE
+if (crowdJoint > .5 && crowdJoint < 2.5 && vCrowdAccessory > .5) {
+  vec3 armShift=vec3(0.);
+  if (crowdBearer() < .5) fanGesture(jointPivot, crowdPhone, crowdCup, crowdArmsFolded, jointTurn, armShift);
+  if (crowdJoint==2.) fanGrip(jointPivot, crowdPhone, crowdCup, jointTurn, armShift);
+  socket += chestTurn * armShift;
+}
+#endif
 mat3 posedTurn = chestTurn * jointTurn;`,
     );
     shader.vertexShader = shader.vertexShader.replace(
@@ -266,15 +297,17 @@ mat3 posedTurn = chestTurn * jointTurn;`,
       `vec3 crowdBody = mix(position,standingPosition,spectatorStyle.z);
 // Per-person face width, nose and jaw (head vertices; the standing head is
 // a translation of the seated one, so the offset applies to both).
-if (crowdJoint > 2.5) {
-  vec3 faceOffset = humanHeadVariation(vec3(position.z, position.y - .665, .06 - position.x) / ${SPECTATOR_HEAD_SCALE.toFixed(2)}, spectatorPhase * 7.31) * ${SPECTATOR_HEAD_SCALE.toFixed(2)};
+if (crowdJoint > 2.5 || (crowdAccessory<.5 && position.y>.536 && position.x<.023 && abs(position.z)<.068)) {
+  vec3 hp=vec3(position.z, position.y - .665, .06 - position.x) / ${SPECTATOR_HEAD_SCALE.toFixed(2)};
+  vec3 faceOffset = humanHeadVariation(vec3(position.z, position.y - .665, .06 - position.x) / ${SPECTATOR_HEAD_SCALE.toFixed(2)}, spectatorPhase * 7.31);
+  if (crowdAccessory<.5)
+    faceOffset += fanPortraitOffset(hp,spectatorPhase,crowdSurface.z,
+      step(.55,spectatorStyle.w),vFanExpression);
+  faceOffset *= ${SPECTATOR_HEAD_SCALE.toFixed(2)};
   crowdBody += vec3(-faceOffset.z, faceOffset.y, faceOffset.x);
-  #ifdef CIRCUIT_AUDIENCE
-    // Cloth clears the hairline, including the broadest head variant.
-    if (crowdAccessory == 1.)
-      crowdBody += (position - vec3(.06,.665,0.)) * vec3(.069,.052,.058) + vec3(0.,.004,0.);
-  #endif
 }
+crowdBody+=fanTailor(position,mix(normal,standingNormal,spectatorStyle.z),
+  spectatorPhase,crowdAccessory,crowdSurface.y);
 vec3 shaped = crowdShape(crowdBody);
 vec3 transformed = posedTurn * (shaped - jointPivot) + socket;
 // Unselected shells collapse to a point: no fragments, no shadow.
@@ -309,14 +342,16 @@ objectNormal = posedTurn * normalize(objectNormal);`,
         'varying float vCrowdCloth; varying vec4 vCrowdBind; varying vec4 vCrowdTop; varying vec3 vCrowdSkinTone; varying vec2 vCrowdTags; varying vec3 vCrowdSurface;\n' +
         'float crowdSkinLight; float crowdBump; float crowdRough; float crowdGlint; float crowdAo;\n' +
         HUMAN_TONE_GLSL +
-        HUMAN_FACE_GLSL +
+        'varying vec4 vFanExpression;\n' +
+        SPECTATOR_PORTRAIT_GLSL +
+        SPECTATOR_APPAREL_FRAGMENT +
         shader.fragmentShader;
       // Soft wrapped terminator on skin only (faces, necks, hands).
       shader.fragmentShader = skinWrapLighting(shader.fragmentShader, 'crowdSkinLight');
       // Clothing, skin, hair and printed details are resolved per fragment in
       // the seated bind frame (facing -X, lateral Z): seams stay crisp at
       // every LOD and pose, with no vertex-colour smearing across triangles.
-      // Faces share the crew head's analytic face (crew head frame, scaled).
+      // Portrait landmarks occupy the shared crew head frame.
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -331,14 +366,14 @@ objectNormal = posedTurn * normalize(objectNormal);`,
   float armT = vCrowdSurface.y;
   float tw = max(fwidth(armT), 1e-4);
   float aa = max(px, 1e-4);
-  float h2 = fract(ph*5.31), h3 = fract(ph*7.13), h4 = fract(ph*2.19), h5 = fract(ph*11.7), h6 = fract(ph*3.91), h7 = fract(ph*13.3), h8 = fract(ph*17.9);
+  float h2 = fract(ph*5.31), h3 = fract(ph*7.13), h5 = fract(ph*11.7), h6 = fract(ph*3.91), h7 = fract(ph*13.3), h8 = fract(ph*17.9);
   vec3 trousers = h2<.42 ? vec3(.06,.085,.15) : h2<.66 ? vec3(.022,.022,.026) : h2<.82 ? vec3(.26,.22,.15) : h2<.92 ? vec3(.14,.14,.15) : vec3(.55,.53,.48);
   vec3 shoes = h3<.27 ? vec3(.38,.37,.34) : h3<.79 ? vec3(.024,.025,.028) : vec3(.15,.10,.06);
-  float shortSleeve = step(h4,.62), shorts = step(h3,.2);
+  float shortSleeve = fanSleeve(ph), shorts = step(h3,.2);
   // Arms are separate shells (joint exactly 1 or 2, away from the neck);
   // body/head boundary triangles interpolate 0..3 and split at 1.5.
   bool arm = vCrowdTags.y > 2.5 && vCrowdTags.y < 5.5;
-  bool head = !arm && vCrowdTags.y < 1.5 && joint > 1.5;
+  bool head = !arm && vCrowdTags.y < .5 && (p.y > .566 || (p.y > .536 && p.x<.023 && abs(p.z)<.068));
   vec3 c = top;
   float sk = 0.;
   float rough = .8 + .1 * h5;
@@ -353,12 +388,18 @@ objectNormal = posedTurn * normalize(objectNormal);`,
     float bare = shortSleeve * smoothstep(.3, .3 + tw, armT);
     sk = max(hand, bare);
     // Two-tone (raglan) sleeves on some shirts.
-    c = mix(top, top*.35 + vec3(.02), step(.7, h6));
+    c = mix(top, top*.35 + vec3(.02), max(step(.7, h6),1.-step(.22,fanStyle(ph))));
     // Bunching at the elbow crease and the cuff; a turned hem on short sleeves.
-    float elbow = smoothstep(.36, .44, armT) * smoothstep(.66, .56, armT);
-    bump += .0014 * sin(armT * 120. + p.y * 30.) * elbow;
-    bump += .0009 * sin(armT * 260.) * smoothstep(.78, .84, armT) * (1. - shortSleeve);
-    bump -= .0012 * smoothstep(.27, .3, armT) * (1. - bare) * shortSleeve;
+    float elbow = smoothstep(.36, .44, armT) * (1.-smoothstep(.56, .66, armT));
+    bump += .00061 * sin(armT * 109. + p.y * 26. + ph) * elbow;
+    bump += .00046 * sin(armT * 211.) * smoothstep(.78, .84, armT) * (1. - shortSleeve);
+    bump -= .00077 * smoothstep(.27, .3, armT) * (1. - bare) * shortSleeve;
+    float cuff=armT-mix(.863,.291,shortSleeve);
+    float rib=fanLine(cuff+.015,.021,tw);
+    float piping=fanLine(cuff+.023,.0026,tw);
+    c*=1.-.27*rib;
+    c=mix(c,vec3(.73,.69,.605),piping*step(.27,h7));
+    bump+=.00049*rib-.00019*piping;
     bump *= folds * (1. - sk);
   } else if (head) {
     sk = 1.;
@@ -372,21 +413,19 @@ objectNormal = posedTurn * normalize(objectNormal);`,
     float shoe = step(p.y, -.205) * step(p.x, -.2);
     c = mix(c, shoes, shoe);
     rough = mix(rough, .5, shoe);
-    // Neck above a collar line that dips at the front.
-    float collar = .532 + .3 * (p.x - .085);
-    sk = max(sk, smoothstep(collar - aa, collar + aa, p.y));
-    // Team shirts: printed chest crest/sponsor, a horizontal band on others.
-    float front = step(p.x, -.005) * (1. - legs);
-    // A roundel crest on the left chest and a sponsor wordmark bar beneath.
-    vec2 cp = vec2(p.z + .045, p.y - .415);
-    float crest = (1. - smoothstep(.014, .017, length(cp))) * front * step(h5, .55);
-    float word = step(abs(p.y - .388), .004) * step(abs(p.z + .045), .024) * front * step(h5, .55);
-    float lumTop = dot(top, vec3(.3,.59,.11));
-    vec3 ink = lumTop > .25 ? vec3(.03) : vec3(.85);
-    c = mix(c, ink, max(crest * (1. - .6 * (1. - smoothstep(.006, .008, length(cp)))), word));
-    rough = mix(rough, .55, max(crest, word));
-    float band = step(abs(p.y - .33), .022) * (1. - legs) * step(.78, h7);
-    c = mix(c, lumTop > .25 ? top*.25 : vec3(.8,.78,.7), band);
+    // Ribbing wraps around the neck in the plane of the sculpted collar.
+    // A world-height cut would expose both shoulders of the shirt.
+    float neck = length(vec2(.96*(p.x-.089),p.z));
+    float collar = .551 + .38*(p.x-.089);
+    float edge = max(neck-.06,collar-p.y);
+    float opening = 1.-smoothstep(-aa,aa,edge);
+    sk = max(sk,max(opening,smoothstep(.555,.565,p.y)));
+    float welt = fanLine(edge-.005,.005,aa)*(1.-legs);
+    float weltPrint = fanLine(edge-.007,.0011,aa)*(1.-legs);
+    c *= 1.-.33*welt;
+    c = mix(c,vec3(.75,.71,.64),weltPrint*step(.61,h6));
+    bump+=.00053*welt;
+    if(legs<.5 && p.y>.16 && p.y<.553) fanJersey(p,ph,top,aa,c,rough,bump);
     // Seated drape: soft horizontal folds across the stomach, creases where
     // the thighs meet the hips, gathering behind the knees and at the hems.
     float belly = smoothstep(.13, .17, p.y) * smoothstep(.32, .26, p.y) * smoothstep(-.02, -.08, p.x);
@@ -410,12 +449,50 @@ objectNormal = posedTurn * normalize(objectNormal);`,
   c = mix(c, skinCol, sk);
   rough = mix(rough, .55, sk);
   crowdSkinLight = sk;
+  if (arm && vCrowdTags.y < 3.5 && armT>.72) {
+    float resolved=1.-smoothstep(.0015,.006,px);
+    if (p.x<-.219 && resolved>.001) {
+      // Four nail beds and the opposed thumb. Coordinates come from the
+      // knuckle arch in spectator-arms.ts, before wrist articulation.
+      float lateral=abs(p.z);
+      float digit=clamp(floor((lateral-.084)/.018),0.,3.);
+      float lengthM=digit<.5?.068:digit<1.5?.075:digit<2.5?.069:.056;
+      float u=(-p.x-.231+.002*abs(digit-1.))/lengthM;
+      float axis=.12+(digit-1.5)*.018+u*((digit-1.5)*.0019-.0024);
+      float h=.202-.0019*abs(digit-1.25)-(.016+digit*.0027)*(.04*u+.67*u*u+.29*u*u*u);
+      float dorsal=smoothstep(.0006,.005,p.y-h);
+      vec2 uv=vec2((lateral-axis)/.0059,(u-.841)*lengthM/.0081);
+      float nail=(1.-smoothstep(.86-aa*120.,1.08+aa*120.,length(uv)))*dorsal;
+      nail=max(nail,fanSoftSpot(vec2(lateral,p.x),vec2(.076,-.234),vec2(.0075,.01))
+        *smoothstep(.189,.195,p.y));
+      float knuckle=fanSoftSpot(vec2(u,lateral-axis),vec2(.389,0.),vec2(.138,.008));
+      float line=fanLine(u-.37,.012,aa*18.)*knuckle*dorsal;
+      c*=1.-resolved*(.11*line+vec3(-.04,.084,.069)*knuckle);
+      c=mix(c,mix(skin*vec3(1.05,.82,.84),vec3(.81,.66,.565),.26),nail*resolved);
+      bump+=resolved*(.00018*nail-.000116*line);
+      rough=mix(rough,.33,nail*resolved);
+    }
+    if (joint<1.5 && h6>.61 && shortSleeve>.5) {
+      float strap=fanLine(armT-.791,.021,tw);
+      vec2 dialCoord=vec2(p.x+.113,(p.z+.151)*.93);
+      float radius=length(dialCoord);
+      float dial=(1.-smoothstep(.019-aa,.019+aa,radius))*smoothstep(.214,.223,p.y);
+      float rim=fanLine(radius-.017,.0018,aa);
+      float wear=max(strap,dial);
+      vec3 graphite=vec3(.013,.016,.021);
+      c=mix(c,graphite,wear);
+      c=mix(c,vec3(.455,.422,.387),rim*dial);
+      rough=mix(rough,.28,dial);
+      crowdSkinLight*=1.-wear;
+      bump+=resolved*(.00061*strap+.00145*dial+.00069*rim*dial);
+    }
+  }
   if (head) {
     // Crew head frame (x lateral, y up, z forward) about the head centre, at
     // the spectator head scale (scripts/lib/human-sculpt.ts).
     vec3 hp = vec3(p.z, p.y - .665, .06 - p.x) / ${SPECTATOR_HEAD_SCALE.toFixed(2)};
     float fem = step(.5, vCrowdSurface.z);
-    HumanFace face = humanFace(hp, skin, hairCol, ph * 7.31, fem, px / ${SPECTATOR_HEAD_SCALE.toFixed(2)}, 1.);
+    HumanFace face = humanFace(hp, skin, hairCol, ph, fem, px / ${SPECTATOR_HEAD_SCALE.toFixed(2)}, vFanExpression, step(.55,vCrowdTags.x));
     c = face.col;
     rough = face.rough;
     bump = face.bump;
@@ -423,26 +500,55 @@ objectNormal = posedTurn * normalize(objectNormal);`,
     crowdSkinLight = face.skin;
     vec3 hq = vec3(abs(hp.x), hp.y, hp.z);
     float faceSide = (1. - face.hair) * smoothstep(.02, .06, hp.z);
-    // Sunglasses on some faces (dark, with a frame across the brow line).
-    vec2 lens = vec2((hq.x - .031) / .021, (hp.y - .011) / .014);
-    float shades = step(h8, .22) * faceSide * max(1. - smoothstep(.85, 1., length(lens)),
-      step(hq.x, .012) * step(abs(hp.y - .018), .0018));
-    c = mix(c, vec3(.012, .014, .016), shades);
-    rough = mix(rough, .12, shades);
-    crowdGlint *= 1. - shades;
-    crowdSkinLight *= 1. - shades;
+    if(h8<.23) {
+      // Curved dark lenses, raised acetate rims, nose bridge and temples.
+      vec2 uv=vec2((hq.x-.032)/.024,(hp.y-.011)/.015);
+      float lens=length(uv*vec2(.88+.12*abs(uv.x),1.));
+      float coverage=1.-smoothstep(.97-26.*aa,.98+26.*aa,lens);
+      float temple=fanLine(hp.y-.018,.0021,aa)*smoothstep(.037,.059,hq.x)*smoothstep(-.011,.007,hp.z);
+      float bridge=fanLine(hp.y-.018,.0018,aa)*(1.-smoothstep(.011,.018,hq.x));
+      float shades=max(max(bridge,coverage)*faceSide,temple);
+      float glass=faceSide*(1.-smoothstep(.78-26.*aa,.83+26.*aa,lens));
+      vec3 polar=mix(vec3(.006,.009,.014),vec3(.064,.107,.14),
+        smoothstep(-.19,.31,uv.y+.193*uv.x));
+      c=mix(c,vec3(.008,.008,.011),shades);
+      c=mix(c,polar,glass);
+      rough=mix(rough,.17,shades);
+      crowdGlint*=1.-shades;
+      crowdSkinLight*=1.-shades;
+      bump+=.001*shades*folds;
+    }
   }
-  // Separate accessory shells: caps in a team tint, phones dark.
-  if (vCrowdTags.y > 5.5) { c = mix(vec3(.9,.89,.86), vec3(.7,.08,.06), step(abs(p.y - .26), .018)); rough = .45; bump = 0.; crowdSkinLight = 0.; }
-  else if (vCrowdTags.y > 1.5 && vCrowdTags.y < 2.5) { c = vec3(.02,.02,.025); rough = .22; bump = 0.; crowdSkinLight = 0.; }
-  else if (vCrowdTags.y > .5 && vCrowdTags.y < 1.5) {
-    c=top*.7; rough=.85; crowdSkinLight=0.;
-    float capAngle=atan(p.z,.06-p.x);
-    float panelEdge=abs(sin(capAngle*3.));
-    float resolved=1.-smoothstep(.0015,.006,px);
-    bump=-.00055*(1.-smoothstep(.018,.07,panelEdge))*resolved;
-    float band=1.-smoothstep(.002,.007,abs(p.y-.700));
-    c*=1.-.10*band;
+  if (vCrowdTags.y > 5.5) {
+    // Waxed paper cup with a rolled lip, recessed drinking surface and
+    // diagonal team-colour print. The top reads as a dark opening.
+    float r=length(vec2(p.x+.255,p.z-.105));
+    float printY=p.y-.257+.28*(p.z-.105);
+    float stripe=max(fanLine(printY,.016,aa),fanLine(printY+.024,.0022,aa));
+    float lid=smoothstep(.298,.301,p.y);
+    float lip=fanLine(r-.032,.003,aa)*lid;
+    c=mix(vec3(.85,.81,.723),mix(top,vec3(.48,.056,.027),.46),stripe);
+    c=mix(c,vec3(.054,.022,.01),lid*(1.-lip));
+    rough=.49-.22*lid;
+    bump=folds*(lip*.00077+.00021*stripe);
+    crowdSkinLight=0.;
+  } else if (vCrowdTags.y > 1.5 && vCrowdTags.y < 2.5) {
+    float glass=smoothstep(.228,.230,p.y);
+    vec2 uv=vec2(p.z-.11,p.x+.25);
+    float display=fanRect(uv,vec2(.03,.064),aa)*glass;
+    float rim=1.-fanRect(uv,vec2(.032,.068),aa);
+    float lens=length(uv-vec2(-.019,-.055));
+    float camera=fanLine(lens,.008,aa)*(1.-glass);
+    float ring=fanLine(lens-.007,.0012,aa)*(1.-glass);
+    c=mix(vec3(.019,.021,.029),vec3(.07,.118,.15),display);
+    c=mix(c,vec3(.006,.006,.011),camera);
+    c+=vec3(.135,.13,.13)*max(ring,rim);
+    rough=.25-.16*max(display,camera);
+    bump=folds*(.00095*camera+.0004*ring);
+    crowdSkinLight=0.;
+  } else if (vCrowdTags.y > .5 && vCrowdTags.y < 1.5) {
+    fanCap(p,ph,top,aa,c,rough,bump);
+    crowdSkinLight=0.;
   }
   // Original close-range cotton weave. The warp/weft microrelief fades as
   // its pitch approaches screen pixels; it cannot glitter over a distant
@@ -451,8 +557,9 @@ objectNormal = posedTurn * normalize(objectNormal);`,
   float textileShoeMask = step(p.y, -.205) * step(p.x, -.2);
   bool garment = arm || (!head && vCrowdTags.y < .5);
   if (textilePixel > .005 && sk < .01 && textileShoeMask < .5 && garment) {
-    float warp = sin(p.y * 920. + p.x * 23. + ph * .6);
-    float weft = sin(p.z * 1050. - p.y * 13. + ph * .9);
+    textilePixel *= .28*(1.-smoothstep(.0002,.0012,px));
+    float warp = sin(p.y * 2760. + p.x * 383. + ph * .6);
+    float weft = sin(p.z * 3150. - p.y * 179. + ph * .9);
     bump += .00024 * (warp * .6 + weft * .4) * textilePixel;
     rough = clamp(rough + .022 * warp * weft * textilePixel, .42, 1.);
   }
@@ -499,7 +606,7 @@ vCrowdTop = vec4(vec3(.5), spectatorPhase);
 vCrowdSkinTone = spectatorSkin;
 // Seated bind position (the standing body is a deformation of it).
 vCrowdBind = vec4(position, crowdJoint);
-vCrowdTags = vec2(skinMask, crowdAccessory);
+vCrowdTags = vec2(spectatorStyle.w, crowdAccessory);
 vCrowdSurface = crowdSurface;
 vCrowdCloth = 1. - step(.5, skinMask);
 vColor.rgb = vec3(1.);`,
@@ -507,7 +614,7 @@ vColor.rgb = vec3(1.);`,
     }
   };
   material.customProgramCacheKey = () =>
-    `apex-procedural-crowd-v17-${colour ? 'colour' : 'depth'}${uniforms.crowdPassA ? '-mx-pass-v2' : ''}${uniforms.crowdGpYaw ? '-gp-gaze' : ''}${clipInactiveSeats ? '-mx-seat-range' : ''}`;
+    `apex-procedural-crowd-v19-${colour ? 'colour' : 'depth'}${uniforms.crowdPassA ? '-mx-pass-v2' : ''}${uniforms.crowdGpYaw ? '-gp-gaze' : ''}${clipInactiveSeats ? '-mx-seat-range' : ''}`;
 }
 
 export function crowdDetail(distance: number, previous: CrowdDetail, gpCards = false): CrowdDetail {
@@ -526,9 +633,10 @@ export class CrowdCluster {
   readonly levels: readonly T.InstancedMesh[];
   private readonly normalCasters: ShadowSubstitute[];
   private readonly gpCasters: ShadowSubstitute[];
-  private readonly mxSeats?: MxTerraceSeats;
+  private readonly rankedSeats?: TerraceSeats;
   private readonly mxCasters?: [ShadowSubstitute[], ShadowSubstitute[]];
   private gpShadowDetail = false;
+  private useLowShadow = false;
   readonly uniforms = {
     crowdClock: { value: new T.Vector2() },
     crowdMotion: { value: 0 },
@@ -641,7 +749,7 @@ export class CrowdCluster {
       people.visible = level === 0;
       people.computeBoundingBox();
       people.computeBoundingSphere();
-      // Raised forearms move by at most 32 cm; the card may rotate about its
+      // Include the arm reach and card rotation about the same occupied
       // seat. Keep both in the culling volume without changing seat transforms.
       const guard = 0.6;
       people.boundingBox!.expandByScalar(guard);
@@ -650,18 +758,26 @@ export class CrowdCluster {
       this.root.add(people);
     }
     this.levels = levels;
-    this.normalCasters = [this.makeShadowPair(0, 1)];
-    // On the outdoor terraces both sculpts can be visible during a seat-by-seat
-    // transition. One volumetric shadow sculpt covers their combined guest list.
+    // Merge the occupied rank intervals before the shadow pass. Within
+    // handoff bands both tiers are visible, but neither tier alone owns
+    // every spectator. Keep a single volumetric caster per seat.
+    if (mxSeatSide || gpSeatSide || formulaSeatSide)
+      this.rankedSeats = new TerraceSeats(levels);
+    this.normalCasters = [this.makeShadowPair(0, 1, true)];
     if (mxSeatSide) {
-      this.mxSeats = new MxTerraceSeats(levels);
       this.mxCasters = [[this.makeShadowPair(0, 1, true)], [this.makeShadowPair(1, 2, true)]];
     }
     // The low 3D sculpt preserves limbs, seat contact and gesturing. Its
     // shadow remains volumetric at every angle, including low afternoon sun.
-    this.gpCasters = gpSeatSide
-      ? [...this.normalCasters, this.makeShadowPair(1, 2)]
+    this.gpCasters = gpSeatSide || formulaSeatSide
+      ? [...this.normalCasters, this.makeShadowPair(1, 2, true)]
       : this.normalCasters;
+  }
+  get seatCount() {
+    return this.levels[0].instanceMatrix.count;
+  }
+  seatIndex(level: number, seat: number) {
+    return this.rankedSeats?.index(level, seat) ?? seat;
   }
   private makeShadowPair(fine: number, coarse: number, includeVisibleCoarse = false): ShadowSubstitute {
     const source = this.lodRanges[fine], target = this.lodRanges[coarse], saved = new T.Vector2();
@@ -675,21 +791,21 @@ export class CrowdCluster {
         if (includeVisibleCoarse && target.y > target.x)
           target.set(Math.min(target.x, source.x), Math.max(target.y, source.y));
         else target.copy(source);
-        if (this.mxSeats) {
+        if (this.rankedSeats) {
           savedCount = this.levels[coarse].count;
-          this.levels[coarse].count = this.mxSeats.count(coarse, target);
+          this.levels[coarse].count = this.rankedSeats.count(coarse, target);
         }
       },
       end: () => {
         target.copy(saved);
-        if (this.mxSeats) this.levels[coarse].count = savedCount;
+        if (this.rankedSeats) this.levels[coarse].count = savedCount;
       },
     };
   }
   shadowSubstitute() { return this.normalCasters[0]; }
   shadowSubstitutes() {
     if (this.mxCasters) return this.mxCasters[this.levels[0].visible ? 0 : 1];
-    return this.gpShadowDetail ? this.gpCasters : this.normalCasters;
+    return this.useLowShadow ? this.gpCasters : this.normalCasters;
   }
   update(
     time: number,
@@ -721,6 +837,11 @@ export class CrowdCluster {
     const visualDistance = trackTraffic && Number.isFinite(renderHeight) && renderHeight > 0
       ? lensDistance * clamp(1080 / renderHeight, 0.5, 2)
       : lensDistance;
+    // Resolve near silhouettes with the mid sculpt. Beyond the first
+    // rows a hand spans less than one texel in the sun map. The lowest
+    // volumetric sculpt still animates and casts a true three-dimensional
+    // shadow. Cards are never used for shadows.
+    this.useLowShadow = this.gpShadowDetail || (formulaGaze && visualDistance > 28);
     // Traffic relevance stays in world metres. Only mesh selection follows
     // magnification, so zooming cannot invent a distant crowd reaction.
     crowdResponse(frame, this.centre, this.uniforms.crowdReaction.value).multiplyScalar(
@@ -752,7 +873,7 @@ export class CrowdCluster {
     crowdLodRanges(visualDistance, this.lodRanges, this.gpShadowDetail);
     this.levels.forEach((mesh, i) => {
       const range = this.lodRanges[i];
-      if (this.mxSeats) mesh.count = this.mxSeats.count(i, range);
+      if (this.rankedSeats) mesh.count = this.rankedSeats.count(i, range);
       mesh.visible = range.y > range.x;
     });
     // Both frequencies wrap at their own complete cycle, avoiding a long-race

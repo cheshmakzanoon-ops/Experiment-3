@@ -1,3 +1,4 @@
+import { racingNumberFilm } from './gt-trim.ts';
 import { addPickupRoofLamp } from './festival-face-lamps.ts';
 import { addRoadsterScreen } from './roadster-screen.ts';
 import * as T from 'three';
@@ -39,12 +40,13 @@ import {
   addUprightFestivalLamps,
   buildFestivalDetail,
   festivalDetailFor,
+  festivalMarker,
 } from './festival-detail.ts';
 import { cutFestivalBodyPockets, warpFestivalNose } from './festival-nose.ts';
 import { roadSplitter, addRoadUndertray, addHatchVisor } from './road-underbody.ts';
 import { addFarReversingOptics, warpFestivalRear } from './festival-rear.ts';
 import { cutFestivalDoorJoints, shapeFestivalSide } from './festival-side.ts';
-import { deckSpoiler, uprightSeat, wingEndplate, wingUpright } from './deck-aero.ts';
+import { deckSpoiler, gtFoil, uprightSeat, wingEndplate, wingUpright } from './deck-aero.ts';
 
 /** Closed-wheel bodies (GT, prototype, saloon, roadster, rally, truck, road
  * supercar) generated from a ClosedSheet. The lower body is one loft of
@@ -90,6 +92,10 @@ export class ClosedBodyModel {
   get forwardCanopy() {
     return this.s.windowForm === 'canopy' && this.s.style === 'supercar';
   }
+  /** Cars with a wide, low deck between individual axle crowns. */
+  get sportFenders() {
+    return this.s.style === 'supercar' || this.s.style === 'gt';
+  }
   constructor(
     readonly f: BodyFrame,
     readonly s: ClosedSheet,
@@ -114,7 +120,8 @@ export class ClosedBodyModel {
     this.top = new Track(
       [
         [zR, y(s.tail - 0.07)],
-        [zR + 0.05, y(s.tail - 0.018)],
+        ...(this.sportFenders ? [[zR + 0.009, y(s.tail - 0.034)]] : []),
+        [zR + 0.05, y(s.tail - (this.sportFenders ? 0.008 : 0.018))],
         [zR + 0.16, y(s.tail)],
         [Math.min(z(rw), zR + 0.3), y(s.deck)],
         [z(rw) + 0.02, y(open ? cockpit : s.deck)],
@@ -150,7 +157,7 @@ export class ClosedBodyModel {
     ]);
     this.belt = new Track([
       [zR, y(Math.min(s.tail - 0.12, s.belt + 0.06))],
-      [f.rearAxle, y(s.belt + 0.02)],
+      [f.rearAxle, y(s.belt + (this.sportFenders ? 0.096 : 0.02))],
       [z(0.5), y(s.belt)],
       [f.frontAxle, y(s.belt - 0.02)],
       [zF, y(Math.min(s.nose - 0.06, s.belt - 0.08))],
@@ -158,13 +165,18 @@ export class ClosedBodyModel {
     const noseWidth = s.noseWidth ?? 0.7;
     this.taper = new Track([
       [zR, 0.8],
-      [zR + 0.05, 0.9],
-      [zR + 0.3, 0.97],
+      ...(this.sportFenders
+        ? ([[zR + 0.008, 0.845], [zR + 0.035, 0.898], [zR + 0.105, 0.945]] as const)
+        : ([[zR + 0.05, 0.9]] as const)),
+      [zR + 0.3, this.sportFenders ? 0.98 : 0.97],
       [f.rearAxle, 1],
       [f.frontAxle, 1],
       [zF - 0.4, 0.95],
       [zF - 0.1, Math.min(0.97, noseWidth + 0.14)],
       [zF - 0.03, Math.min(0.95, noseWidth + 0.08)],
+      ...(this.sportFenders
+        ? ([[zF - 0.006, Math.min(0.92, noseWidth + 0.036)]] as const)
+        : []),
       [zF, noseWidth],
     ]);
     const clearance = s.style === 'truck' ? 0.1 : 0.045;
@@ -191,15 +203,17 @@ export class ClosedBodyModel {
     // Door skins draw in between the axles. Meet each wheel opening at full
     // track with zero slope so the arch and its liner keep the tyre clearance.
     const form = this.s.mirrorForm;
-    if (form && form !== 'work') {
+    if (this.sportFenders || (form && form !== 'work')) {
       const front = this.arches[0],
         rear = this.arches[1];
       const u = clamp((z - rear.z - rear.r) / (front.z - front.r - rear.z - rear.r), 0, 1);
-      const waist = form === 'sport' ? 0.052 : form === 'bullet' ? 0.037 : 0.026;
+      const waist = this.sportFenders
+        ? this.s.signature ? 0.063 : 0.055
+        : form === 'bullet' ? 0.037 : 0.026;
       hw -= waist * Math.sin(Math.PI * u) ** 2;
     }
     for (const a of this.arches) {
-      const u = (z - a.z) / (a.r * 1.55);
+      const u = (z - a.z) / (a.r * (this.sportFenders ? 2.18 : 1.55));
       if (Math.abs(u) < 1) hw += a.flare * Math.cos((u * Math.PI) / 2) ** 2;
     }
     return hw;
@@ -220,8 +234,8 @@ export class ClosedBodyModel {
   fenderRise(z: number) {
     const rise: Record<ClosedSheet['style'], readonly [number, number]> = {
       prototype: [0.15, 0.08],
-      supercar: [0.07, 0.09],
-      gt: [0.05, 0.07],
+      supercar: [0.097, 0.127],
+      gt: [0.082, 0.096],
       roadster: [0.07, 0.05],
       truck: [0.03, 0.03],
       rally: [0.02, 0.02],
@@ -230,7 +244,8 @@ export class ClosedBodyModel {
     const [front, rear] = rise[this.s.style];
     let out = 0;
     this.arches.forEach((a, i) => {
-      const u = (z - a.z) / (a.r * 1.7);
+      const span = this.sportFenders ? (i === 0 ? 1.98 : 2.38) : 1.7;
+      const u = (z - a.z) / (a.r * span);
       if (Math.abs(u) < 1) out += (i === 0 ? front : rear) * Math.cos((u * Math.PI) / 2) ** 2;
     });
     return out;
@@ -250,12 +265,12 @@ export class ClosedBodyModel {
     const deckW = hw * (this.s.style === 'truck' ? 0.92 : 0.8);
     const form = this.s.mirrorForm;
     const rocker =
-      form === 'sport' ? 0.915 : form === 'touring' ? 0.935 : form === 'bullet' ? 0.945 : 0.97;
+      this.sportFenders ? 0.89 : form === 'touring' ? 0.935 : form === 'bullet' ? 0.945 : 0.97;
     const upper = (b: number): Pt[] => {
       const shoulder = Math.min(top + fender - 0.03, b + (top - b) * 0.68 + fender * 0.6);
       return [
         [hw, b],
-        [hw * 0.985, Math.max(b + 0.01, shoulder)],
+        [hw * (this.sportFenders ? 0.956 : 0.985), Math.max(b + 0.01, shoulder)],
         [deckW, top - 0.012 + fender],
         [0, top],
       ];
@@ -273,12 +288,18 @@ export class ClosedBodyModel {
         ...upper(belt),
       ];
     }
+    // Carry the cylindrical face of the arch into the adjoining quarter
+    // panel. A gradual return into the sill avoids a vertical knife edge at
+    // the station where the inner liner and the bottom skin exchange places.
+    const clearance = Math.min(...this.arches.map((a) => Math.abs(z - a.z) - a.r));
+    const returnT = this.sportFenders ? clamp(clearance / 0.255, 0, 1) : 1;
+    const lowerX = hw * (1 - (1 - rocker) * returnT ** 2 * (3 - 2 * returnT));
     return [
       [0, floor],
       [floorW * 0.9, floor],
       [floorW * 0.95, floor + 0.0002],
       [floorW, floor + 0.0004],
-      [hw * rocker, rockerY],
+      [lowerX, rockerY],
       ...upper(belt),
     ];
   }
@@ -323,10 +344,14 @@ export class ClosedBodyModel {
     // A symmetric quadratic crown has a horizontal tangent at the centre
     // seam. Narrow radii at the shoulder catch a moving reflection in turns.
     const crown = deck[1] - centre[1];
+    const spine = this.forwardCanopy
+      ? smooth((z - this.zRear) / 0.24) * smooth((this.f.z(this.s.cabin[3]) + 0.19 - z) / 0.39)
+      : 0;
     half.length = start;
     for (const u of profile) {
       const land = smooth((ridge + 0.035 - u) / 0.135);
-      half.push([u * deck[0], centre[1] + crown * u * u + strength * land * (1 - 0.17 * u * u)]);
+      const valley = -0.036 * spine * Math.sin(Math.PI * u) ** 2;
+      half.push([u * deck[0], centre[1] + crown * u * u + valley + strength * land * (1 - 0.17 * u * u)]);
     }
   }
 
@@ -344,6 +369,19 @@ export class ClosedBodyModel {
   ring(z: number, detail: Detail): Ring {
     const counts = SEGMENTS[detail],
       half = sampleProfile(this.control(z), counts);
+    if (this.sportFenders) {
+      // Resolve the same surface at the short side of a wheel well and
+      // along a full door height. A spline through the inner arch controls
+      // otherwise creates a second shoulder just outside each wheel.
+      const start = counts[0] + counts[1] + counts[2] + counts[3];
+      const [x0, y0] = half[start], [x1, y1] = half[start + counts[4]];
+      for (let j = 1; j < counts[4]; j++) {
+        const y = half[start + j][1];
+        const t = clamp((y - y0) / (y1 - y0), 0, 1);
+        const x = x0 + (x1 - x0) * (1 - (1 - t) ** 1.5);
+        half[start + j] = [x, y];
+      }
+    }
     shapeFestivalSide(this, z, half, counts);
     if (this.s.bonnetPress) this.pressBonnet(half, z, detail);
     return { z, half };
@@ -379,6 +417,12 @@ export class ClosedBodyModel {
     for (const a of this.arches)
       for (const e of [a.z - a.r, a.z + a.r]) out.push(e - 0.0015, e + 0.0015);
     const fixed: number[] = [];
+    if (this.sportFenders && detail < 2) {
+      // Tight edge radii at the bumper returns need short chords, not an
+      // increased station count along the entire length of every panel.
+      for (const d of detail === 0 ? [0.006, 0.016, 0.041, 0.083] : [0.012, 0.04])
+        fixed.push(this.zRear + d, this.zFront - d);
+    }
     if (this.s.windowForm) {
       const front = this.f.z(this.s.cabin[0]);
       fixed.push(
@@ -498,6 +542,7 @@ export class ClosedBodyModel {
         },
       );
     }
+    if (this.forwardCanopy) return out;
     const lid = f.z(s.cabin[3]) - 0.1;
     out.push({
       n: [0, 0, 1],
@@ -670,20 +715,27 @@ function wing(
     y = f.y(w.height);
   const group = new Parts();
   if (w.kind === 'ducktail' || w.kind === 'lip') {
+    // The Festival can load the EH-3's authored active wing later. Keep its
+    // fixed body-colour fallback independently hideable at every distance.
+    if (s.signature) {
+      group.add(deckSpoiler(model, w, detail), mats.paint);
+      return group;
+    }
     parts.add(deckSpoiler(model, w, detail), mats.paint);
     return;
   }
   const steps = detail === 0 ? 14 : detail === 1 ? 8 : 4;
-  group.add(aerofoil(w.chord, 0.12, 0.05, span, steps), carbon, placed(0, y, z, 0.1));
+  const race=!!s.gtModel;
+  group.add(race?gtFoil(w.chord,span,detail):aerofoil(w.chord, 0.12, 0.05, span, steps), carbon, placed(0, y, z, 0.1));
   if (w.flap && detail < 2)
     group.add(
-      aerofoil(w.chord * 0.42, 0.1, 0.04, span * 0.98, steps),
+      race?gtFoil(w.chord*0.42,span,detail,true):aerofoil(w.chord * 0.42, 0.1, 0.04, span * 0.98, steps),
       carbon,
       placed(0, y + 0.045, z - w.chord * 0.92, 0.42),
     );
   // Endplates.
   for (const side of [-1, 1]) {
-    group.add(wingEndplate(w, detail), carbon, placed(side * (span / 2 + 0.006), y, z));
+    group.add(wingEndplate(w, detail, race), carbon, placed(side * (span / 2 + 0.006), y, z));
   }
   const deckAt = (zz: number, x: number) => model.surfaceY(zz, x);
   if (w.kind === 'pedestal' || w.kind === 'swan-neck') {
@@ -766,6 +818,17 @@ export function buildClosedBody(
       return model.slot(zMid, j, detail);
     },
   });
+  if (model.sportFenders) {
+    // The nose and tail caps are cut separately from the shoulders. Share
+    // their boundary normal before both pieces receive the same sweep so
+    // a specular lobe crosses the joint without a hairline break.
+    const position = lower.getAttribute('position'), normal = lower.getAttribute('normal');
+    for (let i = 0; i < position.count; i++) {
+      const z = position.getZ(i);
+      if (Math.abs(z - model.zRear) < 1e-5) normal.setXYZ(i, 0, 0, -1);
+      if (Math.abs(z - model.zFront) < 1e-5) normal.setXYZ(i, 0, 0, 1);
+    }
+  }
   if (detailedFestival) {
     cutFestivalBodyPockets(lower, model);
     cutFestivalDoorJoints(lower, model, detail);
@@ -911,7 +974,7 @@ export function buildClosedBody(
       placed(0, f.y(s.nose * 0.55 + s.floor * 0.45), model.zFront - 0.035),
     );
   }
-  if (s.frontSweep) {
+  if (s.frontSweep || s.gtModel) {
     if (s.splitter > 0 && (detail < 2 || s.splitter >= 0.07)) {
       lod.front.push(...addDetachable(lod, roadSplitter(model, detail), carbon, new T.Matrix4()));
     }
@@ -993,7 +1056,7 @@ export function buildClosedBody(
   // Mirrors on short stalks at the A-pillar base.
   let mirrorFeeds: T.Mesh[] | undefined;
   if (s.mirrors && s.mirrorForm)
-    mirrorFeeds = addRoadMirrors(parts, model, mats, detail, cabin?.layout.eye);
+    mirrorFeeds = addRoadMirrors(parts, model, mats, detail, cabin?.layout.eye,detailedFestival&&detail===0?festivalMarker:undefined);
   else if (s.mirrors && detail < 2)
     for (const side of [-1, 1]) {
       const zm = zWs - 0.14,
@@ -1020,12 +1083,7 @@ export function buildClosedBody(
     for (const side of [-1, 1]) {
       const zn = (zRF + zRR) / 2 + 0.05,
         yn = f.y(s.belt) - 0.16;
-      const x = model.sideX(zn, yn);
-      parts.add(
-        new T.PlaneGeometry(0.3, 0.26).rotateY((side * Math.PI) / 2),
-        mats.board,
-        placed(side * (x + 0.006), yn, zn),
-      );
+      parts.add(racingNumberFilm(model,side,yn,zn,detail),mats.board);
     }
   // Exhausts.
   if (s.extras.includes('exhaust-rear') && !detailedFestival)
@@ -1380,7 +1438,13 @@ export function buildClosedBody(
   if (s.frontSweep || s.rearSweep) {
     const transformed = new Set<T.BufferGeometry>();
     lod.group.traverse((node) => {
-      if (!(node instanceof T.Mesh) || node === lod.wipers?.mesh || transformed.has(node.geometry))
+      // The articulated driver stores normalized limb coordinates. Only
+      // geometry authored in car space can enter an exterior body warp.
+      // GT wing saddles are projected onto the deck at assembly. Keep the
+      // transverse foil rigid when the surrounding quarter panels wrap.
+      if (!(node instanceof T.Mesh) || node.userData.driverLimb ||
+          (s.gtModel && node.parent?.name==='Rear wing (detachable)') ||
+          node === lod.wipers?.mesh || transformed.has(node.geometry))
         return;
       transformed.add(node.geometry);
       warpFestivalNose(node.geometry, model, detail);

@@ -13,6 +13,13 @@ export interface MotocrossRiderMotionInput {
   mxBottoming?: number;
   /** Seconds since takeoff, zero on the ground. Older inspection poses omit it. */
   mxFlightTime?: number;
+  /** The sprung body's vertical speed, pitch rate (nose-up positive),
+   * world yaw rate, mean compression rate and side force / tyre support. */
+  mxVerticalSpeed?: number;
+  mxPitchRate?: number;
+  mxYawRate?: number;
+  mxStrokeRate?: number;
+  mxLateralSupport?: number;
   sight?: MotocrossSightSample;
   standing?: number;
   lean?: number;
@@ -48,6 +55,8 @@ export interface MotocrossRiderMotion {
   counterRoll: number;
   torsoPitch: number;
   elbowLift: number;
+  elbowBias: number;
+  kneeSqueeze: number;
   gazePitch: number;
 }
 
@@ -119,6 +128,7 @@ export function sampleMotocrossRiderMotion(
   out.counterRoll = 0.11 * roll * mobility + corner * (0.105 - 0.04 * standing);
   out.hipStance = out.chestStance = standing;
   out.chestYaw = out.cockpitFold = out.cockpitTurn = 0;
+  out.elbowBias = out.kneeSqueeze = 0;
   if (pose.motocrossRace) {
     // Knees lift the hips before the chest hinges over the bar. On the
     // way back to the seat the chest opens first; neither end hits a stop.
@@ -170,6 +180,42 @@ export function sampleMotocrossRiderMotion(
       0.17 * hands + 0.05 * knees,
       -0.12, 1,
     );
+    // During a driven ascent the rider pushes the bike up the ramp
+    // through both legs. Above the lip, the knees gather around the
+    // chassis. Open them again before the wheels touch, leaving the
+    // measured tyre load and spring stroke to absorb the impulse.
+    const vy = finite(pose.mxVerticalSpeed);
+    const age = finite(pose.mxFlightTime);
+    const air = smooth(0, 0.145, age) * (1 - supported) * (1 - ready) * smooth(3, 11, speed);
+    const rising = smooth(0.35, 4.1, vy);
+    const falling = smooth(0.1, 4.6, -vy);
+    const hang = air * (1 - 0.68 * rising) * (1 - 0.87 * falling);
+    const down = air * falling;
+    const pitchRate = Math.tanh(finite(pose.mxPitchRate) * 0.67);
+    const unloading = smooth(0.10, 1.65, -finite(pose.mxStrokeRate));
+    const landing = smooth(0.10, 2.15, finite(pose.mxStrokeRate)) * effort;
+    const release = unloading * effort * (1 - stroke) * rising;
+    const extension = release + air * rising;
+    const working = out.hipStance;
+    out.pelvisDrop = Math.max(0, out.pelvisDrop + working * (0.028 * hang + 0.018 * landing -
+      0.013 * extension - 0.010 * down));
+    out.pelvisBack += working * (0.016 * extension - 0.018 * hang + 0.024 * down);
+    out.torsoPitch += 0.078 * hang - 0.062 * down - 0.033 * extension +
+      0.051 * air * pitchRate + 0.033 * landing;
+    out.elbowLift += 0.023 * extension + 0.035 * hang + 0.029 * landing;
+    out.gazePitch += 0.031 * air * pitchRate + 0.025 * down;
+    // While the wheels slew away from the flight path, shoulders oppose
+    // the chassis rotation. The inside elbow drops and the knees grip
+    // the shrouds. Bar, lever, peg and boot contacts remain the IK targets.
+    const skew = clamp(1.55 * finite(pose.travelYaw) - 0.16 * finite(pose.mxYawRate), -1, 1) * air;
+    const outside = corner * smooth(0.14, 0.87, Math.abs(finite(pose.mxLateralSupport)));
+    out.chestYaw += 0.22 * skew + 0.075 * outside;
+    out.pelvisSide += (0.024 * skew - 0.014 * outside) * mobility;
+    out.counterRoll += 0.064 * skew + 0.035 * outside;
+    out.elbowBias = 0.077 * skew + 0.031 * outside;
+    out.kneeSqueeze = clamp(0.82 * hang + 0.5 * Math.abs(skew) + 0.31 * landing, 0, 1);
+    out.cockpitTurn = clamp(out.cockpitTurn + 0.39 * skew, -1, 1);
+    out.cockpitFold = clamp(out.cockpitFold + 0.15 * hang + 0.11 * landing - 0.09 * down, -0.12, 1);
     if (Number.isFinite(pose.time)) {
       const phase = raceNumber * 2.39996323;
       const breath = Math.sin(pose.time! * (1.58 + 0.12 * Math.cos(phase)) + phase) *

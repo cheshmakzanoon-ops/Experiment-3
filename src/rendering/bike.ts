@@ -2,8 +2,15 @@ import { gpExhaustFlow, installGpExhaustFlow } from './gp-exhaust-finish.ts';
 import { GpOpticalRain } from './gp-optics-rain.ts';
 import { buildRoadBikeMirrors, sportMirrorFoot } from './road-bike-mirrors.ts';
 import { gpReservoirBody, gpReservoirCap } from './gp-brake-reservoir.ts';
+import { roadPanels } from './road-bodywork.ts';
+import { roadSwingarm } from './road-swingarm.ts';
+import { fitRoadSeatAndLamp, sportStopLens } from './road-saddle.ts';
+import { roadRiderFit } from './road-rider-fit.ts';
 import { gpRiderPrints, type GpRiderPrints } from './bike-livery.ts';
-import { gpGripGeometry, gpLeverGuard } from './gp-handlebar-controls.ts';
+import {
+  gpGripGeometry, gpLeverGuard, handlebarStock, roadControlLayout,
+  switchCluster, leverBracket, barEndWeight,
+} from './gp-handlebar-controls.ts';
 import { gpThrottleAngle } from './gp-rider-contact.ts';
 import { frameLiquidRain } from '../simulation/weather.ts';
 import { RoadWheelExposure } from './road-wheel-exposure.ts';
@@ -54,9 +61,9 @@ import type { GpRiderBodyState } from './gp-rider-posture.ts';
 import { bindGpTyre, installGpTyreFinish, type GpTyreAppearance } from './gp-tyre-finish.ts';
 import { GpTyreCarcass } from './gp-tyre-carcass.ts';
 import { addRoadPowertrain } from './road-bike-powertrain.ts';
-import { GPChainDrive, gpChainLoad } from './gp-chain-drive.ts';
+import { compactChainLoop, GPChainDrive, gpChainLoad } from './gp-chain-drive.ts';
 import { GPRearSuspension, gpRearBody, gpRearHugger, gpRainLenses, gpRearSwingarm } from './gp-rear-chassis.ts';
-import { GPRearsets } from './gp-rearsets.ts';
+import { GPRearsets, RoadGearStroke } from './gp-rearsets.ts';
 import {
   gpFrontBrakeAngle,
   gpFrontBrakeFingerTarget,
@@ -799,11 +806,13 @@ export class BikeMaterials {
     }
     return this.headlight;
   }
-  riderPrints(colours: RiderColours, number: number, prototype: boolean) {
-    const key = (prototype ? 'gp' : 'road') + number;
+  riderPrints(
+    colours: RiderColours, number: number, prototype: boolean, family?: VehicleDefinition['classId'],
+  ) {
+    const key = (prototype ? 'gp' : family ?? 'road') + number;
     let prints = this.prints.get(key);
     if (!prints) {
-      prints = gpRiderPrints(colours, number, prototype, this.entrant);
+      prints = gpRiderPrints(colours, number, prototype, this.entrant, family);
       this.prints.set(key, prints);
     }
     return prints;
@@ -1047,7 +1056,7 @@ export class BikeModel {
         add(spin, gpRearRotor(detail), m.disc, GP_REAR_DISC.x);
       } else if (classic) {
         add(spin, classicDrum(detail), m.aluminium).name = 'Finned rear brake drum';
-      } else add(spin, ringGeometry(0.11, 0.07, 0.006, sides), m.steel, -0.085, 0, 0);
+      } else add(spin, gpRearRotor(detail), m.steel, GP_REAR_DISC.x);
     };
     // ---- Steering: mount on the steering axis, local Y up the fork.
     const front = new T.Vector3(0, frontR - h, b.cgToFront);
@@ -1188,39 +1197,31 @@ export class BikeModel {
     const upright = look.bars === 'upright',
       barY = upright ? 0.1 : 0,
       barX = upright ? 0.07 : 0;
-    if (upright)
-      add(
-        this.steer,
-        new T.CylinderGeometry(0.012, 0.012, 0.74, 10),
-        m.dark,
-        0,
-        0.04,
-        -0.02,
-      ).rotation.z = Math.PI / 2;
     for (const side of [1, -1]) {
-      const bar = add(
-        this.steer,
-        new T.CylinderGeometry(0.011, 0.011, 0.24, 10),
-        m.steel,
-        side * 0.21,
-        -0.04,
-        0.0,
-      );
-      bar.rotation.z = Math.PI / 2 - side * 0.18;
-      bar.rotation.y = side * 0.22;
+      const control = roadControlLayout(side, upright);
+      add(this.steer,handlebarStock(side,upright,detail),m.steel).name =
+        upright ? 'Bent tubular roadster handlebar' : 'Clip-on through tube';
+      if (upright) {
+        const x=side*.057;
+        add(this.steer, new T.CylinderGeometry(.019,.016,.046,10), m.aluminium,x,.032,.014);
+        add(this.steer, new T.CylinderGeometry(.018,.018,.03,10), m.dark,x,.048,.014)
+          .rotation.z=Math.PI/2;
+      } else if (detail !== 'far') {
+        add(this.steer, new T.CylinderGeometry(.034,.035,.019,10,1,true),m.dark,
+          side*.105,-.024,FORK_OFFSET);
+      }
       const articulatedControls = detail !== 'far';
       const grip = add(
         this.steer,
         articulatedControls ? gpGripGeometry(side, detail) : new T.CylinderGeometry(0.017, 0.017, 0.12, 12),
         m.dark,
-        side * (0.3 + barX),
-        -0.06 + barY,
-        -0.05,
+        control.grip.x,
+        control.grip.y,
+        control.grip.z,
       );
-      grip.rotation.z = Math.PI / 2 - side * 0.18;
-      grip.rotation.y = side * 0.22;
+      grip.quaternion.copy(control.rotation);
       const gripIndex = side > 0 ? 0 : 1;
-      this.gripLocal[gripIndex].set(side * (0.3 + barX), -0.06 + barY, -0.05);
+      this.gripLocal[gripIndex].copy(control.grip);
       // Preserve the actual cylindrical grip axis before rigid batching.
       // Glove +X spans the knuckles; cylinder -Y points toward bike +X.
       this.gripAxisLocal[gripIndex].set(0, -1, 0).applyQuaternion(grip.quaternion);
@@ -1240,76 +1241,42 @@ export class BikeModel {
           add(this.steer, gpLeverGuard(detail), m.forkUpper).name = 'GP fixed brake lever guard';
       }
       if (detail === 'high') {
-        const lever = add(
-          this.steer,
-          side < 0 || gpPrototype
-            ? gpFrontBrakeGeometry()
-            : new RoundedBoxGeometry(0.15, 0.008, 0.016, 2, 0.003),
-          m.aluminium,
-          side * 0.28,
-          -0.04,
-          0.05,
-        );
-        lever.rotation.y = side * 0.3;
-        if (side < 0) {
-          // REF065/076: the swept blade and covered fingers share the actual
-          // lever hinge. REF057/073 guide glove construction, not control motion.
-          const pivot = new T.Group();
-          pivot.name = gpPrototype ? 'GP front-brake lever pivot' : 'Road front-brake lever pivot';
-          pivot.position.set(-0.211 - barX, -0.034 + barY, 0.03);
-          this.steer.add(pivot);
-          lever.position.set(0, 0, 0);
-          lever.rotation.set(0, 0, 0);
-          lever.name = gpPrototype ? 'GP articulated front-brake lever' : 'Road articulated front-brake lever';
-          pivot.add(lever);
-          this.gpFrontBrakeLever = pivot;
-        } else if (gpPrototype) {
-          const pivot = new T.Group();
-          pivot.name = 'GP left clutch lever pivot';
-          pivot.position.set(.211+barX,-.034+barY,.03);
-          this.steer.add(pivot);
-          lever.position.set(0,0,0);
-          lever.rotation.set(0,0,0);
+        const pivot = new T.Group();
+        const family = gpPrototype ? 'GP' : 'Road';
+        const brake = side < 0;
+        pivot.name = family + (brake ? ' front-brake lever pivot' : ' left clutch lever pivot');
+        pivot.position.copy(control.lever);
+        this.steer.add(pivot);
+        const lever = add(pivot,gpFrontBrakeGeometry(),m.aluminium);
+        lever.name = family + (brake ? ' articulated front-brake lever' : ' forged clutch lever');
+        if (brake) this.gpFrontBrakeLever = pivot;
+        else {
           lever.scale.x = -1;
-          lever.name = 'GP forged clutch lever';
-          pivot.add(lever);
           this.gpClutchLever = pivot;
         }
-        // Compact switch housing, lever pivot and bar end. REF_022/030 show
-        // these mechanical layers even when the rider is fully tucked.
-        add(
-          this.steer,
-          new RoundedBoxGeometry(0.033, 0.041, 0.041, 2, 0.008),
-          m.dark,
-          side * (0.227 + barX),
-          -0.053 + barY,
-          -0.041,
-        );
-        for (let button = 0; button < 3; button++)
-          add(
-            this.steer,
-            new T.CylinderGeometry(0.0045, 0.0045, 0.003, 8),
-            button === 0 ? m.accent : button === 1 ? m.secondary : m.aluminium,
-            side * (0.227 + barX),
-            -0.03 + barY,
-            -0.052 + button * 0.011,
-          );
-        add(
-          this.steer,
-          new T.CylinderGeometry(0.019, 0.019, 0.009, 12),
-          m.forkLower,
-          side * (0.36 + barX),
-          -0.071 + barY,
-          -0.06,
-        ).rotation.z = Math.PI / 2;
-        add(
-          this.steer,
-          new T.CylinderGeometry(0.008, 0.008, 0.009, 10),
-          m.forkLower,
-          side * 0.211,
-          -0.034,
-          0.03,
-        );
+        if (!gpPrototype || !brake) {
+          const perch = add(this.steer,leverBracket(),m.dark);
+          perch.position.copy(control.lever);
+          perch.position.y -= .005;
+        }
+        const controls = add(this.steer,switchCluster(),m.dark);
+        controls.position.copy(control.along(-.076));
+        controls.quaternion.copy(control.rotation);
+        // Three recessed thumb keys on the curved back of the switch pack.
+        for (let button=0;button<3;button++) {
+          const key = add(this.steer,new T.CylinderGeometry(.004,.005,.004,8),
+            button===0 ? m.accent : button===1 ? m.secondary : m.aluminium);
+          const normal = new T.Vector3(1,0,0).applyQuaternion(control.rotation)
+            .applyAxisAngle(control.axis,side*(button-1)*.54);
+          key.position.copy(controls.position).addScaledVector(normal,.0228);
+          key.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),normal);
+        }
+        const end = add(this.steer,barEndWeight(),m.forkLower);
+        end.position.copy(control.along(.064));
+        end.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),control.axis);
+        const pin = add(this.steer,new T.CylinderGeometry(.007,.007,.024,8),m.forkLower);
+        pin.position.copy(control.lever);
+        pin.position.y-=.004;
       }
     }
     // Lower legs slide on the stanchions with the recorded compression.
@@ -1483,48 +1450,12 @@ export class BikeModel {
       bottom: number,
       topWidth = 1,
     ): Section => ({ z, y, w, top, bottom, topWidth });
-    // Upper and lower fairing, belly pan, accent stripe, number plates and the
-    // ram-air mouth of the full-fairing bikes are the R6 race shell below (GP
-    // prototypes and the sport bikes alike).
-    // Classic round-nosed fairing: one bulbous shell over the forks with a
-    // round number plate; no belly pan, so the engine and chambers show.
+    // Classic nose and lamp are fixed to the frame. The street lamp
+    // is carried by the steering head so its beam moves with the bars.
     if (classic) {
-      // A bullet half-fairing at headlamp height, ahead of the fork legs (which
-      // stay in view below and behind it). D5: it tapers to a glass nose instead of ending
-      // in a flat disc (the old shell read as a tin can): the lamp is the bullet's own tip, a
-      // glass dome in a bright rim, and a short bracket ties the shell to the steering head.
-      add(
-        this.sprung,
-        superLoft(
-          [
-            section(0.52, 0.17, 0.09, 0.09, 0.08),
-            section(0.6, 0.18, 0.15, 0.125, 0.105),
-            section(0.7, 0.18, 0.17, 0.14, 0.115),
-            section(0.8, 0.165, 0.15, 0.125, 0.105),
-            section(0.88, 0.15, 0.115, 0.095, 0.085),
-            section(0.925, 0.142, 0.075, 0.062, 0.058),
-          ],
-          sides,
-          2.0,
-        ),
-        m.paint,
-      );
       const lamp = roundRoadLamp(m, detail, true);
-      lamp.position.set(0, 0.142, 0.96);
+      lamp.position.set(0, .142, .96);
       addGpRigidFinish(this.sprung, lamp, [m.steel, m.aluminium, m.roadLampEmitter()]);
-      if (detail !== 'far') {
-        add(this.sprung, new RoundedBoxGeometry(0.1, 0.04, 0.2, 2, 0.012), m.dark, 0, 0.055, 0.66);
-        const plate = add(
-          this.sprung,
-          new T.CircleGeometry(0.07, 24),
-          m.plate,
-          0,
-          0.262,
-          0.74,
-          false,
-        );
-        plate.rotation.x = -1.2;
-      }
     }
     if (look.headlamp === 'round') {
       installRoadsterLamp(this.steer, m, detail, RAKE, FORK_OFFSET);
@@ -1702,29 +1633,8 @@ export class BikeModel {
         m.dark,
       );
     }
-    // Tank cover (carbon on the prototype) between the exposed spars; a
-    // classic machine has a big rounded steel tank, a naked bike a sculpted
-    // tank with knee scallops that reaches further forward.
-    const tankScale = classic ? 1.18 : naked ? 1.08 : 1;
-    if (!shell)
-      add(
-        this.sprung,
-        superLoft(
-          [
-            section(-0.14, 0.22, 0.12 * tankScale, 0.07 * tankScale, 0.06),
-            section(0.0, 0.26, 0.165 * tankScale, 0.09 * tankScale, 0.08),
-            section(0.16, 0.26, 0.17 * tankScale, 0.08 * tankScale, 0.08),
-            section(0.3, 0.24, 0.15 * tankScale, 0.07 * tankScale, 0.07),
-            section(naked ? 0.46 : 0.41, naked ? 0.25 : 0.22, 0.11, 0.06, 0.06),
-          ],
-          sides,
-          classic ? 2.1 : 2.6,
-        ),
-        wings ? m.carbon : m.paint,
-      );
-    // Seat unit and tail hump with the rain/brake light: the race tail, a
-    // short roadster tail with a pillion pad, or a classic flat seat ending in
-    // a rounded hump.
+    // Race shells and exposed road frames both carry their own tank,
+    // saddle, rear optics and entrant paint in the sprung frame.
     if (shell) {
       // R6 race shell: one procedural moulding set per LOD, entrant livery
       // painted into its own UVs (gp-race-bodywork.ts).
@@ -1737,10 +1647,11 @@ export class BikeModel {
         { screen: sport ? look.screen : 1 },
       );
       this.sprung.add(moulding.root);
-      if (gpPrototype && detail !== 'far') {
+      if (detail !== 'far') {
         const filler = gpFuelFiller(moulding.tank.geometry, definition.id === 'gpr2', detail === 'high');
-        add(this.sprung, filler.alloy, m.aluminium).name = 'GP filler flange and captive bail';
-        add(this.sprung, filler.insert, m.dark).name = 'GP filler gasket and recessed lid';
+        const label = gpPrototype ? 'GP' : 'Road';
+        add(this.sprung, filler.alloy, m.aluminium).name = label + ' filler flange and captive bail';
+        add(this.sprung, filler.insert, m.dark).name = label + ' filler gasket and recessed lid';
       }
       if (look.headlamp === 'twin-slit') {
         installSportHeadlights(this.sprung, moulding.body, m, detail);
@@ -1754,74 +1665,32 @@ export class BikeModel {
         }
       }
       const r2 = definition.id === 'gpr2';
-      const lampY = gpPrototype ? gpTailLampY(r2) : .33;
-      const nearRainLamp = gpPrototype && detail !== 'far';
+      const lampY = gpTailLampY(r2);
+      const close = detail !== 'far';
       const lamp = add(
         this.sprung,
-        nearRainLamp
-          ? gpRainLenses(r2, detail)
-          : new RoundedBoxGeometry(0.07, 0.022, 0.012, 2, 0.004),
+        close ? gpPrototype ? gpRainLenses(r2, detail) : sportStopLens(detail === 'high')
+          : new RoundedBoxGeometry(.07, .022, .012, 2, .004),
         m.lamp,
         0,
         lampY,
-        gpPrototype ? GP_TAIL_LAMP_Z : -.955,
+        gpPrototype || close ? GP_TAIL_LAMP_Z - (gpPrototype ? 0 : .0008) : -.961,
         false,
       );
-      lamp.name = 'GP tail rain light';
-    } else if (look.tail === 'race') {
-      add(
-        this.sprung,
-        superLoft(
-          [
-            section(-0.84, 0.33, 0.035, 0.03, 0.03, 0.7),
-            section(-0.76, 0.32, 0.075, 0.07, 0.08, 0.7),
-            section(-0.6, 0.28, 0.11, 0.1, 0.12, 0.75),
-            section(-0.44, 0.2, 0.13, 0.07, 0.1, 0.85),
-            section(-0.22, 0.17, 0.14, 0.05, 0.08),
-            section(-0.1, 0.17, 0.13, 0.04, 0.06),
-          ],
-          sides,
-        ),
-        m.paint,
-      );
-      add(this.sprung, new T.BoxGeometry(0.2, 0.025, 0.26), m.seat, 0, 0.232, -0.3);
-      add(this.sprung, new T.BoxGeometry(0.05, 0.025, 0.012), m.lamp, 0, 0.302, -0.83, false);
-    } else if (look.tail === 'stubby') {
-      add(
-        this.sprung,
-        superLoft(
-          [
-            section(-0.66, 0.3, 0.04, 0.03, 0.04, 0.7),
-            section(-0.56, 0.28, 0.1, 0.06, 0.08, 0.75),
-            section(-0.36, 0.22, 0.14, 0.05, 0.1),
-            section(-0.12, 0.18, 0.14, 0.04, 0.07),
-          ],
-          sides,
-        ),
-        m.paint,
-      );
-      add(this.sprung, new T.BoxGeometry(0.24, 0.04, 0.42), m.seat, 0, 0.245, -0.36);
-      add(this.sprung, new T.BoxGeometry(0.1, 0.035, 0.014), m.lamp, 0, 0.3, -0.67, false);
+      lamp.name = gpPrototype ? 'GP tail rain light' : 'Sport twin stop lenses';
     } else {
-      add(
-        this.sprung,
-        superLoft(
-          [
-            section(-0.72, 0.36, 0.05, 0.05, 0.05),
-            section(-0.62, 0.36, 0.12, 0.09, 0.08),
-            section(-0.5, 0.3, 0.14, 0.06, 0.1),
-            section(-0.3, 0.2, 0.14, 0.04, 0.08),
-            section(-0.1, 0.18, 0.12, 0.03, 0.06),
-          ],
-          sides,
-          2.2,
-        ),
-        m.paint,
-      );
-      add(this.sprung, new T.BoxGeometry(0.22, 0.03, 0.38), m.seat, 0, 0.235, -0.28);
-      add(this.sprung, new T.BoxGeometry(0.08, 0.04, 0.012), m.lamp, 0, 0.3, -0.73, false);
+      const tank = roadPanels(this.sprung, classic, detail, m, id);
+      fitRoadSeatAndLamp(this.sprung, classic, detail, m);
+      if (detail !== 'far') {
+        const filler = gpFuelFiller(tank, classic, detail === 'high');
+        add(this.sprung, filler.alloy, m.aluminium).name = 'Recessed road filler';
+        add(this.sprung, filler.insert, m.dark).name = 'Road filler seal';
+      }
     }
-    if (gp) this.sprung.add(...gpRearBody(detail, m).children);
+    if (gp) {
+      const underside = detail === 'far' ? m.carbon : gpSatinCarbon(m);
+      this.sprung.add(...gpRearBody(detail, m, underside).children);
+    }
     this.gpRearsets = new GPRearsets(detail, m, gp ? 'prototype' : classic ? 'classic' : 'road');
     addGpRigidFinish(this.sprung, this.gpRearsets.root, [m.aluminium, m.steel, m.carbon]);
     // The GP damper below joins real hardpoints on the sprung frame and arm.
@@ -1839,74 +1708,41 @@ export class BikeModel {
         add(this.swingarm, gpSwingarmSpoon(arm, detail), m.carbon).name = 'GP swingarm aero spoon';
       }
     } else {
-      for (const side of [1, -1]) {
-        add(
-          this.swingarm,
-          beam(
-            [
-              [side * 0.1, 0, 0],
-              [side * 0.13, 0.015, -arm * 0.45],
-              [side * 0.12, 0, -arm],
-            ],
-            0.035,
-            0.085,
-            detail === 'high' ? 16 : 6,
-          ),
-          m.aluminium,
-        );
-      }
+      const rearStructure = roadSwingarm(arm, classic ? 'classic' : full ? 'sport' : 'street', detail, m);
+      this.swingarm.name = rearStructure.name;
+      this.swingarm.add(...rearStructure.children);
     }
     add(this.swingarm, new T.CylinderGeometry(0.02, 0.02, 0.3, 10), m.steel).rotation.z =
       Math.PI / 2;
     if (detail !== 'far') {
-      if ((authored || definition.id === 'gpr2') && detail === 'high') {
-        // Both GP prototypes' close-ups: articulated chain and a toothed,
-        // wheel-driven sprocket, not stationary boxes and a plain annulus.
+      if (detail === 'high') {
         this.gpChain = new GPChainDrive(arm, m.steel, m.dark, m.aluminium);
+        if (!gp) this.gpChain.root.name = 'Articulated road chain';
         this.swingarm.add(this.gpChain.root);
         this.rearSpin.add(this.gpChain.sprocket);
       } else {
-        // Mid-distance and non-GP machines retain the inexpensive original.
-        for (const y of [0.045, -0.045]) {
-          const run = add(
-            this.swingarm,
-            new T.BoxGeometry(0.012, 0.012, arm),
-            m.steel,
-            0.115,
-            y + (y > 0 ? 0.04 : -0.04) * 0.5,
-            -arm / 2,
-          );
-          run.rotation.x = y > 0 ? 0.035 : -0.035;
-        }
-        add(this.swingarm, ringGeometry(0.105, 0.05, 0.008, sides), m.aluminium, 0.115, 0, -arm);
+        add(this.swingarm, compactChainLoop(arm), m.dark);
+        add(this.rearSpin, ringGeometry(0.104, 0.05, 0.008, sides), m.aluminium, 0.115);
       }
-      // Chain guard (carbon) and rear caliper hanger on the right.
-      add(this.swingarm, new T.BoxGeometry(0.004, 0.05, 0.22), m.carbon, 0.13, 0.07, -arm * 0.75);
-      if (gp) {
-        const caliper = gpRearBrakeCaliper(detail, m);
-        caliper.position.z = -arm;
-        addGpRigidFinish(this.swingarm, caliper, [m.aluminium, m.caliper, m.dark, m.steel]);
-        add(
-          this.swingarm,
-          new T.CylinderGeometry(0.0105, 0.0105, 0.37, 10),
-          m.steel,
-          0,
-          0,
-          -arm,
-        ).rotation.z = Math.PI / 2;
-      } else if (classic) {
+      if (gp)
+        add(this.swingarm, new T.BoxGeometry(0.004, 0.05, 0.22), m.carbon, 0.13, 0.07, -arm * 0.75);
+      if (classic) {
         const angle = Math.atan2(this.rearAxle.y - this.pivot.y, this.pivot.z - this.rearAxle.z);
         this.classicBrake = new ClassicRearBrake(arm, angle, this.pivot, detail, m);
         this.swingarm.add(this.classicBrake.root);
       } else {
-        add(
-          this.swingarm,
-          new T.BoxGeometry(0.03, 0.06, 0.05),
-          m.caliper,
-          -0.09,
-          0.06,
-          -arm + 0.07,
-        );
+        const caliper = gpRearBrakeCaliper(detail, m);
+        caliper.position.z = -arm;
+        addGpRigidFinish(this.swingarm, caliper, [m.aluminium, m.caliper, m.dark, m.steel]);
+        if (gp)
+          add(
+            this.swingarm,
+            new T.CylinderGeometry(0.0105, 0.0105, 0.37, 10),
+            m.steel,
+            0,
+            0,
+            -arm,
+          ).rotation.z = Math.PI / 2;
       }
     }
     if (!gp && detail !== 'far') {
@@ -1981,11 +1817,14 @@ export class BikeModel {
       'leathers',
       raceNumber,
       gpPrototype,
-      detail !== 'far' ? m.riderPrints(colours, raceNumber, gpPrototype) : undefined,
+      detail !== 'far' ? m.riderPrints(colours, raceNumber, gpPrototype, definition.classId) : undefined,
       definition.classId,
-      gpPrototype ? m.opticalRain : undefined,
+      m.opticalRain,
     );
-    this.rider.seat.set(0, 0.3, -0.32);
+    // The rig anchor is the hip joint. In the tuck its centre is 8 cm
+    // above the 281 mm seat pad after the normal 25 mm settling stroke.
+    const riderFit = roadRiderFit(definition.classId);
+    this.rider.seat.set(0, riderFit?.hipHeight ?? .386, riderFit?.hipZ ?? -.32);
     this.rider.pegs[0].set(0.17, -0.2, -0.3);
     this.rider.pegs[1].set(-0.17, -0.2, -0.3);
     // Road plane for the GP knee/elbow sliders and planted boots (CG frame).
@@ -2067,14 +1906,14 @@ export class BikeModel {
   pose(v: BikePoseValues) {
     const b = this.definition.bike!,
       L = this.definition.spec.wheelbase;
+    this.m.opticalRain.set(v.time, v.liquidRain, v.speed, v.chassisLean, v.lateralG);
     if (this.definition.classId === 'gp-bike') {
-      this.m.opticalRain.set(v.time, v.liquidRain, v.speed, v.chassisLean, v.lateralG);
       this.m.fairingWear.value = gpFairingWear(v.frontFairingHealth);
       this.m.gpExhaustFlow.value = gpExhaustFlow(v.rpm, this.definition.spec.limiterRPM, v.throttle);
     }
     this.cockpit?.update(v);
     this.roadClocks?.update(v);
-    this.gpRearsets.update(v.rearBrake);
+    this.gpRearsets.update(v.rearBrake, v.shiftAngle);
     const road = v.roadContact?.valid
       ? this.roadWheels.solve(
           this.definition,
@@ -2187,6 +2026,7 @@ export class BikeModel {
             : undefined,
         roadSupportG: v.roadSupportG,
         rearBraking: v.rearBrake,
+        shiftAngle: v.shiftAngle,
         clutch: v.clutch,
         throttle: v.throttle,
         gLong: v.gLong,
@@ -2283,6 +2123,11 @@ export interface BikePoseValues extends GpTyreAppearance {
   mxBottoming?: number;
   /** Age of the current flight, with grounded samples at zero. */
   mxFlightTime?: number;
+  /** Recorded rise, nose-up rate, yaw rate and suspension compression speed. */
+  mxVerticalSpeed?: number;
+  mxPitchRate?: number;
+  mxYawRate?: number;
+  mxStrokeRate?: number;
   mxJerseyAir?: MxJerseyAir;
   /** Interpolated tyre support in multiples of the MX bike's own weight. */
   dirtSupportG?: number;
@@ -2331,8 +2176,9 @@ interface Entry {
   probePaint?: T.MeshStandardMaterial[];
   /** Paddock stands and carried wheels, shown only during a pit service. */
   rig?: BikeServiceRig;
-  /** GP prototypes: the rider's spring-damped mass (gp-rider-dynamics). */
+  /** Road motorcycle rider mass shared by every detail level. */
   riderBody?: GpRiderBody;
+  gearStroke?: RoadGearStroke;
   /** GP prototypes: key of the shared bike-space occlusion volume. */
   occlusion?: string;
   /** Original opaque surfaces and their rest transforms until High first needs them. */
@@ -2498,8 +2344,8 @@ export class BikeShells {
           return model;
         });
     const gp = definition.classId === 'gp-bike';
-    // One spring-damped rider body per GP entrant, shared by its LODs.
-    const riderBody = gp ? new GpRiderBody() : undefined;
+    // Road body inertia survives a camera-driven level change.
+    const riderBody = dirtMud ? undefined : new GpRiderBody();
     // Capture the opaque rest pose before a presentation hook can replace its
     // materials (the Time Trial ghost installs a translucent material). A cold
     // cache must bake the same volume regardless of which entrant builds first.
@@ -2527,6 +2373,7 @@ export class BikeShells {
       dirtMud,
       level: -1,
       riderBody,
+      gearStroke: dirtMud ? undefined : new RoadGearStroke(gp),
       occlusion,
       pendingOcclusion,
       probePaint,
@@ -2773,9 +2620,10 @@ export class BikeShells {
       if (previous === 1 && level === 2 && distance < 106) level = 1;
       if (previous === 2 && level === 1 && distance > 94) level = 2;
       if (viewHeight > 0 && id !== follow) {
-        if (definition.classId === 'gp-bike') {
-          level = Math.max(level, gpOpponentDetail(camera, car.position, viewHeight, previous));
-        } else if (entry.dirtMud) {
+        if (!entry.dirtMud) {
+          const radius = definition.classId === 'gp-bike' ? 1.12 : 1.18;
+          level = Math.max(level, gpOpponentDetail(camera, car.position, viewHeight, previous, radius));
+        } else {
           // Enclose a standing dirt rider, both wheel patches and fender tips.
           // Keep the finer model through a short band on a receding camera cut.
           const pixels = projectedBikeDiameter(camera, car.position, viewHeight, 1.32);
@@ -2817,7 +2665,7 @@ export class BikeShells {
           : undefined;
       this.values.roadContact =
         !service && !definition.bike.offroad ? this.roadContact.sample(a, b, o, t) : undefined;
-      this.pose(model, a, b, t, id, entry.riderBody);
+      this.pose(model, a, b, t, id, entry.riderBody, entry.gearStroke);
       if (entry.occlusion) {
         // Bike-space occlusion follows the presented sprung frame; High/ULTRA only.
         const occlusion = entry.materials.occlusion;
@@ -2856,6 +2704,7 @@ export class BikeShells {
     t: number,
     id: number,
     riderBody?: GpRiderBody,
+    gearStroke?: RoadGearStroke,
   ) {
     const o = carBase(id),
       bike = model.definition.bike!,
@@ -2885,7 +2734,7 @@ export class BikeShells {
     v.tuck = sampleBikeField(a, b, o, B.TUCK, t);
     v.brake = sampleValue(a, b, o + F.BRAKE, t);
     v.rearBrake = sampleBikeField(a, b, o, B.REAR_BRAKE, t);
-    v.chainLoad = model.detail === 'high' && model.definition.classId === 'gp-bike'
+    v.chainLoad = model.detail === 'high' && model instanceof BikeModel
       ? T.MathUtils.lerp(gpChainLoad(a, o), gpChainLoad(b, o), t)
       : 0;
     v.discTemp = wheelValue(a, b, o, front, W.DISC_TEMP, t);
@@ -2902,6 +2751,7 @@ export class BikeShells {
     v.compoundColour = COMPOUND_COLOURS[v.compound] ?? 0xffffff;
     const state = BIKE_STATES[Math.round(sampleBikeField(a, b, o, B.STATE, t))] ?? 'riding';
     v.riding = state === 'riding';
+    v.shiftAngle = gearStroke?.sample(a, b, t, o, v.riding);
     v.standing = sampleOffroadField(a, b, o, O.STANDING, t);
     v.dab = sampleOffroadField(a, b, o, O.DAB, t);
     if (model instanceof DirtBikeModel) {
@@ -2927,9 +2777,18 @@ export class BikeShells {
         : undefined;
       v.velocityX = sampleValue(a, b, o + F.VX, t);
       v.velocityZ = sampleValue(a, b, o + F.VZ, t);
+      // Project the world angular velocity onto the horizontal axle.
+      // The result is positive nose up, independent of heading and roll.
+      const nose = this.riderForward.set(0, 0, 1).applyQuaternion(model.root.quaternion);
+      v.mxVerticalSpeed = sampleValue(a, b, o + F.VY, t);
+      v.mxPitchRate = (nose.x * sampleValue(a, b, o + F.WZ, t) -
+        nose.z * sampleValue(a, b, o + F.WX, t)) / Math.max(0.25, Math.hypot(nose.x, nose.z));
+      v.mxYawRate = sampleValue(a, b, o + F.WY, t);
+      v.mxStrokeRate = v.mxFrontFlex === undefined ? undefined :
+        (sampleValue(a, b, o + MX_MOTION.FORK_RATE, t) +
+          sampleValue(a, b, o + MX_MOTION.SHOCK_RATE, t)) * 0.5;
       v.mxJerseyAir = undefined;
       if (this.mxSight && model.definition.classId === 'motocross' && model.detail !== 'far') {
-        this.riderForward.set(0, 0, 1).applyQuaternion(model.root.quaternion);
         v.mxJerseyAir = this.mxJerseyAir.set(
           v.velocityX, v.velocityZ,
           sampleValue(a, b, H.WIND_X, t), sampleValue(a, b, H.WIND_Z, t), this.riderForward,

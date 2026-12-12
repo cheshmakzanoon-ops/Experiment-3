@@ -10,20 +10,29 @@ import { sampleProfile } from '../profile-sampling.ts';
 
 type FenderStation = readonly [z: number, y: number, halfWidth: number, crown: number];
 const FRONT_FENDER: readonly FenderStation[] = [
-  [-0.26, -0.086, 0.052, 0.008],
-  [-0.2, -0.064, 0.068, 0.019],
-  [-0.08, -0.05, 0.094, 0.027],
-  [0.06, -0.049, 0.101, 0.031],
-  [0.2, -0.073, 0.098, 0.028],
-  [0.34, -0.116, 0.086, 0.019],
-  [0.45, -0.157, 0.067, 0.009],
-  [0.48, -0.161, 0.044, 0.005],
+  // The guard is built in the raked fork frame. A spray tail behind the
+  // legs, waisted clamp land and drooping nose make one continuous blade.
+  [-0.26, -0.137, 0.055, 0.016],
+  [-0.19, -0.097, 0.076, 0.03],
+  [-0.112, -0.064, 0.087, 0.034],
+  [-0.061, -0.05, 0.068, 0.027],
+  [-0.028, -0.049, 0.057, 0.024],
+  [0.028, -0.049, 0.057, 0.024],
+  [0.062, -0.056, 0.068, 0.028],
+  [0.123, -0.081, 0.094, 0.042],
+  [0.203, -0.116, 0.105, 0.045],
+  [0.31, -0.176, 0.096, 0.04],
+  [0.405, -0.222, 0.089, 0.029],
+  [0.457, -0.236, 0.076, 0.018],
+  [0.48, -0.235, 0.045, 0.011],
 ];
 const REAR_FENDER: readonly FenderStation[] = [
-  [-1.08, 0.143, 0.059, 0.007],
-  [-1.025, 0.129, 0.088, 0.017],
-  [-0.91, 0.088, 0.102, 0.025],
-  [-0.76, 0.046, 0.109, 0.024],
+  [-1.08, 0.126, 0.053, 0.015],
+  [-1.042, 0.111, 0.084, 0.024],
+  [-0.99, 0.09, 0.091, 0.036],
+  [-0.91, 0.061, 0.099, 0.046],
+  [-0.835, 0.045, 0.106, 0.041],
+  [-0.76, 0.041, 0.109, 0.028],
   [-0.68, 0.036, 0.105, 0.017],
 ];
 
@@ -81,15 +90,27 @@ export function motocrossFender(front: boolean, detail: RiderDetail, lightFrame 
       for (let column = 0; column <= columns; column++) {
         const u = (column / columns) * 2 - 1,
           side = Math.abs(u),
-          ridge = 0.006 * Math.exp(-((u / 0.22) ** 2)),
+          mount = front ? 1 - T.MathUtils.smoothstep(Math.abs(z), 0.037, 0.109) : 0,
+          ridge = 0.006 * Math.exp(-((u / 0.24) ** 2)),
           channel = 0.007 * Math.exp(-(((side - 0.5) / 0.14) ** 2)),
-          lip = 0.007 * T.MathUtils.smoothstep(side, 0.77, 1),
-          height = crown * (1 - u * u) ** 1.15 + (ridge - channel - lip) * ends;
+          lip = 0.012 * T.MathUtils.smoothstep(side, 0.8, 1),
+          radius = T.MathUtils.lerp(side ** 3, side ** 7, mount),
+          height = crown * (1 - radius) + (ridge - channel - lip) * ends * (1 - mount);
         // The 250 uses a light blade with a waisted tip and folded outer
         // shoulders; the 450 retains the broad crowned guard. Mounting lands
         // keep their dimensions at the clamp and under the back of the saddle.
         const crease = lightFrame ? free * (0.012 * (1 - side) ** 2 - 0.007 * side ** 3) : 0;
-        positions.push(u * width * taper, y + height + crease, z);
+        const corner = side ** 3 * (1 - ends) ** 3;
+        // Round the free end back into the flanks. Maintain a full-length
+        // central spine for the measured tip travel and the moulded decal.
+        const tip = front ? -0.019 * t : 0.021 * (1 - t);
+        // The lighter bike carries the same rear wheel 10 mm closer to
+        // the saddle at rest. Give the central tread a recessed pocket
+        // through bottom-out while preserving the side-panel mounting lip.
+        const clearance = lightFrame && !front ? 0.017
+          * (1 - T.MathUtils.smoothstep(-z, 0.762, 0.927))
+          * (1 - T.MathUtils.smoothstep(side, 0.56, 0.97)) : 0;
+        positions.push(u * width * taper, y + height + crease + clearance, z + corner * tip);
         uvs.push(column / columns, t);
         if (row < rows && column < columns) {
           const a = (underside ? stride : 0) + row * (columns + 1) + column,

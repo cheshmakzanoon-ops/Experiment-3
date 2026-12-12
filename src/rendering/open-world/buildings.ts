@@ -2,6 +2,7 @@ import * as T from 'three';
 import { trackPoint } from '../../simulation/track.ts';
 import type { RoadNetwork } from '../../simulation/open-world/road-network.ts';
 import type { Structure } from '../../simulation/open-world/placement.ts';
+import { PORT_JOINT_GLSL } from './port-paving.ts';
 import { OW_NOISE_GLSL } from './terrain-material.ts';
 import {
   facadeLayout,
@@ -16,7 +17,7 @@ import { addFarmGable } from './farm-gable.ts';
 import { addQuayWarehouse } from './quay-warehouse.ts';
 import { AirfieldTower } from './airfield-tower.ts';
 import { HeadlandLantern } from './headland-lantern.ts';
-import { addCondenser, addEaves, addHouseEntrance, ROTOR_TAG } from './rooftops.ts';
+import { addCondenser, addEaves, addHouseEntrance, addMansard, streetMansard, MANSARD_TAG, ROTOR_TAG } from './rooftops.ts';
 import { useStudioUniforms } from '../studio/studio-frame.ts';
 import type { QualityPreset } from '../options.ts';
 import { FACADE_INTERIORS_GLSL } from './facade-interiors.ts';
@@ -198,6 +199,7 @@ uniform float owNight;
 uniform float owInteriorDepth;
 varying vec4 vFacade;
 ${OW_NOISE_GLSL}
+${PORT_JOINT_GLSL}
 ${FACADE_INTERIORS_GLSL}
 ${FACADE_ATLAS_GLSL}
 float owGlass;
@@ -265,7 +267,7 @@ vec2 owPaneTilt;`,
       float distanceFade = 1.0-smoothstep(80.0,130.0,length(vViewPosition));
       interiorVisibility = owInteriorDepth*clearPane*distanceFade
         *smoothstep(0.08,0.38,facing)*(0.46+0.22*facing);
-      interiorColor = roomColor*0.33;
+      interiorColor = roomColor*(shopRoom ? .52 : .33);
       float occupied = shopRoom ? step(0.26,room) : step(0.57,room);
       vec3 tint = shopRoom ? vec3(0.91,0.97,1.0) : mix(vec3(1.0,0.76,0.50),vec3(0.83,0.91,1.0),step(0.73,room));
       owLamp = mix(owLamp,roomColor*tint,interiorVisibility);
@@ -302,11 +304,20 @@ vec2 owPaneTilt;`,
       float course = fract((q.y - 0.51) / 0.39);
       float groove = (1.0 - smoothstep(0.008,0.008+aa.y,min(course,1.0-course)*0.39))
                    * (1.0-smoothstep(0.025,0.16,aa.y)) * ashlar;
-      float mould = smoothstep(2.63,3.2,floorY);
+      float mould = smoothstep(2.98,3.2,floorY);
       float stain = owNoise(vec2(q.x * 0.74, q.y * 0.27) + style * 19.2);
+      float runoff = owNoise(vec2(q.x*3.91,q.y*.39)+vec2(style*27.41,11.6));
+      float salts = 1.-smoothstep(.51,.971+.52*stain,q.y+.167*runoff);
+      float streaking = smoothstep(.53,.86,runoff)*smoothstep(2.17,3.2,floorY)
+                      * (1.-smoothstep(.11,.55,aa.x));
+      // Vertical perpends alternate by half a block on the stone plinth.
+      float header = q.x/.79 + .5*mod(floor((q.y-.51)/.39),2.);
+      groove=max(groove,portBand(header,.006,aa.x/.79)*ashlar*.69);
       vec3 plinth = mix(vec3(0.55,0.63,0.65),vec3(0.89,0.76,0.63),fract(style * 17.4));
       diffuseColor.rgb *= mix(vec3(1.0),plinth,ashlar) * (0.89+0.18*stain)
-                        * (1.0 - 0.29*mould - 0.32*groove);
+                        * (1.0 - 0.14*mould - 0.27*groove - .16*salts - .136*streaking);
+      diffuseColor.rgb += vec3(.033,.031,.026)*salts*stain;
+      owWallRoughness+=.035*salts-.12*streaking;
       owWallRelief -= 0.011 * groove;
     }
     if (facade.w > 0.5) {
@@ -314,9 +325,9 @@ vec2 owPaneTilt;`,
       vec2 course = stone ? vec2(0.61,0.285) : vec2(0.245,0.078);
       vec2 tile = q/course;
       tile.x += mod(floor(tile.y),2.0)*0.5;
-      vec2 f = fract(tile), edge = min(f,1.0-f)*course;
       float joint = stone ? 0.0045 : 0.003;
-      vec2 mask = smoothstep(vec2(joint),vec2(joint)+aa,edge);
+      vec2 mask = 1.-vec2(portBand(tile.x,joint/course.x,aa.x/course.x),
+        portBand(tile.y,joint/course.y,aa.y/course.y));
       float face = mask.x*mask.y;
       float resolve = 1.0-smoothstep(0.3,0.9,max(aa.x/course.x,aa.y/course.y));
       float variation = owHash(floor(tile)+vec2(style*37.0,style*19.0));
@@ -332,6 +343,19 @@ vec2 owPaneTilt;`,
     // Physical cornices, pilasters, sills and roof equipment carry their
     // own vertex colour and must not inherit the facade's window grid.
     diffuseColor.rgb *= 0.92 + 0.1 * owNoise(q * 2.5 + style);
+  } else if (abs(facade.z - ${MANSARD_TAG})<.01) {
+    vec2 course = vec2(.267,.178);
+    vec2 slate = q/course;
+    slate.x += .5*mod(floor(slate.y),2.);
+    vec2 span = max(footprint/course,vec2(.0001));
+    float resolved = 1.-smoothstep(.17,.82,max(span.x,span.y));
+    float seam = portBand(slate.x,.014,span.x);
+    float lap = portBand(slate.y,.032,span.y);
+    float tint = owHash(floor(slate)+style*81.);
+    float chip = owNoise(q*22.+style)-.5;
+    diffuseColor.rgb *= .975+resolved*(.21*(tint-.5)+.109*chip-.36*lap-.29*seam);
+    owWallRelief = resolved*(.006*fract(slate.y)-.004*seam);
+    owWallRoughness = .61 + .11*tint*resolved;
   } else if (roof && ((kind > 2.5 && kind < 3.5) || abs(kind - 9.0) < 0.5)) {
     // The long seams on barns and quay sheds follow the fall of each roof face.
     float spacing = 0.52;
@@ -473,6 +497,26 @@ vec2 owPaneTilt;`,
   }
   glass = mix(glass, vec3(0.17, 0.155, 0.125), blind * 0.72);
   glass = mix(glass,interiorColor,interiorVisibility);
+  if(physicalPane && facade.w>.5) {
+    // Frosted privacy strips and a small enamel sun over the water.
+    // Souvenir and café panes share this local mark in the lower lights.
+    float px=max(.001,max(footprint.x,footprint.y));
+    float admitted=1.-smoothstep(.027,.071,px);
+    if(roomId<.44 && admitted>.001) {
+      vec2 p=roomUv-vec2(.5,.47);
+      p.x*=1.31;
+      float circle=abs(length(p)-.126);
+      float sun=abs(length(p-vec2(0.,.011))-.054);
+      float emblem=min(circle,max(sun,.011-p.y));
+      float line=abs(abs(p.y+.026)-.013);
+      line=max(line,abs(p.x)-.082);
+      emblem=min(emblem,line);
+      float enamel=1.-smoothstep(.003,.004+.67*px,emblem);
+      float film=1.-smoothstep(.003,.004+.58*px,abs(abs(p.y)-.025));
+      film*=smoothstep(.141,.182,abs(p.x));
+      glass=mix(glass,vec3(.61,.58,.451),admitted*max(.82*enamel,.44*film));
+    }
+  }
   diffuseColor.rgb = mix(diffuseColor.rgb, glass, owGlass);
   owLit *= (1.0 - blind * 0.72)*paneCoverage;
   diffuseColor.rgb=mix(wallAlbedo,diffuseColor.rgb,paneCoverage);
@@ -545,7 +589,7 @@ if (owGlass > 0.001) {
 }`,
       );
   };
-  material.customProgramCacheKey = () => 'festival-facades-v15-rooftops';
+  material.customProgramCacheKey = () => 'festival-facades-v18-masonry';
   return material;
 }
 
@@ -693,7 +737,7 @@ export class Buildings {
       : metal
         ? pick(METAL, 3)
         : s.kind === 'block'
-          ? pick([0x9a9690, 0xb9b2a3, 0x8c4f3a, 0xcfc8b8], 5)
+          ? pick([0x9a9690, 0xb9b2a3, 0x8c4f3a, 0xcfc8b8, 0xb3a891, 0xd7ad78, 0xb2bda8, 0xc58368], 5)
           : pick(WALLS, 7);
     const roof = farm
       ? pick([0x686f6a, 0x645e53, 0x706260], 4)
@@ -1242,28 +1286,32 @@ export class Buildings {
             box(side * (hx + depth / 2), y, 0, depth, 0.14, hz * 2, trim);
           }
         }
-        // Roof parapets: the upper skyline now has thickness and returns.
-        for (const side of [-1, 1]) {
-          box(0, top + 0.25, side * (hz - 0.1), hx * 2, 0.5, 0.2, wall);
-          box(side * (hx - 0.1), top + 0.25, 0, 0.2, 0.5, hz * 2 - 0.4, wall);
+        if (streetMansard(s)) {
+          addMansard(m, s, local, box, detailFacade);
+        } else {
+          // Roof parapets: the upper skyline now has thickness and returns.
+          for (const side of [-1, 1]) {
+            box(0, top + 0.25, side * (hz - 0.1), hx * 2, 0.5, 0.2, wall);
+            box(side * (hx - 0.1), top + 0.25, 0, 0.2, 0.5, hz * 2 - 0.4, wall);
+          }
+          if (s.kind === 'block' && (s.style & 3) !== 0) {
+            // Setback service floor and overhanging metal cap vary the skyline
+            // while keeping every addition inside its collision footprint.
+            const rx = hx * 0.47,
+              rz = hz * 0.43;
+            box(
+              0,
+              top + 1.1,
+              hz * 0.12,
+              rx * 2,
+              2.2,
+              rz * 2,
+              pick([0x707d7c, 0xb8b4a7, 0x867566], 2),
+            );
+            box(0, top + 2.23, hz * 0.12, rx * 2 + 0.4, 0.16, rz * 2 + 0.4, 0x3a4548);
+          }
+          addCondenser(m, s, local, box, detailFacade);
         }
-        if (s.kind === 'block' && (s.style & 3) !== 0) {
-          // Setback service floor and overhanging metal cap vary the skyline
-          // while keeping every addition inside its collision footprint.
-          const rx = hx * 0.47,
-            rz = hz * 0.43;
-          box(
-            0,
-            top + 1.1,
-            hz * 0.12,
-            rx * 2,
-            2.2,
-            rz * 2,
-            pick([0x707d7c, 0xb8b4a7, 0x867566], 2),
-          );
-          box(0, top + 2.23, hz * 0.12, rx * 2 + 0.4, 0.16, rz * 2 + 0.4, 0x3a4548);
-        }
-        addCondenser(m, s, local, box, detailFacade);
       } else if (farm) {
         const ridge = top + hz * 0.55;
         const length = Math.min(4.4, hx * 0.42);

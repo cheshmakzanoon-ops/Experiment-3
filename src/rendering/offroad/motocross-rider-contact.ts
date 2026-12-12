@@ -32,7 +32,7 @@ const legForward = new T.Vector3();
  * whenever the rider stands up and the circle shrinks. */
 export function motocrossKneePole(
   hip: T.Vector3, ankle: T.Vector3, length: number, side: number, turn: number, dab: number,
-  pole: T.Vector3,
+  pole: T.Vector3, squeeze = 0,
 ) {
   legAxis.subVectors(ankle, hip);
   const radius = Math.sqrt(Math.max(0, length * length - 0.25 * legAxis.lengthSq()));
@@ -41,7 +41,7 @@ export function motocrossKneePole(
   legForward.crossVectors(legAxis, legSide).multiplyScalar(side);
   // The outside knee presses the tank, the inside knee clears the fairing
   // and leads the boot forward in a dab. Keep bend reserve at full reach.
-  const target = 0.278 + 0.014 * turn + 0.073 * dab;
+  const target = 0.278 + 0.014 * turn + 0.073 * dab - 0.016 * squeeze * (1 - dab);
   const distance = target - side * (hip.x + ankle.x) * 0.5;
   const sine = T.MathUtils.clamp(distance / Math.max(0.001, radius * Math.abs(legSide.x)), 0.04, 0.86);
   return pole.copy(hip).addScaledVector(legSide, sine)

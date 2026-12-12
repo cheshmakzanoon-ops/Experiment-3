@@ -140,24 +140,69 @@ reflectedLight.indirectSpecular *= sqrt(gpPortOcclusion);`, 'fragment');
   });
 }
 
-/** The single-surface coated lens keeps its environment and rain highlights.
- * Opaque geometry behind it supplies the rider's face and inner pads. */
-export function installGpVisorGlazing(visor: T.MeshPhysicalMaterial) {
+/** The paint and face share a material. Register finish changes to the
+ * shell pigments, leaving the face lighting on its own branch. The pale
+ * ceramic inserts carry a broader reflection than polished team enamel. */
+export function installGpShellFinish(shell: T.MeshPhysicalMaterial) {
+  chainShaderHook(shell, 'gp-helmet-pearl-v1', shader => {
+    injectAfter(shader, 'color_fragment', `
+      float gpPearl=0., gpPrimer=0.;
+      if (vGpFace.w < .5) {
+        float brightest=max(max(diffuseColor.r,diffuseColor.g),diffuseColor.b);
+        float darkest=min(min(diffuseColor.r,diffuseColor.g),diffuseColor.b);
+        gpPearl=smoothstep(.38,.66,darkest);
+        gpPrimer=1.-smoothstep(.018,.074,brightest);
+        // Shallow extinction across the lower return and eye-port seal.
+        diffuseColor.rgb*=.68+.32*smoothstep(-.085,-.039,vGpFace.y);
+      }`, 'fragment');
+    injectAfter(shader,'metalnessmap_fragment',`
+      metalnessFactor *= 1.-.84*gpPearl-.78*gpPrimer;`,'fragment');
+    injectAfter(shader,'roughnessmap_fragment',`
+      roughnessFactor += .045*gpPearl+.19*gpPrimer;`,'fragment');
+    injectAfter(shader,'lights_physical_fragment',`
+      #ifdef USE_CLEARCOAT
+        material.clearcoat *= 1.-.08*gpPearl-.70*gpPrimer;
+        material.clearcoatRoughness = min(1.,material.clearcoatRoughness+.04*gpPearl+.23*gpPrimer);
+      #endif`,'fragment');
+  });
+}
+
+/** The lens has a cold blue or bronze interference coating according to
+ * the entrant. The optical path length changes over the curved shield and
+ * tapers toward the die cut. Preserve the original film tab and eye port. */
+export function installGpVisorGlazing(visor: T.MeshPhysicalMaterial, entrant = 0) {
   visor.transparent = true;
   visor.depthWrite = false;
   visor.side = T.FrontSide;
-  visor.metalness = .26;
-  visor.iridescence = .53;
-  chainShaderHook(visor, 'gp-visor-glazing-v1', (shader) => {
-    injectBefore(shader, 'opaque_fragment', `
-float gpViewCos=abs(dot(normalize(vViewPosition),normal));
-float gpGrazing=pow(1.-clamp(gpViewCos,0.,1.),3.);
-diffuseColor.a=mix(.69,.97,gpGrazing);`, 'fragment');
-  });
-  chainShaderHook(visor, 'gp-visor-tearoff-v1', (shader) => {
+  visor.color.setHex(entrant % 2 ? 0x211818 : 0x102134);
+  visor.roughness = .081;
+  visor.metalness = .22;
+  visor.clearcoat = .91;
+  visor.clearcoatRoughness = .068;
+  visor.iridescence = .82;
+  visor.iridescenceIOR = 1.71;
+  visor.iridescenceThicknessRange = entrant % 2 ? [230, 370] : [295, 465];
+  chainShaderHook(visor, 'gp-visor-glazing-v2', shader => {
     injectDeclarations(shader, 'common', 'varying vec2 vGpFilm;', 'vertex');
     injectAfter(shader, 'begin_vertex', 'vGpFilm=uv;', 'vertex');
     injectDeclarations(shader, 'common', 'varying vec2 vGpFilm;', 'fragment');
+    injectAfter(shader,'lights_physical_fragment',`
+      vec2 gpLensUV=clamp(vGpFilm,0.,1.);
+      float gpLensEdge=smoothstep(.28,.49,abs(gpLensUV.x-.5));
+      float gpLensTint=smoothstep(.32,.96,gpLensUV.y);
+      #ifdef USE_IRIDESCENCE
+        float gpCoating=.19+.73*gpLensTint-.13*gpLensEdge;
+        material.iridescenceThickness=mix(iridescenceThicknessMinimum,
+          iridescenceThicknessMaximum,gpCoating);
+        material.iridescence*=1.-.66*gpLensEdge;
+      #endif`, 'fragment');
+    injectBefore(shader, 'opaque_fragment', `
+      float gpViewCos=abs(dot(normalize(vViewPosition),normal));
+      float gpGrazing=pow(1.-clamp(gpViewCos,0.,1.),3.);
+      float gpDensity=.72+.16*gpLensTint+.07*gpLensEdge;
+      diffuseColor.a=mix(gpDensity,.98,gpGrazing);`, 'fragment');
+  });
+  chainShaderHook(visor, 'gp-visor-tearoff-v1', (shader) => {
     injectAfter(shader, 'roughnessmap_fragment', `
       float gpPullTab=step(1.5,vGpFilm.x);
       float gpFilmHeight=mix(.076,.022,smoothstep(.45,.98,abs(2.*vGpFilm.x-1.)));

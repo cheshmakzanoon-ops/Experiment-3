@@ -17,6 +17,20 @@ import { MATERIAL } from '../../simulation/surface-material.ts';
 export class MxArenaHaze {
   private readonly targets: T.Vector3[] = [];
   private readonly dust = new Float32Array(20);
+  private readonly clock = { value: 0 };
+
+  /** Lens scatter is strongest on the aim axis. Keep it depth tested with
+   * the shafts in a single batch so roof girders and screens can occlude
+   * the heads. A negative beam index selects the lens, never a dust cell. */
+  diffuser(lamp: T.Vector3, target: T.Vector3) {
+    const lens = new T.PlaneGeometry(1, 1);
+    const axis = target.clone().sub(lamp).normalize();
+    const data = new Float32Array(4 * 4);
+    for (let i = 0; i < 4; i++) data.set([axis.x, axis.y, axis.z, -1], i * 4);
+    lens.translate(lamp.x, lamp.y, lamp.z);
+    lens.setAttribute('mxBeam', new T.BufferAttribute(data, 4));
+    return lens;
+  }
 
   beam(lamp: T.Vector3, target: T.Vector3) {
     const index = this.targets.length;
@@ -43,16 +57,27 @@ export class MxArenaHaze {
         beamColour: { value: new T.Color(0xeaf4ff) },
         beamStrength: { value: 0.12 },
         beamDust: { value: this.dust },
+        beamClock: this.clock,
       },
       vertexShader: /* glsl */ `
         attribute vec4 mxBeam;
         uniform float beamDust[20];
+        varying vec3 vMist;
         varying float vAlong, vDust;
         varying vec3 vEye, vNormal, vAxis;
         void main() {
           vAlong = 1. - uv.y;
-          vDust = beamDust[int(mxBeam.w+.5)];
+          vDust = beamDust[int(max(0., mxBeam.w+.5))];
           vec4 view = modelViewMatrix * vec4(position,1.);
+          vMist = vec3(position.xz, position.y);
+          if (mxBeam.w < 0.) {
+            vAlong = -1.;
+            vMist.xy = uv * 2. - 1.;
+            // Undo the authored unit quad and rebuild it in the film plane,
+            // a little forward of the recess at the reflector mouth.
+            view.xyz -= mat3(modelViewMatrix) * vec3(uv-.5, 0.);
+            view.xyz += vec3(vMist.xy * 2.35, .38);
+          }
           vEye = -view.xyz;
           vNormal = normalMatrix * normal;
           vAxis = mat3(modelViewMatrix) * mxBeam.xyz;
@@ -61,6 +86,8 @@ export class MxArenaHaze {
       fragmentShader: /* glsl */ `
         uniform vec3 beamColour;
         uniform float beamStrength;
+        uniform float beamClock;
+        varying vec3 vMist;
         varying float vAlong, vDust;
         varying vec3 vEye, vNormal, vAxis;
         void main() {
@@ -70,6 +97,17 @@ export class MxArenaHaze {
           // A mild forward lobe brightens a bank viewed into the lamp;
           // filming with that bank behind the camera gives softer scatter.
           float mu = dot(normalize(vAxis),eye);
+          if (vAlong < 0.) {
+            float r2 = dot(vMist.xy, vMist.xy);
+            if (r2 >= 1. || mu <= .08) discard;
+            float face = smoothstep(.08, .97, mu);
+            float core = exp(-173. * r2);
+            float diffusion = (1. - r2) * (1. - r2) / (1. + r2 * 32.);
+            gl_FragColor = vec4(beamColour * face * (core * 2.2 + diffusion * .15), 1.);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+            return;
+          }
           float phase = .42 + .53 * .8775 / pow(max(.43,1.1225-.70*mu),1.5);
           float spread = 1. / (1. + 6.*vAlong);
           float ends = smoothstep(0.,.08,vAlong) * (1.-smoothstep(.63,1.,vAlong));
@@ -78,6 +116,12 @@ export class MxArenaHaze {
           // cooler suspended haze near the trusses persists between packs.
           float lower = smoothstep(.22,.76,vAlong);
           float density = .62 + .22*lower + 2.4*lower*vDust;
+          // A slow cross-draft carries layers of fines through the fixed
+          // cones. Sample in arena space and at official presentation time.
+          float current = .24 * vMist.x + .13 * vMist.y - .42 * beamClock;
+          float drift = sin(current + .78 * vMist.z + sin(.34 * vMist.y));
+          float curl = sin(1.71 * vMist.z - .6 * current + 1.19 * drift);
+          density *= 1. + (.17 * drift + .12 * curl) * (.42 + lower);
           vec3 tint = mix(beamColour,vec3(1.,.80,.61),lower*vDust*.45);
           gl_FragColor = vec4(tint * (beamStrength*chord*phase*spread*ends*nearFade*density),1.);
           #include <tonemapping_fragment>
@@ -90,7 +134,8 @@ export class MxArenaHaze {
     });
   }
 
-  update(frame?: Float32Array) {
+  update(frame?: Float32Array, time = frame?.[H.TIME] ?? 0) {
+    this.clock.value = Number.isFinite(time) ? time : 0;
     this.dust.fill(0);
     if (!frame) return;
     for (let id = 0; id < frame[H.CARS]; id++) {

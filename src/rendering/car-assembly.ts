@@ -28,12 +28,13 @@ export function mountAuthoredWing(
   ] as const) {
     if (end === 'rear' && flap && suffix !== 'alloy') {
       const [stationary, moving] = hero.copyRearSkin(`rear_${suffix}`);
-      // Three stiffening ribs on each outside face used to cut across the
-      // sponsor lettering. Seat them immediately above the accent rail.
+      // Keep all three reinforcing ribs and their diagonal swage clear of
+      // the sponsor ink. Move each entire section, including its underside.
+      // All mainplane corners are inboard of the 827 mm split.
       if (suffix === 'carbon') {
         const p = stationary.getAttribute('position');
         for (let i = 0; i < p.count; i++)
-          if (Math.abs(p.getX(i)) > 0.8505 && p.getY(i) > 0.28 && p.getY(i) < 0.39)
+          if (Math.abs(p.getX(i)) > 0.827 && p.getY(i) > 0.24 && p.getY(i) < 0.42)
             p.setY(i, p.getY(i) + 0.178);
       }
       mesh(parent, stationary, material);

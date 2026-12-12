@@ -3,7 +3,7 @@ import {
   PitWheelTask,
   pitWheelOffset,
   pitClearance,
-  pitGunWithdrawal,
+  pitGunTravel,
   pitJackClearance,
   type PitFootRoute,
   type PitStandWithdrawal,
@@ -15,6 +15,9 @@ import {
   BikeWheelTask,
   bikeServiceGeometry,
 } from './bike-pit-service.ts';
+import { FormulaCrewPosture } from './formula-crew-posture.ts';
+import { PitOveralls, installPitVisor } from './formula-crew-finish.ts';
+import { feederService } from './feeder-service.ts';
 import { PitRolePerformance, type PitRole } from './pit-role-performance.ts';
 export type { PitRole } from './pit-role-performance.ts';
 import { crewPerformanceGeometry, CREW_PERFORMANCE } from './crew-performance.ts';
@@ -83,6 +86,8 @@ interface ActorEvidence {
  * shared bone atlas and bounded instanced batches. No per-actor draw calls,
  * wall-clock animation, new simulation state or asynchronous primitive swap. */
 export class PitCrewView {
+  private readonly posture = new FormulaCrewPosture();
+  private fourWheels = false;
   readonly root = new T.Group();
   private readonly contactPose = wheelContactPose();
   private readonly boneData = new Float32Array(ACTORS * CREW_BONES * 16);
@@ -115,6 +120,7 @@ export class PitCrewView {
   private readonly gunYaw = new T.Quaternion();
   private readonly batches: readonly T.InstancedMesh[];
   private readonly slots: readonly [T.InstancedBufferAttribute, T.InstancedBufferAttribute];
+  private readonly overalls = new PitOveralls();
   private readonly pose = new CrewPose();
   private readonly performances: Record<PitRole, PitRolePerformance> = {
     gun: new PitRolePerformance(),
@@ -128,6 +134,7 @@ export class PitCrewView {
   private serviceClock = 0;
   private wheelLoad = 0;
   private readonly wheelTask = new PitWheelTask();
+  private readonly stance = new PitWheelTask();
   private readonly footwork = new PitFootwork();
   /** Motorcycle service: one pose per stopped bike, the crew's own routes and
    * a second route instance for the footwork's look-ahead anchors. */
@@ -205,6 +212,7 @@ export class PitCrewView {
       });
       material.userData.weatherSurface = 'fabric';
       installCrewSkin(material, this.bones, ACTORS, true);
+      this.overalls.install(g, material, ACTORS);
       const batch = new T.InstancedMesh(g, material, ACTORS);
       // setColorAt otherwise creates this attribute at the first live stop and
       // changes Three's instancingColor shader variant after prepare() compiled
@@ -228,6 +236,7 @@ export class PitCrewView {
     for (const batch of this.cloth) installNearFade(batch.material as T.Material);
     this.heads = this.batch(crewPerformanceGeometry('helmet'), ACTORS, 0.35, 0.08);
     installCrewHelmetFinish(this.heads.material as T.MeshStandardMaterial);
+    installPitVisor(this.heads.material as T.MeshStandardMaterial);
     // D23: helmets in the team colour, allocated now so the instancing-colour
     // shader variant is the one prepare() compiled.
     this.heads.instanceColor = new T.InstancedBufferAttribute(
@@ -416,18 +425,30 @@ export class PitCrewView {
       this.footRoute,
       this.footStand,
     );
-    let posedHip = hip + performance.hipOffset;
+    const preferred = hip + performance.hipOffset;
+    let legCeiling = Infinity;
     this.footInverse.copy(this.actor.matrix).invert();
     for (const foot of [0, 1] as const) {
       this.local.copy(this.footwork.feet[foot]).applyMatrix4(this.footInverse);
       const x = this.local.x - performance.sampler.style.pelvis.x - (foot ? 0.092 : -0.092);
       const z = this.local.z - performance.sampler.style.pelvis.z;
       const reach = CREW_THIGH + CREW_SHIN - 0.003;
-      posedHip = Math.min(
-        posedHip,
+      legCeiling = Math.min(
+        legCeiling,
         this.local.y + Math.sqrt(Math.max(0.01, reach * reach - x * x - z * z)),
       );
     }
+    let posedHip = this.fourWheels
+      ? this.posture.fit(
+          role,
+          this.serviceClock,
+          preferred,
+          legCeiling,
+          this.footInverse,
+          this.wrists,
+          performance.sampler.style,
+        )
+      : Math.min(preferred, legCeiling);
     this.pose.set(
       this.actor.matrix,
       posedHip,
@@ -437,14 +458,15 @@ export class PitCrewView {
       this.footwork.feet,
       performance.sampler.style,
     );
-    // Human-length arms: when a handle is beyond reach, sink into the knees
+    // The separate motorcycle performance still settles on its service stands.
+    // When a handle is beyond reach, sink into the knees
     // (shoulders follow the pelvis) rather than stretching or detaching a hand.
     const missed = () =>
       Math.max(
         this.pose.endpoint(4, CREW_REST[5], this.local).distanceTo(this.wrists[0]),
         this.pose.endpoint(7, CREW_REST[8], this.local).distanceTo(this.wrists[1]),
       );
-    for (let k = 0; k < 12 && missed() > 1e-6; k++) {
+    for (let k = 0; !this.fourWheels && k < 12 && missed() > 1e-6; k++) {
       posedHip -= 0.02;
       this.pose.set(
         this.actor.matrix,
@@ -459,6 +481,7 @@ export class PitCrewView {
     this.pose.write(this.boneData, this.actorSlot);
     const cloth = this.cloth[detail];
     this.slots[detail].setX(cloth.count, this.actorSlot++);
+    this.overalls.dress(detail, cloth.count, car);
     cloth.setColorAt(
       cloth.count,
       // D23: every crew member wears the team's kit, role-coded.
@@ -740,17 +763,23 @@ export class PitCrewView {
       this.car.updateMatrix();
       this.activeCrews++;
       const definition = vehicleAt(Math.round(frame[o + RACE_BASE + R.VEHICLE]));
+      this.fourWheels = definition.dynamicsKind === 'four-wheel';
       if (definition.dynamicsKind === 'bike' && definition.bike) {
         this.serviceBike(id, frame, o, definition, this.cache.levels[id] as 0 | 1);
         continue;
       }
       this.servicePhase = phase;
       this.serviceClock = clock;
-      const floor = -0.43 - frame[o + F.JACK_HEIGHT],
+      const feeder = feederService(Math.round(frame[o + RACE_BASE + R.VEHICLE]));
+      this.wheelTask.stations = this.stance.stations = feeder?.wheels;
+      this.footRoute = feeder ? this.stance : undefined;
+      const ground = feeder?.ground ?? -0.43;
+      const floor = ground - frame[o + F.JACK_HEIGHT],
         detail = this.cache.levels[id] as 0 | 1;
       const clear = pitClearance(phase, clock);
       for (let wheel = 0; wheel < 4; wheel++) {
-        const [hubX, , hubZ] = WHEEL_POSITIONS[wheel],
+        const unit = feeder?.wheels[wheel];
+        const [hubX, hubHeight, hubZ] = unit?.hub ?? WHEEL_POSITIONS[wheel],
           side = Math.sign(hubX);
         const p = o + WHEEL_BASE + wheel * WHEEL_STRIDE;
         if (!Number.isFinite(frame[p + W.LENGTH]) || frame[p + W.LENGTH] < 0)
@@ -761,25 +790,25 @@ export class PitCrewView {
         // socket 5 to 7 mm above the nut of every car in a live snapshot (A31 survey).
         const contact = sampleWheelContact(frame, frame, o, wheel, 1, this.contactPose);
         const length = contactHubLength(contact, frame, frame, p, 1) || 0.25,
-          hubY = 0.05 - length;
+          hubY = hubHeight - length;
         this.wheelLoad = frame[p + W.LOAD];
         const yaw = (-side * Math.PI) / 2;
-        const gunAway = pitGunWithdrawal(phase, clock);
-        const socket = this.socket.set(hubX + side * (0.21 + 0.28 * gunAway + clear), hubY, hubZ);
+        const gunAway = pitGunTravel(phase, clock, this.wheelLoad);
+        const socket = this.socket.set(hubX + side * (0.21 + gunAway + clear), hubY, hubZ);
         const gunRotation = this.toolRotation.setFromAxisAngle(UP, yaw);
-        const fit = this.gunFits[id]?.[wheel];
+        const fit = unit?.fit ?? this.gunFits[id]?.[wheel];
         this.wheelEuler.set(0, frame[p + W.STEER], -frame[p + W.CAMBER]);
         this.wheelRotation.setFromEuler(this.wheelEuler);
-        if (this.wheelGuns && fit) {
+        if ((this.wheelGuns || unit) && fit) {
           this.point
-            .set(side * (fit.axial + 0.28 * gunAway + clear), 0, 0)
+            .set(side * (fit.axial + gunAway + clear), 0, 0)
             .applyQuaternion(this.wheelRotation);
           socket.set(hubX, hubY, hubZ).add(this.point);
           gunRotation.copy(this.wheelRotation).multiply(this.gunYaw.setFromAxisAngle(UP, yaw));
         }
         const gunMatrix = this.gunMatrix.copy(this.propAt(this.guns, socket, gunRotation));
         const actuated =
-          phase === 3 && clock < 1 ? 1 : phase === 4 && clock >= 3.05 && clock < 3.4 ? 1 : 0;
+          phase === 3 && clock < 1 ? 1 : phase === 4 && clock >= 3.4 && clock < 3.5 ? 1 : 0;
         // The nut is not independently simulated: keep its socket stationary
         // while engaged, rather than inventing an RPM/rotation through the nut.
         this.wheelGuns?.put(this.matrix, actuated, 0, fit?.socketScale ?? 1);
@@ -797,11 +826,12 @@ export class PitCrewView {
             .applyMatrix4(gunMatrix),
           this.handRotation.copy(gunRotation).multiply(this.gunSupportTurn),
         );
+        const gun = this.wheelTask.set('gun', wheel, phase, clock, this.wheelLoad, hubY, floor);
         this.person(
           id,
           'gun',
           wheel,
-          hubX + side * (0.87 + 0.28 * gunAway + clear),
+          gun.root.x,
           floor,
           hubZ,
           yaw,
@@ -814,9 +844,9 @@ export class PitCrewView {
         for (const install of [false, true]) {
           const station = install ? 1 : -1;
           // Approach/clearance are bounded by the actual service clock. At
-          // 2.2 s the simulation exchanges compounds: the old carried wheel
-          // and new mounted wheel meet the same withdrawal endpoint. Nothing
-          // depends on previous render frames, including a replay rewind.
+          // 2.2 s the simulation exchanges compounds. The spare batch takes
+          // over the outgoing rim exactly where the car showed it, while the
+          // car takes over the incoming rim in front of it.
           const task = this.wheelTask.set(
             install ? 'install' : 'remove',
             wheel,
@@ -828,12 +858,15 @@ export class PitCrewView {
           );
           const { engagement, center, hasSpare } = task;
           // Blend from an upright carry to the actual steered and cambered
-          // hub frame. Rotate the withdrawal distance and both grips by the
-          // same amount. At the exchange both wheels now meet at one point.
+          // hub frame. Rotate both legs of the path, the grips and the
+          // actor's stance together to keep the handoff seated on lock.
           this.carryRotation.identity().slerp(this.wheelRotation, engagement);
-          const travel = task.axialTravel;
-          center.add(this.point.set(travel, 0, 0).applyQuaternion(this.carryRotation));
-          center.x -= travel;
+          const delta = this.point
+            .set(task.axialTravel, 0, task.longitudinalTravel)
+            .applyQuaternion(this.carryRotation);
+          delta.x -= task.axialTravel;
+          delta.z -= task.longitudinalTravel;
+          center.add(delta);
           if (hasSpare)
             this.spareWheels.putCarLocal(
               wheel,
@@ -841,9 +874,10 @@ export class PitCrewView {
               this.car.matrix,
               detail,
               this.carryRotation,
+              unit?.scale,
             );
-          const actorX = task.root.x,
-            actorZ = task.root.z,
+          const actorX = task.root.x + delta.x,
+            actorZ = task.root.z + delta.z,
             actorYaw = task.yaw;
           const q = this.toolRotation.setFromAxisAngle(UP, actorYaw);
           for (let hand = 0; hand < 2; hand++) {
@@ -856,9 +890,9 @@ export class PitCrewView {
             const radius = Math.hypot(0.26, 0.12);
             const grip = this.point
               .set(
-                side * a33GripX(wheel, radius),
-                Math.cos(angle) * radius,
-                Math.sin(angle) * radius,
+                side * a33GripX(wheel, radius) * (unit?.scale.x ?? 1),
+                Math.cos(angle) * radius * (unit?.scale.y ?? 1),
+                Math.sin(angle) * radius * (unit?.scale.z ?? 1),
               )
               .applyQuaternion(this.carryRotation)
               .add(center);
@@ -884,14 +918,14 @@ export class PitCrewView {
         const withdraw = end * pitJackClearance(phase, clock, frame[o + F.JACK_HEIGHT]);
         if (this.pitJacks) {
           const role = end > 0 ? 'front' : 'rear';
-          const fits = this.jackFits[id];
+          const fits = feeder?.pads ?? this.jackFits[id];
           if (!fits) throw new Error('A32 missing measured car fit');
           const pose = this.jackPose.set(role, fits[role], floor).withdraw(withdraw);
           this.pitJacks.put(role, pose, this.car.matrix);
           for (let hand = 0; hand < 2; hand++)
             this.hand(hand, pose.grips[hand], pose.handOrientation);
           const gripHeight = pose.grips[0].y - floor;
-          const support = this.jackFootPose.set(role, fits[role], -0.43);
+          const support = this.jackFootPose.set(role, fits[role], ground);
           this.jackFootRoot.makeRotationY(end > 0 ? Math.PI : 0);
           this.jackFootRoot.setPosition(0, floor, support.grips[0].z + end * 0.37);
           this.person(
@@ -974,6 +1008,7 @@ export class PitCrewView {
     this.root.visible = this.activeCrews > 0;
     if (this.activeActors) this.bones.needsUpdate = true;
     this.slots.forEach((slot, i) => {
+      this.overalls.upload(i, this.cloth[i].count);
       slot.clearUpdateRanges();
       if (this.cloth[i].count) {
         slot.addUpdateRange(0, this.cloth[i].count);
@@ -1070,6 +1105,7 @@ export class PitCrewView {
   /** The renderer's general traversal owns geometry/material disposal. */
   dispose() {
     this.bones.dispose();
+    this.overalls.dispose();
     this.machinery.dispose();
     // These four meshes are bounded transform writers, not rendered children.
     // The palette batch owns copied geometry; dispose its source prototypes here.

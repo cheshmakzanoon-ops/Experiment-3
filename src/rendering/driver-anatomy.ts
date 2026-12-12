@@ -1,3 +1,4 @@
+import { mountGloveFolds } from './formula-glove.ts';
 import { addSeatedRestraints, HANS_ANCHOR } from './driver-restraints.ts';
 import { tailoredSleeve } from './driver-tailoring.ts';
 import { fingerGripCurve } from './wheel-grip.ts';
@@ -98,7 +99,9 @@ export const GLOVE_PALM_SECTIONS = Object.freeze([
   [-0.015, 0.028, 0.029, 0.016],
   [0.014, 0.026, 0.031, 0.014],
   [0.032, 0.024, 0.03, 0.012],
-  [0.045, 0.022, 0.021, 0.01],
+  [0.041, 0.022, 0.025, 0.011],
+  [0.048, 0.02, 0.017, 0.007],
+  [0.051, 0.019, 0.007, 0.003],
 ] as const);
 export function glovePalmGeometry() {
   const g = sculptedLoft(GLOVE_PALM_SECTIONS, 0, 0.45);
@@ -114,7 +117,17 @@ export function buildGlove(side: number, m: Materials) {
     thumb = new T.Group();
   root.name = side < 0 ? 'Right anatomical glove' : 'Left anatomical glove';
   root.add(fixed);
-  mesh(fixed, glovePalmGeometry(), m.glove);
+  const palm = glovePalmGeometry();
+  const p = palm.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i);
+    // A closed fist tapers toward the outer metacarpal behind the index.
+    const top = T.MathUtils.smoothstep(y, 0.027, 0.048);
+    p.setY(i, y - side * x * 0.18 * top);
+  }
+  palm.computeVertexNormals();
+  mesh(fixed, palm, m.glove);
   const back = bodySurfacePatch(
     GLOVE_PALM_SECTIONS,
     { z0: -0.04, z1: 0.027, u0: 0.38, u1: 0.62 },
@@ -225,16 +238,10 @@ export function buildGlove(side: number, m: Materials) {
   }
   thumbSurface.computeVertexNormals();
   mesh(thumb, thumbSurface, m.glove);
-  const tipGrip = mesh(
-    thumb,
-    new T.SphereGeometry(1, 16, 10),
-    m.grip,
-    -side * 0.0105,
-    0.028,
-    0.014,
-  );
+  const tipGrip = mesh(thumb, new T.SphereGeometry(1, 12, 7), m.grip, -side * 0.0105, 0.028, 0.014);
   tipGrip.scale.set(0.006, 0.008, 0.0015);
   thumb.position.set(-side * 0.023, -0.004, -0.035);
+  mountGloveFolds(fixed, thumb, side, m.panel, m.glove);
   mergeStatic(fixed);
   // The one index mesh retains its topology for anchored paddle articulation.
   mergeStatic(thumb);

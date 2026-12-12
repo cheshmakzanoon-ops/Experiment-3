@@ -66,6 +66,8 @@ export interface FestivalHost {
   /** Driving input on or off: off while a festival menu is open, so the
    * keyboard reaches its buttons (the host's InputController). */
   driving?(on: boolean): void;
+  /** Hardware cues use accepted physics frames, independently of GPU cadence. */
+  contactFeedback?(frame: Float32Array | null): void;
   /** Driving audio from the festival's frames (engine voices, contacts, wind). */
   audio?: {
     start(): Promise<void>;
@@ -216,6 +218,7 @@ export class FestivalSession {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         // Browsers may stop RAF altogether while hidden.
+        this.host.contactFeedback?.(null);
         this.lastTime = 0;
         this.renderedState = null;
       }
@@ -344,7 +347,10 @@ export class FestivalSession {
     this.controls = new FestivalControls(hud, {
       pause: (value) => this.post({ type: 'pause', value }),
       driving: (on) => {
-        if (!on) this.releaseMouseLook();
+        if (!on) {
+          this.releaseMouseLook();
+          host.contactFeedback?.(null);
+        }
         host.driving?.(on);
       },
       menuState: () => festivalMenuState(this.status, this.save, this.renderer?.lighting ?? 'day'),
@@ -488,6 +494,8 @@ export class FestivalSession {
           performance.now(),
           msg.traffic ? new Float32Array(msg.traffic) : null,
         );
+        if (this.drivingInputEnabled && !this.status?.autopilot)
+          this.host.contactFeedback?.(frame);
         this.settleReady();
         break;
       }

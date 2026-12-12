@@ -8,7 +8,8 @@ import { APRON_SEPARATION_M } from './ground-profile.ts';
 import * as T from 'three';
 import { Track, trackPoint } from '../simulation/track.ts';
 import { clamp } from '../core/math.ts';
-import { catchFenceMaterial, installCircuitFinish } from './circuit-finish.ts';
+import { registerWirePanels,wovenFence } from './studio/wire-fabric.ts';
+import { installCircuitFinish } from './circuit-finish.ts';
 import { mesh } from './geometry.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -180,6 +181,7 @@ export function buildBarrierChunk(
     g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
     g.setIndex(indices);
     g.computeVertexNormals();
+    registerWirePanels(g,end-start);
     const fence = mesh(chunk, g, materials.fence);
     fence.name = `Filtered fence ${side} ${Math.round(start)}m`;
     fence.castShadow = false;
@@ -228,6 +230,6 @@ export function barrierMaterials() {
     concrete,
     // D25: galvanised posts and supports.
     steel: new T.MeshStandardMaterial({ color: 0x8d9396, metalness: 0.85, roughness: 0.45 }),
-    fence: catchFenceMaterial(),
+    fence: wovenFence(),
   };
 }

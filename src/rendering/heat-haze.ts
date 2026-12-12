@@ -18,8 +18,8 @@ import { exhaustSources, type ExhaustSource } from './exhaust-sources.ts';
  *
  *  - up to `maxSources` plumes (the nearest running cars); each is a tapering
  *    cone from the outlet along the car's rearward axis, in view space;
- *  - per pixel, the view ray is marched through the cone's bounding sphere
- *    (`steps` jittered samples), but only the part of the path in FRONT of the
+ *  - per pixel, the view ray is marched through the clipped cone
+ *    (`steps` shared midpoint samples), but only the part of the path in FRONT of the
  *    pixel's own surface counts (the depth test: the refracting air must lie
  *    between the eye and what is seen, so a foreground car is never smeared);
  *    each sample adds a smooth turbulence vector weighted by the cone density;
@@ -46,19 +46,19 @@ export const HEAT_HAZE = Object.freeze({
   lengthPerSpeed: 0.04,
   maxLength: 7,
   /** Peak displacement at 1080p, pixels. */
-  pixels: 3.6,
+  pixels: 2.6,
   /** Strength at idle and at full throttle (exhaust gas is hot at any load;
    * a turbocharged hybrid's outlet never runs cool). */
   idle: 0.45,
   full: 1,
   /** Turbulence cycles per metre and the speed the pattern streams away from
    * the outlet (m/s). */
-  frequency: 2.4,
+  frequency: 1.8,
   /** Displacement units per metre of ray path through full-density plume. */
   perMetre: 2.2,
   /** Samples along each ray's path through a plume. */
   steps: 6,
-  flowSpeed: 7,
+  flowSpeed: 5.8,
   /** Sources beyond this distance fade out, m. */
   fadeNear: 28,
   fadeFar: 55,
@@ -106,19 +106,19 @@ export const HEAT_HAZE_GLSL = /* glsl */ `
   uniform float hazeTime;
   uniform float hazePixels;
   ${GP_ROAD_AIR_GLSL}
-  // Smooth quasi-periodic turbulence: three incommensurate waves per channel.
+  // Elongated eddies. The longitudinal wavenumbers are smaller than the
+  // lateral ones. Their fastest advection is ~10 Hz, below Nyquist at 30 fps.
   vec2 hazeSwirl(vec3 q) {
-    return vec2(
-      sin(dot(q, vec3(1.7, 2.3, 0.9)) + 0.3) + 0.7 * sin(dot(q, vec3(3.1, -1.9, 2.7)) + 2.1) +
-        0.5 * sin(dot(q, vec3(2.3, 4.1, -3.3)) + 4.0),
-      sin(dot(q, vec3(-1.3, 2.9, 2.1)) + 1.1) + 0.7 * sin(dot(q, vec3(2.7, 2.2, -2.9)) + 3.3) +
-        0.5 * sin(dot(q, vec3(4.3, -2.7, 1.9)) + 5.2)) * 0.46;
+    vec2 large = vec2(sin(dot(q, vec3(0.31, 1.31, 0.86))),
+                      cos(dot(q, vec3(0.47, -0.84, 1.65))));
+    vec2 fine = vec2(sin(dot(q, vec3(0.93, -2.81, 3.43)) + large.y),
+                     cos(dot(q, vec3(-0.78, 3.10, 2.62)) + large.x));
+    return large * 0.61 + fine * 0.24;
   }
   vec2 heatHazeUv(vec2 uv, float z) {
     // z is the pixel's own (negative) view depth.
     vec3 ray = normalize(viewAtZ(uv, -1.0));
     float surface = z / ray.z;
-    float jitter = interleavedNoise(floor(uv * colorResolution) + vec2(3.0, 7.0));
     vec2 offset = gpRoadAirCount>0 ? gpRoadRefraction(ray,surface) : vec2(0.0);
     for (int i = 0; i < HAZE_MAX; i++) {
       if (i >= hazeCount) break;
@@ -135,13 +135,37 @@ export const HEAT_HAZE_GLSL = /* glsl */ `
       if (sc < -bound || miss2 > bound * bound) continue;
       float chord = sqrt(max(bound * bound - miss2, 0.0));
       float s0 = max(sc - chord, 0.05), s1 = min(sc + chord, surface);
+      // Intersect both end planes first, then the cylinder enclosing this
+      // *visible* part of the cone. Side-on rays used to spend nearly all
+      // their samples in empty space. Near-axial rays need no radial clip.
+      float da = dot(ray, axis), oa = dot(o, axis);
+      if (abs(da) > 1.e-5) {
+        vec2 caps = (vec2(0., plume) + oa) / da;
+        s0 = max(s0, min(caps.x, caps.y));
+        s1 = min(s1, max(caps.x, caps.y));
+      } else if (-oa < 0. || -oa > plume) continue;
       if (s1 <= s0) continue;
+      vec3 radialRay = ray - da * axis, radialOrigin = o - oa * axis;
+      float radial2 = dot(radialRay, radialRay);
+      if (radial2 > 1.e-5) {
+        float along = dot(radialRay, radialOrigin) / radial2;
+        vec3 off = radialRay * along - radialOrigin;
+        float radius = radius0 + spread * (max(s0 * da, s1 * da) - oa);
+        float interior = radius * radius - dot(off, off);
+        if (interior <= 0.) continue;
+        float halfPath = sqrt(interior / radial2);
+        s0 = max(s0, along - halfPath);
+        s1 = min(s1, along + halfPath);
+        if (s1 <= s0) continue;
+      }
       float dl = (s1 - s0) / float(HAZE_STEPS);
       vec3 u = normalize(cross(axis, abs(axis.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
       vec3 v = cross(axis, u);
       vec2 path = vec2(0.0);
       for (int k = 0; k < HAZE_STEPS; k++) {
-        float sk = s0 + (float(k) + jitter) * dl;
+        // Coherent quadrature across neighbouring pixels. A per-pixel
+        // random phase here breaks a bright tail light into coloured dots.
+        float sk = s0 + (float(k) + 0.5) * dl;
         vec3 p = ray * sk - o;
         float t = dot(p, axis);
         if (t < 0.0 || t > plume) continue;
@@ -160,7 +184,7 @@ export const HEAT_HAZE_GLSL = /* glsl */ `
     float magnitude = length(offset);
     if (magnitude < 1e-4) return uv;
     // Bounded so a ray running the whole plume cannot tear the image.
-    offset *= min(magnitude, 1.5) / magnitude;
+    offset *= inversesqrt(1.0 + magnitude * magnitude);
     vec2 hazed = uv + offset * hazePixels / colorResolution;
     // A much nearer sample is a foreground silhouette: keep the pixel's own colour.
     if (viewZAt(hazed) > z + ${HEAT_HAZE.foregroundTolerance.toFixed(2)}) return uv;
@@ -247,6 +271,14 @@ export class HeatHaze {
       } else {
         this.origin.copy(this.outlet);
         this.axis.copy(this.flow).transformDirection(carNow[id]);
+        // The side force of a crosswind (or a slide) bends the wake. Only
+        // lateral slip changes the nozzle tangent on the longitudinal axis.
+        this.air.set((presented[H.WIND_X] || 0) - (presented[o + F.VX] || 0), 0,
+          (presented[H.WIND_Z] || 0) - (presented[o + F.VZ] || 0));
+        const side = this.air.z * this.axis.x - this.air.x * this.axis.z;
+        const drift = T.MathUtils.clamp(side / (29 + speed + 11 * throttle), -.48, .48);
+        this.air.set(-this.axis.z, 0, this.axis.x);
+        this.axis.addScaledVector(this.air, drift).normalize();
       }
       this.origin.applyMatrix4(carNow[id]).applyMatrix4(view);
       this.axis.transformDirection(view);

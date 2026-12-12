@@ -14,13 +14,14 @@ import { grovePlan, plantingCharacter, vegetationPlan, type TreePlacement } from
 import { venuePlan } from '../venue-plan.ts';
 import type { QualityPreset } from '../options.ts';
 import { forestBeltPlan, FOREST_BELTS } from '../studio/forest-belts.ts';
-import { drawnTerrain, terrainFor } from '../terrain.ts';
+import { terrainFor } from '../terrain.ts';
+import { terrainSurface } from '../terrain-surface.ts';
 import { inServiceFootprint, type ServiceSite } from '../venue-service-plan.ts';
 import { PhotoForest, forestViewScale, type PhotoPlant } from './forest.ts';
 import { gpBankGrass, grassPlan, TrackGrass } from './grass.ts';
 import { inGpSpectatorBank, type GpBankProfile } from '../venue-kit/gp-spectator-bank-sites.ts';
 import type { VegetationLibrary } from './library.ts';
-import { installCircuitCanopy, VEGETATION } from './materials.ts';
+import { installCircuitCanopy, installCircuitStem, VEGETATION } from './materials.ts';
 import {
   MAX_SCALE,
   pickSpecies,
@@ -65,8 +66,25 @@ export function photoPlants(
       // that share a photographic atlas. Conifers lean less than broadleaves.
       const upright = r === 'conifer' || r === 'upright';
       const aspect = clamp(tree.width / Math.max(0.5, tree.height) - 0.8, -0.45, 0.45);
-      plant.spread = 0.9 + 0.13 * aspect + 0.31 * (plantHash(tree.x, tree.z, 71) - 0.5);
-      plant.lean = (plantHash(tree.x, tree.z, 73) - 0.5) * (upright ? 0.065 : 0.128);
+      // Adjacent trees age in patches, interrupted by individual younger
+      // stems. Hold orchard pollards near the height of their neighbours.
+      const age=plantHash(tree.x,tree.z,91);
+      const patch=.5+.27*Math.sin(tree.x*.048+tree.z*.031)+.23*Math.sin(tree.x*.081-tree.z*.067);
+      const youth=r==='small' ? .093*(1.-age)
+        : .27*(1.-patch)+.31*Math.max(0.,1.-age*2.73);
+      const growth=1.-youth;
+      const wide=plantHash(tree.x,tree.z,71);
+      const spread=.86+.18*aspect+.42*(wide-.5);
+      plant.scale*=growth;
+      plant.spread=Math.min(1.14,spread/Math.sqrt(growth));
+      plant.lean=(plantHash(tree.x,tree.z,73)-.5)*(upright?.084:.17);
+      const warmth=plantHash(tree.x,tree.z,107);
+      const [red,green,blue]=plant.tint;
+      plant.tint=[
+        red*(.81+.30*warmth+.65*youth),
+        green*(.93+.12*warmth+.44*youth),
+        blue*(1.09-.18*warmth+.17*youth),
+      ];
     }
     out.push(plant);
   }
@@ -162,17 +180,29 @@ export class PhotoPlanting {
   private build(group: T.Object3D) {
     const options = this.options;
     const { track, library, palette, services, exclusion } = options;
-    const planted = drawnTerrain(track);
+    const planted = terrainSurface(terrainFor(track));
     const ground = (x: number, z: number) => planted.height(x, z);
     const circuitCanopy = !track.circuit.offroad;
     if (circuitCanopy) {
       for (const tree of library.trees) {
-        if (tree.cardMaterial) installCircuitCanopy(tree.cardMaterial);
-        if (tree.impostorMaterial) installCircuitCanopy(tree.impostorMaterial);
+        if (tree.cardMaterial) installCircuitCanopy(tree.cardMaterial,true);
+        if (tree.impostorMaterial) {
+          installCircuitCanopy(tree.impostorMaterial,true);
+          if(tree.trunk){
+            installCircuitStem(tree.impostorMaterial);
+            if(tree.impostorDepth)installCircuitStem(tree.impostorDepth);
+          }
+        }
       }
     }
-    const plants = (sites: readonly TreePlacement[], role: (t: TreePlacement) => TreeRole) =>
-      photoPlants(sites, library, palette, role, circuitCanopy);
+    const plants = (sites: readonly TreePlacement[], role: (t: TreePlacement) => TreeRole, hills=false) => {
+      const result=photoPlants(sites, library, palette, role, circuitCanopy);
+      // Keep near roots on the mown apron. Beyond it, use the exact
+      // displayed terrain diagonal in both valleys and coastal cuttings.
+      if(hills && circuitCanopy)
+        for(const p of result)p.y=ground(p.x,p.z)-.14;
+      return result;
+    };
     let trees = 0;
     if (options.aurel) {
       const sites = aurelVegetationPlan(track, services, exclusion);
@@ -186,13 +216,13 @@ export class PhotoPlanting {
           ground,
         },
       );
-      this.forest.add(plants(layer('grove'), role), {
+      this.forest.add(plants(layer('grove'), role, true), {
         label: 'Grove',
         shadows: false,
         chunk: 240,
         ground,
       });
-      this.forest.add(plants(layer('treeline'), role), {
+      this.forest.add(plants(layer('treeline'), role, true), {
         label: 'Treeline',
         shadows: false,
         chunk: 500,
@@ -210,13 +240,13 @@ export class PhotoPlanting {
         shadows: true,
         ground,
       });
-      this.forest.add(plants(groves, role), {
+      this.forest.add(plants(groves, role, true), {
         label: 'Grove',
         shadows: false,
         chunk: 240,
         ground,
       });
-      this.forest.add(plants(treeline, role), {
+      this.forest.add(plants(treeline, role, true), {
         label: 'Treeline',
         shadows: false,
         chunk: 500,

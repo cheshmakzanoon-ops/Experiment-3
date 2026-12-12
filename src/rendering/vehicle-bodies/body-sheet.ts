@@ -47,6 +47,8 @@ export interface LampSheet {
 export interface ClosedSheet {
   kind: 'closed';
   style: ClosedStyle;
+  /** Homologated coupe body with competition cooling and recovery hardware. */
+  gtModel?: 'GT-10M' | 'GT-8F' | 'GT-6R' | 'GT-6S' | 'GS-4' | 'GS-6M';
   /** Bodywork beyond the axles (m). */
   overhang: readonly [number, number];
   /** Overall body width (m) at the wheel flares. */
@@ -201,6 +203,14 @@ const wheel = (patch: Partial<WheelSheet>): WheelSheet =>
 const GT: Omit<ClosedSheet, 'wheels'> = {
   kind: 'closed',
   style: 'gt',
+  noseWidth: 0.806,
+  frontSweep: 0.282,
+  rearSweep: 0.218,
+  windowForm: 'fastback',
+  mirrorForm: 'sport',
+  sideSculpt: 0.029,
+  bondedHeadlamps: true,
+  bonnetPress: [0.033,0.612,0.43],
   overhang: [1.08, 0.86],
   width: 2.04,
   floor: 0.07,
@@ -307,6 +317,10 @@ export const BODY_SHEETS: Readonly<Record<string, BodySheet>> = Object.freeze({
   },
   gt8f: {
     ...GT,
+    gtModel: 'GT-8F',
+    noseWidth: 0.856,
+    frontSweep: 0.259,
+    bonnetPress: [0.037,0.582,0.392],
     overhang: [1.12, 0.84],
     bonnet: 0.8,
     cabin: [0.36, 0.54, 0.84, 1.1],
@@ -315,6 +329,13 @@ export const BODY_SHEETS: Readonly<Record<string, BodySheet>> = Object.freeze({
   },
   gt10m: {
     ...GT,
+    gtModel: 'GT-10M',
+    windowForm: 'canopy',
+    frontSweep: 0.344,
+    rearSweep: 0.256,
+    noseWidth: 0.784,
+    bonnetPress: [-0.055,0.607,0.413],
+    sideSculpt: 0.038,
     style: 'supercar',
     overhang: [1.04, 0.86],
     nose: 0.38,
@@ -331,6 +352,10 @@ export const BODY_SHEETS: Readonly<Record<string, BodySheet>> = Object.freeze({
   },
   gs4: {
     ...GT,
+    gtModel: 'GS-4',
+    frontSweep: 0.234,
+    rearSweep: 0.19,
+    bonnetPress: [0.018,0.617,0.509],
     overhang: [1.0, 0.86],
     floor: 0.09,
     roof: 1.24,
@@ -592,7 +617,7 @@ export const BODY_SHEETS: Readonly<Record<string, BodySheet>> = Object.freeze({
     style: 'supercar',
     overhang: [1.06, 0.95],
     width: 2.04,
-    noseWidth: 0.88,
+    noseWidth: 0.826,
     mirrorForm: 'sport',
     bonnetPress: [-0.051, 0.71, 0.49],
     floor: 0.1,
@@ -617,7 +642,7 @@ export const BODY_SHEETS: Readonly<Record<string, BodySheet>> = Object.freeze({
     // lamp pockets and bonnet outlets, shoulder sweep with a pocketed side duct,
     // pressed lower flank. The electric identity is the continuous cyan light
     // bar, lit arches and a pearl-over-carbon colourway (colourways.ts).
-    frontSweep: 0.3,
+    frontSweep: 0.352,
     bondedHeadlamps: true,
     rearSweep: 0.22,
     sideSculpt: 0.04,
@@ -666,7 +691,7 @@ export const BODY_SHEETS: Readonly<Record<string, BodySheet>> = Object.freeze({
     mirrors: true,
     lamps: { front: 'slim', rear: 'strip' },
     grille: 0.3,
-    frontSweep: 0.28,
+    frontSweep: 0.342,
     bondedHeadlamps: true,
     rearSweep: 0.24,
     sideSculpt: 0.042,
@@ -996,6 +1021,12 @@ export const BODY_SHEETS: Readonly<Record<string, BodySheet>> = Object.freeze({
   },
   gt6r: {
     ...GT,
+    gtModel: 'GT-6R',
+    frontSweep: undefined,
+    bondedHeadlamps: false,
+    rearSweep: 0.275,
+    tailHousing: 'circle',
+    bonnetPress: [-0.029,0.617,0.435],
     overhang: [1.05, 1.0],
     width: 2.0,
     nose: 0.44,
@@ -1024,6 +1055,10 @@ export const BODY_SHEETS: Readonly<Record<string, BodySheet>> = Object.freeze({
   },
   gt6s: {
     ...GT,
+    gtModel: 'GT-6S',
+    noseWidth: 0.827,
+    frontSweep: 0.304,
+    bonnetPress: [0.05,0.567,0.386],
     overhang: [1.15, 0.95],
     floor: 0.075,
     nose: 0.46,
@@ -1052,6 +1087,15 @@ export const BODY_SHEETS: Readonly<Record<string, BodySheet>> = Object.freeze({
   },
   gs6m: {
     kind: 'closed',
+    gtModel: 'GS-6M',
+    frontSweep: 0.274,
+    rearSweep: 0.182,
+    windowForm: 'canopy',
+    mirrorForm: 'sport',
+    sideSculpt: 0.022,
+    bondedHeadlamps: true,
+    noseWidth: 0.801,
+    bonnetPress: [-0.036,0.677,0.46],
     style: 'supercar',
     overhang: [0.98, 0.85],
     width: 1.92,

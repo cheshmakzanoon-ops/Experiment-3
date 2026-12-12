@@ -145,6 +145,7 @@ function festival(g: ReturnType<typeof gpu>) {
       'water',
       'markers',
       'reflection',
+      'debris',
       'cars',
       'trails',
       'guidance',
@@ -202,6 +203,7 @@ function festival(g: ReturnType<typeof gpu>) {
   Object.assign(owned.terrain, { shadowRevision: 7, root: new T.Group() });
   Object.assign(owned.vegetation, { root: new T.Group() });
   Object.assign(owned.reflection, { probeExclusions: [], probeDiagnostics: {}, mirrorUpdates: 0 });
+  Object.assign(owned.debris, { update: vi.fn() });
   Object.assign(owned.cars, {
     paintVersion: 0,
     reflectivePaint: [],
@@ -246,6 +248,7 @@ function circuit(g: ReturnType<typeof gpu>, backend: ReturnType<typeof festival>
       'shadowProxies',
       'farShadow',
       'gpuTimer',
+      'debris',
       'motionBlur',
       'exposure',
       'weatherPresentation',

@@ -11,11 +11,52 @@ const PANELS = [
   { x: 384, y: 128, w: 128, h: 128, metresX: 0.68, metresY: 0.58 }, // end
 ] as const;
 
-/** Keep the Blender cage and its normals. Its six UV islands each use the
+/** Shape the foam over the original cage. Two tie-downs indent the top
+ * and long faces, the free ends roll over, and the lower skirt stays wide
+ * for its six ground-fit morphs. Keep the three axis extrema unchanged. */
+function tensionCover(g: T.BufferGeometry) {
+  const p = g.getAttribute('position');
+  const n = g.getAttribute('normal');
+  function shape(x: number, y: number, z: number, out: T.Vector3) {
+    const free = T.MathUtils.smoothstep(y, -0.267, -0.025);
+    const end = Math.abs(z) / 1.05;
+    const across = Math.abs(x) / 0.34;
+    const shoulder = Math.max(0, y) / 0.29;
+    const strap = Math.exp(-(((Math.abs(z) - 0.7) / 0.132) ** 2));
+    const tuck = 0.103 * shoulder ** 2.8 + 0.121 * end ** 4 + 0.08 * strap;
+    const fall = 0.036 * across ** 3 + 0.031 * end ** 3 + 0.032 * strap;
+    return out.set(
+      x * (1 - free * tuck),
+      y - shoulder * fall,
+      z + free * (0.127 * Math.sin(Math.PI * z / 1.05) -
+        Math.sign(z) * end ** 6 * (0.042 * across ** 3 + 0.036 * shoulder ** 2)),
+    );
+  }
+  // The cage has split vertices for UVs. Transform the continuous authored
+  // normals by the local inverse transpose to keep the six panels joined.
+  const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3();
+  const v = new T.Vector3(), normal = new T.Matrix3(), e = 1e-4;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    shape(x, y, z, v);
+    p.setXYZ(i, v.x, v.y, v.z);
+    shape(x + e, y, z, a).sub(v);
+    shape(x, y + e, z, b).sub(v);
+    shape(x, y, z + e, c).sub(v);
+    normal.set(a.x, b.x, c.x, a.y, b.y, c.y, a.z, b.z, c.z).invert().transpose();
+    v.fromBufferAttribute(n, i).applyNormalMatrix(normal);
+    n.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+}
+
+/** Keep the Blender cage. Its six UV islands each use the
  * full square. Give the two long sides, crown/base and end gussets their own
  * cut of cloth. Split a UV vertex only when two panels actually share it. */
 export function mxPaddingGeometry(finish: 'race' | 'post' = 'race') {
   const g = mxAuthoredGeometry('safety-pad', 'mid');
+  if (finish === 'race') tensionCover(g);
   const position = g.getAttribute('position'),
     normal = g.getAttribute('normal'),
     uv = g.getAttribute('uv');
@@ -49,8 +90,14 @@ export function mxPaddingGeometry(finish: 'race' | 'post' = 'race') {
         variants.set(key, index);
         positions.push(position.getX(i), position.getY(i), position.getZ(i));
         normals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
+        const u = uv.getX(i);
+        // Align the two compressed rows of the cage with the printed
+        // straps on both long sides and the crown.
+        const cloth = finish === 'race' && panel !== 2
+          ? u + 0.065 * Math.sin(2 * Math.PI * (u - 0.5))
+          : u;
         uvs.push(
-          (tile.x + GUTTER + uv.getX(i) * (tile.w - 2 * GUTTER)) / WIDTH,
+          (tile.x + GUTTER + cloth * (tile.w - 2 * GUTTER)) / WIDTH,
           1 - (tile.y + GUTTER + (1 - uv.getY(i)) * (tile.h - 2 * GUTTER)) / HEIGHT,
         );
       }
@@ -72,8 +119,9 @@ function paddingPrint(pale: boolean) {
   const c = canvas.getContext('2d');
   if (!c) throw new Error('Motocross canvas padding requires a 2D canvas');
   const random = new Random(pale ? 1003 : 1002);
-  const base = pale ? '#c8c2ac' : '#304640',
-    ink = pale ? '#344238' : '#dfddca';
+  const base = pale ? '#dbd5c0' : '#183337',
+    ink = pale ? '#203036' : '#eee8d8',
+    tape = pale ? '#e55e22' : '#ea752d';
   PANELS.forEach((tile, panel) => {
     c.save();
     c.translate(tile.x, tile.y);
@@ -95,25 +143,25 @@ function paddingPrint(pale: boolean) {
     c.strokeRect(w * 0.038, h * 0.094, w * 0.924, h * 0.812);
     c.setLineDash([]);
     if (panel !== 2) {
-      // Two cut corner flashes wrap over the crown. Their dark folded
-      // edges and pieced-in ochre tape stay legible down the straight.
+      // Reflective fabric on opposite ends wraps up over the crown. Wider
+      // than the logo, it stays visible at the far end of a rhythm lane.
       for (const sign of [-1, 1]) {
         c.save();
         c.translate(sign < 0 ? w : 0, 0);
         c.scale(sign, 1);
-        c.fillStyle = pale ? '#384b40' : '#dbd7bb';
+        c.fillStyle = sign > 0 ? tape : ink;
         c.beginPath();
-        c.moveTo(0, 0);
-        c.lineTo(w * 0.087, 0);
-        c.lineTo(w * 0.087, h * 0.63);
-        c.lineTo(0, h * 0.91);
+        c.moveTo(-x, -y);
+        c.lineTo(w * 0.22, -y);
+        c.lineTo(w * 0.066, h + y);
+        c.lineTo(-x, h + y);
         c.fill();
-        c.fillStyle = '#cd8432';
+        c.fillStyle = sign > 0 ? ink : tape;
         c.beginPath();
-        c.moveTo(0, h * 0.5);
-        c.lineTo(w * 0.087, h * 0.22);
-        c.lineTo(w * 0.087, h * 0.43);
-        c.lineTo(0, h * 0.71);
+        c.moveTo(-x, h * 0.68);
+        c.lineTo(w * 0.143, -y);
+        c.lineTo(w * 0.095, -y);
+        c.lineTo(-x, h * 0.43);
         c.fill();
         c.restore();
       }
@@ -121,24 +169,32 @@ function paddingPrint(pale: boolean) {
     if (panel === 0) {
       // The visible long faces carry the event print. Leave both end caps
       // and the top panel free of stretched duplicates of the wordmark.
-      c.fillStyle = ink;
       c.save();
-      c.translate(w * 0.205, h * 0.46);
-      c.transform(1, 0, -0.31, 1, 0, 0);
-      c.fillRect(-16, -11, 6, 22);
-      c.fillRect(-6, -11, 11, 22);
-      c.restore();
-      c.textAlign = 'left';
-      c.font = 'italic 900 37px "Saira Variable", sans-serif';
-      c.fillText('MOTOBOUND', w * 0.245, h * 0.59, w * 0.55);
-      c.fillStyle = '#cd8432';
-      c.fillRect(w * 0.20, h * 0.66, w * 0.125, 3);
+      c.translate(w * 0.5, h * 0.6);
+      c.transform(1, 0, -0.23, 1, 0, 0);
       c.fillStyle = ink;
-      c.fillRect(w * 0.33, h * 0.66, w * 0.45, 2);
+      c.textAlign = 'center';
+      c.font = '900 53px "Saira Variable", sans-serif';
+      c.fillText('MOTOBOUND', 0, 0, w * 0.647);
+      c.fillStyle = tape;
+      c.fillRect(-w * 0.313, 5, w * 0.21, 6);
+      c.fillStyle = ink;
+      c.fillRect(-w * 0.091, 5, w * 0.404, 3);
+      c.restore();
+    }
+    if (panel === 1) {
+      c.save();
+      c.translate(w * 0.5, h * 0.5);
+      c.transform(1, 0, -0.56, 1, 0, 0);
+      for (let bar = -2; bar <= 2; bar++) {
+        c.fillStyle = !bar ? tape : ink;
+        c.fillRect(bar * w * 0.052 - w * 0.017, -0.27 * h, w * 0.034, 0.54 * h);
+      }
+      c.restore();
     }
     const bands = panel < 2 ? [0.11, 0.89] : [];
     for (const u of bands) {
-      c.fillStyle = pale ? '#938f7e' : '#26342e';
+      c.fillStyle = pale ? '#374041' : '#172426';
       c.fillRect((u - 0.016) * w, 0, 0.032 * w, h);
       c.strokeStyle = pale ? '#bbb7a4' : '#657065';
       c.setLineDash([2, 2]);
@@ -174,20 +230,20 @@ function paddingPrint(pale: boolean) {
         c.fillRect(-x, h * 0.74 + j * 2, tile.w, 2);
       }
     }
-    const count = panel === 0 ? 620 : 220;
+    const count = panel === 0 ? 930 : 320;
     for (let i = 0; i < count; i++) {
       const px = random.next() * w,
         py = (panel === 1 ? random.next() : Math.sqrt(random.next())) * h;
       c.fillStyle =
         'rgba(53,38,23,' +
-        ((panel === 1 ? 0.035 : 0.15 * (py / h) ** 2) * (0.2 + random.next())).toFixed(3) +
+        ((panel === 1 ? 0.045 : 0.34 * (py / h) ** 2) * (0.2 + random.next())).toFixed(3) +
         ')';
       c.beginPath();
       c.ellipse(
         px,
         py,
-        1 + random.next() * 8,
-        0.5 + random.next() * 3,
+        0.6 + random.next() ** 3 * 12,
+        0.35 + random.next() * 2.2,
         random.next() - 0.5,
         0,
         2 * Math.PI,

@@ -13,6 +13,7 @@ function surface(u: number, v: number, side: number, compact: boolean, back = fa
   const tip = T.MathUtils.smoothstep(u, 0.8, 1);
   const bottom = -0.023 - 0.013 * inner + 0.021 * tip;
   const top = (compact ? 0.024 : 0.035) + 0.023 * inner - 0.029 * tip;
+  const duct = Math.exp(-(((v - 0.4 - 0.16 * u) / 0.163) ** 2));
   return new T.Vector3(
     side * (0.214 + 0.232 * u + 0.011 * (v - 0.5) * crown),
     T.MathUtils.lerp(bottom, top, v) + 0.007 * crown,
@@ -20,6 +21,7 @@ function surface(u: number, v: number, side: number, compact: boolean, back = fa
       0.026 * crown -
       0.068 * tip +
       0.01 * Math.sin(Math.PI * v) -
+      0.0038 * duct * crown -
       0.018 * v * v -
       (back ? 0.0032 : 0),
   );
@@ -93,7 +95,7 @@ export function motocrossHandguard(detail: RiderDetail, side: number, compact: b
   g.setIndex(indices);
   g.computeVertexNormals();
   g.computeBoundingSphere();
-  return mapMxKitPanel(g, 'handguard', (i) => i < layer);
+  return mapMxKitPanel(g, 'handguard', (i) => i < layer, false, i => i < 2 * layer);
 }
 
 export function addMotocrossHandguards(

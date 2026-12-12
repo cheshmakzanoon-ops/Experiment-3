@@ -1,7 +1,8 @@
 import * as T from 'three';
 import type { VehicleDefinition } from '../../simulation/vehicles.ts';
 import type { CabinLayout } from './cabin.ts';
-import { addDashVents, addRaceSwitchBank } from './cabin-fittings.ts';
+import { addDashVents, addRaceSwitchBank, cabinLegend } from './cabin-fittings.ts';
+import { addInstrumentHood, addScuttleTray, addSculptedDash } from './cabin-panel.ts';
 import { CabinDisplay, type DisplayKind } from './cabin-display.ts';
 import type { ClosedBodyModel, Greenhouse } from './closed-body.ts';
 import { addDriver, type BuiltLod, type CarMaterials, type DriverArmAnchor } from './common.ts';
@@ -12,6 +13,7 @@ import { GpOpticalRain, installGpOpticalRain } from '../gp-optics-rain.ts';
 import { rivalVisorMaterial } from '../studio/helmet-livery.ts';
 import {
   insetProfile,
+  pressing,
   rodGeometry,
   roundedBox,
   sampleProfile,
@@ -198,18 +200,49 @@ function slab(x0: number, x1: number, y0: number, y1: number, z0: number, z1: nu
   g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
   return g;
 }
-/** A side profile (z, y polygon) extruded across x0..x1. */
-function sideProfile(profile: readonly Pt[], x0: number, x1: number) {
-  const shape = new T.Shape(profile.map(([z, y]) => new T.Vector2(z, y)));
-  const g = new T.ExtrudeGeometry(shape, { depth: x1 - x0, bevelEnabled: false, steps: 1 });
-  // Shape x -> car z, extrusion -> car -x; then move to x0..x1.
-  g.rotateY(-Math.PI / 2);
-  g.translate(x1, 0, 0);
-  g.computeVertexNormals();
-  return g;
+/** Integrated mid-engine touring seat. The shell wraps around the ribs and
+ * shoulders and tapers into a narrower padded head restraint. Work from
+ * the helmet datum so a low roof never has the seat rising through it. */
+function addSportSeat(parts: Parts,layout:CabinLayout,x:number) {
+  const [, y,z]=layout.seat, height=layout.head[1]-y;
+  const leather=sharedMaterials.leather();
+  const contours=[
+    // Cushion-to-head fraction, half width, backset and bolster depth.
+    [0,0.206,0.142,0.12], [0.13,0.232,0.158,0.144],
+    [0.34,0.224,0.183,0.119], [0.53,0.209,0.198,0.086],
+    [0.661,0.238,0.216,0.086], [0.735,0.222,0.222,0.068],
+    [0.802,0.149,0.234,0.039], [0.876,0.105,0.238,0.019],
+    [0.964,0.101,0.232,0.008], [1,0.088,0.231,0.006],
+    [1.017,0.064,0.23,0.004],
+  ];
+  const shell = contours.map(([h,w,d,b])=>{
+    const point=(u:number,v:number)=>new T.Vector3(x+u*w,y+height*h,z-d+v);
+    return [
+      point(-0.997,0.017),point(-0.995,b+0.006),point(-0.936,b+0.02),
+      point(-0.832,b+0.016),point(-0.675,0.022),point(-0.31,0.012),point(0,0.01),
+      point(0.31,0.012),point(0.675,0.022),point(0.832,b+0.016),
+      point(0.936,b+0.02),point(0.995,b+0.006),point(0.997,0.017),
+      point(0.85,-0.021),point(0.52,-0.038),point(0,-0.053),
+      point(-0.52,-0.038),point(-0.85,-0.021),
+    ];
+  });
+  parts.add(pressing(shell,[0,1,2,3,5,6,7,9,10,11,12,13,14,15,16,17]),sharedMaterials.interior());
+  // Padded head restraint and two stitched bolsters on the seat face.
+  parts.add(roundedBox(0.154,0.119,0.061,0.024,2),leather,placed(x,y+height*0.924,z-0.212,-0.07));
+  for(const side of [-1,1]){
+    const line=shell.slice(1,8).map(r=>r[side>0?10:2].toArray());
+    parts.add(tubeGeometry(line,0.0022,10,4),leather);
+    const sideRoll = [[-0.121,0.061],[-0.032,0.087],[0.14,0.07],[0.269,0.034]].map(([longitudinal,h])=>{
+      const px=x+side*0.192;
+      return [[-0.033,-0.036],[-0.029,h*0.48],[0,h],[0.023,h*0.81],[0.036,0],[0.032,-0.043]]
+        .map(([u,v])=>new T.Vector3(px+side*u,y+v,z+longitudinal));
+    });
+    parts.add(pressing(sideRoll),leather);
+  }
 }
+
 /** A seat at (x, cushion top y, driver z). */
-function addSeat(parts: Parts, layout: CabinLayout, x: number, floor: number) {
+function addSeat(parts: Parts, layout: CabinLayout, x: number, floor: number, sport:boolean) {
   const [, y, z] = layout.seat,
     race = layout.race,
     m = race ? sharedMaterials.interior() : sharedMaterials.leather();
@@ -220,7 +253,11 @@ function addSeat(parts: Parts, layout: CabinLayout, x: number, floor: number) {
       sharedMaterials.plastic(),
       placed(x, 0, z + 0.04),
     );
-  parts.add(roundedBox(0.46, 0.7, 0.07, 0.03, 2), m, placed(x, y + 0.36, z - 0.22, -0.2));
+  if (sport && !race) {
+    addSportSeat(parts,layout,x);
+    return;
+  }
+  parts.add(roundedBox(0.46, race?0.7:0.613, 0.07, 0.03, 2), m, placed(x, y + (race?0.36:0.317), z - 0.22, -0.2));
   if (race) {
     // Bucket: cushion and back bolsters, head wings either side of the helmet.
     for (const side of [-1, 1]) {
@@ -240,7 +277,7 @@ function addSeat(parts: Parts, layout: CabinLayout, x: number, floor: number) {
         placed(x + side * 0.16, y + 0.66, z - 0.15, -0.2),
       );
     }
-  } else parts.add(roundedBox(0.26, 0.18, 0.1, 0.04, 2), m, placed(x, y + 0.78, z - 0.25, -0.12));
+  } else parts.add(roundedBox(0.21, 0.139, 0.096, 0.035, 2), m, placed(x, layout.head[1]-0.006, z - 0.25, -0.12));
 }
 /** Belts: a race harness (two shoulder straps, lap belts, crotch strap) from
  * `anchorZ` behind the shoulders, or a road three-point belt from a pillar. */
@@ -445,7 +482,9 @@ function addInstruments(
   const y = road
       ? Math.min(eye[1] - 0.224, dashTop - h / 2 - 0.015)
       : Math.min(eye[1] - 0.119, dashTop - 0.004),
-    zFace = dashRear - 0.006;
+    // The upholstered road cowl projects forward of the crash beam.
+    // Leave its inner radius behind the screen even on narrow binnacles.
+    zFace = dashRear - (road ? 0.021 : 0.006);
   const tilt = Math.atan2(eye[1] - y, zFace - eye[2]) * 0.8;
   const z = zFace - h * 0.5 * Math.sin(tilt) - 0.004;
   const mounting = placed(x, y, z, tilt);
@@ -473,8 +512,14 @@ function addInstruments(
         mounting.clone().multiply(placed(lx, ly, lz)),
       );
     };
-    surround(w + 0.054, 0.028, 0.09, 0, h / 2 + 0.017, 0.016);
-    for (const side of [-1, 1]) {
+    addInstrumentHood(detail, mounting, w, h, display?.kind === 'electric');
+    if (display?.kind === 'electric') {
+      // A single bonded instrument pack follows the sculpted leather hood.
+      detail.add(roundedBox(w + 0.02, h + 0.014, 0.02, 0.007, 2), sharedMaterials.chrome(),
+        mounting.clone().multiply(placed(0, 0, 0.012)));
+      detail.add(roundedBox(w + 0.013, h + 0.008, 0.008, 0.004, 2), sharedMaterials.trim(),
+        mounting.clone().multiply(placed(0, 0, 0.005)));
+    } else for (const side of [-1, 1]) {
       // Rolled metal ferrules just beyond the calibrated outer tick marks.
       const ring = new T.TorusGeometry(0.067, 0.002, 5, 44);
       detail.add(
@@ -560,28 +605,12 @@ export function buildClosedCabin(input: {
   const base = gh ? gh.base(gh.zWs) : dash.top + 0.02;
   const zWs = gh ? gh.zWs : (dash.front + dash.rear) / 2;
   const dx = op.edge(Math.min(zWs - 0.05, dash.rear + 0.05))[0] - 0.006;
-  shell.add(
-    sideProfile(
-      [
-        [dash.rear, dashBottom],
-        [dash.front, dashBottom],
-        [dash.front, Math.max(base, dash.top) + 0.004],
-        [Math.min(zWs, dash.front - 0.01), Math.max(base - 0.002, dash.top + 0.003)],
-        [dash.rear + 0.05, dash.top],
-        [dash.rear + 0.024, dash.top - 0.002],
-        [dash.rear + 0.01, dash.top - 0.007],
-        [dash.rear + 0.003, dash.top - 0.015],
-        [dash.rear, dash.top - 0.027],
-      ],
-      -dx,
-      dx,
-    ),
-    layout.race ? sharedMaterials.carbonSatin() : plastic,
-  );
+  addSculptedDash(shell, detailParts, layout, dx, base, zWs);
+  if (gh) addScuttleTray(shell, gh, layout, dx);
   addDashVents(detailParts, dx, dash.top, dash.rear, seatX);
   // Seats, driver with legs, column.
-  addSeat(shell, layout, seatX, op.floor);
-  if (layout.passenger) addSeat(shell, layout, -seatX, op.floor);
+  addSeat(shell, layout, seatX, op.floor,input.model.sportFenders);
+  if (layout.passenger) addSeat(shell, layout, -seatX, op.floor,input.model.sportFenders);
   if (layout.rearBench) {
     const zb = Math.max(op.rear + 0.32, layout.seat[2] - 0.75),
       y = layout.seat[1] - 0.02;
@@ -621,7 +650,8 @@ export function buildClosedCabin(input: {
     .add(new T.Vector3(...w.centre));
   shell.add(rodGeometry(new T.Vector3(...w.centre), columnEnd, 0.028, 10), trim);
   // Instruments and the display.
-  const display = new CabinDisplay(layout.race ? 'race' : 'road', input.def.spec);
+  const electric = input.def.powertrain === 'electric';
+  const display = new CabinDisplay(layout.race ? 'race' : electric ? 'electric' : 'road', input.def.spec);
   addInstruments(
     detailParts,
     layout,
@@ -632,7 +662,7 @@ export function buildClosedCabin(input: {
   );
   const steering = buildSteering(layout, wheelDetail, display, input.def.classId === 'road');
   input.lod.group.add(steering);
-  const arms = new DriverArms(anchors, steering, mats, input.def.classId === 'road');
+  const arms = new DriverArms(anchors, steering, mats, input.def.classId === 'road', layout.race ? 0.28 : 0.245);
   input.lod.group.add(arms.group);
   let navigationPane: T.Mesh | undefined;
   // Centre furniture.
@@ -694,6 +724,9 @@ export function buildClosedCabin(input: {
     detailParts.add(roundedBox(0.26, 0.155, 0.022, 0.012, 2), plastic, stack);
     detailParts.add(roundedBox(0.242, 0.134, 0.004, 0.008, 2), sharedMaterials.visor(), fitting(0, 0, -0.0125));
     if (input.def.classId === 'road') {
+      // The navigation feed replaces this small die-stamped standby mark.
+      const name = input.def.name.split(' ')[0];
+      detailParts.add(cabinLegend(name, 0.018), sharedMaterials.chrome(), fitting(0, 0, -0.0149));
       navigationPane = new T.Mesh(new T.PlaneGeometry(0.226, 0.1271).rotateY(Math.PI), trim);
       navigationPane.name = 'In-dash navigation glass';
       navigationPane.applyMatrix4(fitting(0, 0, -0.0155));
@@ -850,20 +883,34 @@ function addCage(parts: Parts, layout: CabinLayout, gh: Greenhouse, op: CabinOpe
       const [x, y] = section(z)[cantrail];
       pts.push([side * x, y, z]);
     }
-    parts.add(tubeGeometry(pts, r, 40, 8), steel);
-    // Door bars: an X between the hoop and the front of the door.
-    const [fx, fTop] = op.edge(zA),
-      [bx, bTop] = op.edge(hoop);
-    const xf = side * (fx - inset),
-      xb = side * (bx - inset);
-    parts.add(
-      rodGeometry(new T.Vector3(xb, floor + 0.08, hoop), new T.Vector3(xf, fTop - 0.06, zA), r, 8),
-      steel,
-    );
-    parts.add(
-      rodGeometry(new T.Vector3(xb, bTop - 0.05, hoop), new T.Vector3(xf, floor + 0.12, zA), r, 8),
-      steel,
-    );
+    const pillar = tubeGeometry(pts, r, 40, 8);
+    parts.add(pillar, steel);
+    // Intersect the actual A-pillar centreline with the two brace heights.
+    // On a raked front screen the contact is far ahead of the rocker point.
+    const pointAt = (height: number) => {
+      let lo = 0, hi = 0.54;
+      for (let i=0;i<12;i++) {
+        const t=(lo+hi)*0.5;
+        if (pillar.parameters.path.getPointAt(t).y < height) lo=t;
+        else hi=t;
+      }
+      return pillar.parameters.path.getPointAt((lo+hi)*0.5);
+    };
+    const [, fTop] = op.edge(zA), [, bTop] = op.edge(hoop);
+    const top = pointAt(fTop - 0.06), low = pointAt(floor + 0.12);
+    parts.add(rodGeometry(new T.Vector3(side*edgeX,floor+0.08,hoop),top,r,10), steel);
+    parts.add(rodGeometry(new T.Vector3(side*edgeX,bTop-0.05,hoop),low,r,10), steel);
+    const pad = (height: number, half: number, material: T.Material, width: number) => {
+      const a = pointAt(height-half), b = pointAt(height+half);
+      if(a.distanceToSquared(b)<1e-7) return;
+      const samples=Array.from({length:7},(_,i)=>pointAt(height+half*(i/3-1)).toArray());
+      parts.add(tubeGeometry(samples,r+width,8,10),material);
+    };
+    // A reinforced socket captures the brace while the side-facing sleeve
+    // above it receives two binding collars.
+    pad(top.y,0.025,steel,0.004);
+    pad(top.y+0.115,0.074,sharedMaterials.trim(),0.006);
+    for (const h of [0.053,0.176]) pad(top.y+h,0.004,steel,0.007);
   }
   // Front header and hoop diagonal.
   const [hx, hy] = section(gh.zRF - 0.02)[cantrail];

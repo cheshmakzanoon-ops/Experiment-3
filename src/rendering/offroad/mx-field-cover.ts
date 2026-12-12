@@ -3,6 +3,7 @@ import { clamp, Random } from '../../core/math.ts';
 import { trackPoint, type Track } from '../../simulation/track.ts';
 import { offroadCourse } from '../../simulation/offroad/venues.ts';
 import { chainShaderHook, injectAfter, injectDeclarations } from '../studio/shader-hooks.ts';
+import { mxRidgeGroves } from './mx-ridge-groves.ts';
 
 const SIZE = 256;
 
@@ -12,6 +13,7 @@ const SIZE = 256;
 export class MxFieldCover {
   readonly texture: T.DataTexture;
   readonly bounds: T.Vector4;
+  readonly groveBounds: T.Vector4;
   private users = 0;
 
   constructor(track: Track) {
@@ -34,10 +36,14 @@ export class MxFieldCover {
     const data = new Uint8Array(SIZE * SIZE * 4);
     for (let i = 0; i < data.length; i += 4) {
       data[i + 2] = 108;
-      data[i + 3] = 255;
     }
     const scaleX = SIZE / spanX,
       scaleZ = SIZE / spanZ;
+    // Pack the eastern spur's canopy shade into the spare alpha plane.
+    // Its larger footprint has a separate metre scale from the venue plan.
+    const centreX = track.points.reduce((s, p) => s + p.x, 0) / track.points.length;
+    const centreZ = track.points.reduce((s, p) => s + p.z, 0) / track.points.length;
+    this.groveBounds = new T.Vector4(centreX + 204, centreZ - 500, 1 / 532, 1 / 1000);
     const stamp = (
       x: number,
       z: number,
@@ -46,10 +52,12 @@ export class MxFieldCover {
       channel: number,
       value: number,
     ) => {
-      const u = (x - minX) * scaleX - 0.5,
-        v = (z - minZ) * scaleZ - 0.5;
-      const du = rx * scaleX,
-        dv = rz * scaleZ;
+      const grove = channel === 3;
+      const sx = grove ? this.groveBounds.z * SIZE : scaleX;
+      const sz = grove ? this.groveBounds.w * SIZE : scaleZ;
+      const u = (x - (grove ? this.groveBounds.x : minX)) * sx - 0.5,
+        v = (z - (grove ? this.groveBounds.y : minZ)) * sz - 0.5;
+      const du = rx * sx, dv = rz * sz;
       for (let j = Math.max(0, Math.floor(v - dv)); j <= Math.min(SIZE - 1, v + dv); j++)
         for (let i = Math.max(0, Math.floor(u - du)); i <= Math.min(SIZE - 1, u + du); i++) {
           const r2 = ((i - u) / du) ** 2 + ((j - v) / dv) ** 2;
@@ -59,6 +67,13 @@ export class MxFieldCover {
           else data[k] = Math.max(data[k], Math.round(value * (1 - r2) ** 0.65));
         }
     };
+    mxRidgeGroves(false, (x, z, pine, height) => {
+      const crown = height * (pine ? 0.45 : 0.62);
+      const gx = x + centreX, gz = z + centreZ;
+      stamp(gx, gz, crown, crown, 3, 248);
+      stamp(gx - crown, gz, 2.6 * crown, 3.5 * crown, 3, 166);
+      stamp(gx - 1.8 * crown, gz + crown, 3.4 * crown, 2.6 * crown, 3, 132);
+    });
     // Broad patches of cut and uncut pasture survive at spectator distance.
     // Each patch has soft boundaries and a deterministic, irregular neighbour.
     const rng = new Random(56279);
@@ -114,10 +129,11 @@ export class MxFieldCover {
     const installed = chainShaderHook(material, 'mx-valley-field-cover-v1', (shader) => {
       shader.uniforms.mxFieldCover = { value: this.texture };
       shader.uniforms.mxFieldBounds = { value: this.bounds };
+      shader.uniforms.mxGroveBounds = { value: this.groveBounds };
       injectDeclarations(
         shader,
         'common',
-        'uniform sampler2D mxFieldCover; uniform vec4 mxFieldBounds;',
+        'uniform sampler2D mxFieldCover; uniform vec4 mxFieldBounds, mxGroveBounds;',
         'fragment',
       );
       injectAfter(
@@ -133,6 +149,15 @@ export class MxFieldCover {
         float mxWear = max(mxField.r, mxField.g) * mxInside;
         float mxEarth = 0.82 + 0.38 * finishFilteredNoise(vFinishWorld.xz * 1.3);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.205,0.136,0.077)*mxEarth, mxWear*0.82);
+        vec2 mxGroves = (vFinishWorld.xz - mxGroveBounds.xy) * mxGroveBounds.zw;
+        vec2 mxGroveEdge = min(mxGroves, 1.0 - mxGroves);
+        float mxShade = texture2D(mxFieldCover, mxGroves).a *
+          smoothstep(0.0, 0.04, min(mxGroveEdge.x, mxGroveEdge.y));
+        float mxLeaves = finishFilteredNoise(vFinishWorld.xz * 0.29);
+        float mxThicket = smoothstep(0.02, 0.87, mxShade * (0.65 + 0.98 * mxLeaves));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.031, 0.048, 0.025) *
+          (0.58 + 0.78 * mxLeaves), mxThicket);
+        diffuseColor.rgb *= 1.0 - 0.56 * smoothstep(0.57, 0.96, mxShade);
       `,
         'fragment',
       );

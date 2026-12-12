@@ -9,10 +9,10 @@ import { chainShaderHook, injectAfter, injectDeclarations } from './studio/shade
 export const GP_TORSO_PROFILE = [
   [-0.085, -0.005, 0.035, 0.03, 0.028],
   [-0.045, -0.008, 0.128, 0.087, 0.088],
-  [0.005, -0.005, 0.169, 0.105, 0.107],
-  [0.05, 0, 0.164, 0.112, 0.108],
-  [0.125, 0.006, 0.142, 0.105, 0.101],
-  [0.2, 0.012, 0.15, 0.113, 0.108],
+  [0.005, -0.005, 0.178, 0.105, 0.107],
+  [0.05, 0, 0.179, 0.112, 0.114],
+  [0.125, 0.006, 0.151, 0.105, 0.108],
+  [0.2, 0.012, 0.158, 0.113, 0.108],
   [0.3, 0.018, 0.186, 0.133, 0.115],
   [0.395, 0.018, 0.207, 0.129, 0.111],
   [0.44, 0.02, 0.204, 0.117, 0.103],
@@ -28,12 +28,12 @@ const TORSO_AXES = [1, 2, 3, 4].map((axis) => GP_TORSO_PROFILE.map((row) => row[
  * there is no second shiny shell, intersection seam or duplicate torso map. */
 const HOUSING = [
   [0.14, 0, 0.06],
-  [0.17, 0, 0.07],
-  [0.22, 0.018, 0.088],
-  [0.34, 0.05, 0.116],
-  [0.435, 0.074, 0.108],
-  [0.49, 0.045, 0.09],
-  [0.525, 0, 0.065],
+  [0.175, 0.003, 0.074],
+  [0.24, 0.02, 0.096],
+  [0.35, 0.047, 0.125],
+  [0.415, 0.061, 0.122],
+  [0.471, 0.045, 0.106],
+  [0.515, 0.007, 0.08],
   [0.54, 0, 0.055],
 ] as const;
 const HOUSING_HEIGHTS = HOUSING.map(([y]) => y);
@@ -54,7 +54,7 @@ export const GP_LUMBAR_PLEATS = {
 /** Continuous torso with a shaped pelvis, shoulder slope and integrated aero
  * housing. A fixed sample budget replaces both old torso and hump meshes;
  * changing the profile's station count cannot silently inflate render cost. */
-export function gpTorsoGeometry(detail: 'high' | 'mid' | 'far') {
+export function gpTorsoGeometry(detail: 'high' | 'mid' | 'far', protector = 1) {
   const sides = detail === 'high' ? 28 : detail === 'mid' ? 16 : 10,
     rows = detail === 'high' ? 30 : detail === 'mid' ? 15 : 8,
     first = GP_TORSO_PROFILE[0][0],
@@ -67,19 +67,23 @@ export function gpTorsoGeometry(detail: 'high' | 'mid' | 'far') {
       [centre, width, front, back] = TORSO_AXES.map((axis) =>
         sampleProfile(TORSO_HEIGHTS, axis, y),
       ),
-      rise = sampleProfile(HOUSING_HEIGHTS, HOUSING_RISE, y),
+      rise = protector * sampleProfile(HOUSING_HEIGHTS, HOUSING_RISE, y),
       housingWidth = sampleProfile(HOUSING_HEIGHTS, HOUSING_WIDTH, y),
       // The padded seat wraps two loaded hips. Its shallow centre valley
       // ends below the lumbar pleats and blends into the trouser roots.
       seatBand = Math.max(0, 1 - ((y - 0.031) / 0.104) ** 2) ** 2;
     for (let column = 0; column <= sides; column++) {
-      const angle = (column / sides) * Math.PI * 2,
+      // Place samples across the crown of the pad. A uniform ellipse with
+      // the old superellipse exponent gave the rear housing a roof ridge.
+      const theta = (column / sides) * Math.PI * 2,
+        angle = theta - (detail === 'high' ? .064 : .026) * Math.sin(4 * theta),
         c = Math.cos(angle),
         s = Math.sin(angle),
         shape = (value: number) => Math.sign(value) * Math.abs(value) ** 0.8,
-        x = shape(c) * width,
-        shoulderBlend = Math.max(0, 1 - (x / housingWidth) ** 2),
-        housing = s < 0 ? rise * shoulderBlend ** 2 : 0,
+        x = Math.sign(c) * Math.abs(c) ** .9 * width,
+        shoulderBlend = 1 - T.MathUtils.smoothstep(Math.abs(x), .012, housingWidth),
+        scapula = Math.exp(-(((Math.abs(x) - .132) / .046) ** 2 + ((y - .393) / .084) ** 2)),
+        housing = s < 0 ? rise * shoulderBlend + .006 * scapula * s ** 2 : 0,
         hip = Math.exp(-(((Math.abs(x) - 0.064) / 0.042) ** 2)),
         centreSeam = Math.exp(-((x / 0.031) ** 2)),
         seat = seatBand * Math.max(0, -s) ** 2 * (0.008 * hip - 0.009 * centreSeam);
@@ -90,6 +94,18 @@ export function gpTorsoGeometry(detail: 'high' | 'mid' | 'far') {
           b = a + sides + 1;
         indices.push(a, b, a + 1, a + 1, b, b + 1);
       }
+    }
+    // Cut the print by distance along the shaped back. Lock the side and
+    // spine seams so each station keeps its width even in a tight tuck.
+    const start = row * (sides + 1) + sides / 2;
+    let arc = 0;
+    for (let i = start + 1; i <= start + sides / 2; i++) {
+      const k = i * 3;
+      arc += Math.hypot(positions[k] - positions[k-3], positions[k+2] - positions[k-1]);
+      uv[i * 2] = arc;
+    }
+    for (let i = start + 1; i <= start + sides / 2; i++) {
+      uv[i * 2] = .5 + .5 * uv[i * 2] / arc;
     }
   }
   // Caps sit inside the seat and collar. Their separate planar UVs keep
@@ -396,6 +412,30 @@ function tailoring(cut: Exclude<GpSuitCut, 'plain'>) {
   diffuseColor.rgb*=1.-.056*gathers*ridge;` : ''}
   diffuseColor.rgb*=1.-gpSuitRib*.13-seam*.22;
   diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.55+vec3(.16),stitch*.7);
+  ${cut === 'limb' ? `
+  if (vGpSuitCut.x>.5) {
+    bool sleeve=vGpSuitCut.x<1.5;
+    float y=vGpSuitBind.y, outer=-vGpSuitBind.x*vGpSuitCut.z;
+    // Contact shadow against the ribcage and saddle. As the joint folds,
+    // the stretch weave gathers and darkens deep inside the articulated V.
+    float bodySide=1.-smoothstep(-.021,.034,outer);
+    float overlap=1.-smoothstep(.02,sleeve ? .22 : .26,y);
+    float jointOcclusion=(.08+.39*vGpSuitCut.w)*gpSuitStretch;
+    diffuseColor.rgb*=(1.-.42*bodySide*overlap)*(1.-jointOcclusion);
+    float jointLine=y-vGpSuitCut.y+.32*vGpSuitBind.x;
+    float fabric=sin(286.*jointLine+.97*sin(72.*jointLine));
+    gpSuitHeight+=.00115*fabric*jointOcclusion*creaseResolve;
+    if (sleeve && y<.18) {
+      // Soft stitched carrier running beneath the separate rigid slider.
+      vec2 p=vec2(vGpSuitBind.z+.13*(y-.074),y-.074);
+      float d=max(gpSuitRoundBox(p,vec2(.048-.08*p.y,.061),.036),.020-outer);
+      float cradle=gpSuitCoverage(d-.007,aa);
+      float bead=gpSuitCoverage(abs(d-.004)-.001,aa)*min(1.,.001/aa);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.01,.012,.016),cradle);
+      diffuseColor.rgb+=vec3(.057,.063,.069)*bead;
+      gpSuitHeight=mix(gpSuitHeight,.00086*cradle+.00038*bead,cradle);
+    }
+  }` : ''}
   gpSuitWear*=creaseResolve*wearTone;
 }`;
 }
@@ -408,8 +448,10 @@ export function installGpSuitFinish(
   perforated: boolean,
   cut: GpSuitCut = 'plain',
   loads?: T.Vector3,
+  roadKit?: 'sport' | 'street' | 'classic',
 ) {
-  const key = `gp-suit-${perforated ? 'perforated' : 'plain'}-${cut}-v7`;
+  const surface = roadKit ? `road-${roadKit}` : 'gp';
+  const key = `${surface}-suit-${perforated ? 'perforated' : 'plain'}-${cut}-v8`;
   const foldLoad = cut === 'torso' ? { value: loads ?? new T.Vector3() } : undefined;
   chainShaderHook(material, key, (shader) => {
     if (foldLoad) shader.uniforms.gpSuitLoad = foldLoad;
@@ -418,12 +460,12 @@ export function installGpSuitFinish(
         ? ''
         : `
 varying vec2 vGpSuitUv;
-${cut === 'limb' ? 'varying vec2 vGpSuitCut;' : ''}`;
+${cut === 'limb' ? 'varying vec4 vGpSuitCut;' : ''}`;
     injectDeclarations(
       shader,
       'common',
       `varying vec3 vGpSuitBind;${coordinates}
-${cut === 'limb' ? '#ifdef USE_SKINNING\nattribute vec2 gpSuitCut;\n#endif' : ''}`,
+${cut === 'limb' ? '#ifdef USE_SKINNING\nattribute vec3 gpSuitCut;\n#endif' : ''}`,
       'vertex',
     );
     injectAfter(
@@ -431,7 +473,15 @@ ${cut === 'limb' ? '#ifdef USE_SKINNING\nattribute vec2 gpSuitCut;\n#endif' : ''
       'begin_vertex',
       `vGpSuitBind = position;
 ${cut !== 'plain' ? 'vGpSuitUv = uv;' : ''}
-${cut === 'limb' ? '#ifdef USE_SKINNING\nvGpSuitCut = gpSuitCut;\n#else\nvGpSuitCut = vec2(0.);\n#endif' : ''}`,
+${cut === 'limb' ? `
+#ifdef USE_SKINNING
+  vGpSuitCut = vec4(gpSuitCut,0.);
+  #ifdef USE_MORPHTARGETS
+    vGpSuitCut.w = morphTargetInfluences[0];
+  #endif
+#else
+  vGpSuitCut = vec4(0.);
+#endif` : ''}`,
       'vertex',
     );
     if (cut === 'limb') {

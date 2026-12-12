@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp } from '../../core/math.ts';
-import { revolveX, roundedBox, type Pt } from './loft.ts';
+import { pressing, revolveX, roundedBox, type Pt } from './loft.ts';
 import { discMaterial, sharedMaterials, tyreMaterial, type TreadPattern } from './materials.ts';
 import { caliperTint, finishRoadRotor } from './road-brakes.ts';
 import { wheelExposureTurns } from '../road-wheel-exposure.ts';
@@ -153,6 +153,42 @@ function forgedSpoke(rim: number, hub: number, face: number, side: number, detai
   return geometry.rotateY((side * Math.PI) / 2);
 }
 
+/** A forged fan has a deep shared root and an open, twisted pair of
+ * branches. One narrow, diamond-cut face catches the light. Both passes
+ * use the same stations so the thin polished land follows the dish under
+ * rotation and remains attached even on the shallower front wheels. */
+function turbineBlade(
+  sheet:WheelSheet,
+  face:number,
+  side:number,
+  branch:number,
+  detail:Detail,
+  polished:boolean,
+) {
+  const r=sheet.rimRadius,pitch=2*Math.PI/sheet.spokes;
+  const samples=detail===0?[0,0.23,0.48,0.75,0.92,1]:[0,0.49,1];
+  const sections=samples.map(t=>{
+    const radius=r*(0.22+0.738*t);
+    const a=pitch*(0.055*Math.sin(t*Math.PI)+0.095*t+branch*(0.091+0.157*t*t));
+    const c=Math.cos(a),s=Math.sin(a);
+    const w=r*(branch===1?0.051-0.016*t:0.044-0.018*t);
+    const x=face+0.011-0.037*(1-t)**2+0.005*Math.sin(t*Math.PI);
+    const point=(lateral:number,axial:number)=>{
+      const u=lateral*w;
+      const h=x+axial-0.24*u;
+      return new T.Vector3(side*h,c*radius-s*u,s*radius+c*u);
+    };
+    return polished?[
+      point(-0.74,0.0008),point(0.22-0.57*t,0.0008),
+      point(0.22-0.57*t,-0.002),point(-0.74,-0.002),
+    ]:[
+      point(-1,-0.004),point(-0.73,0),point(0.58,0),point(1,-0.005),
+      point(0.77,-0.022),point(-0.88,-0.023),
+    ];
+  });
+  return pressing(sections);
+}
+
 function rimGeometry(
   sheet: WheelSheet,
   half: number,
@@ -227,7 +263,10 @@ function rimGeometry(
             : wire
               ? rim * 0.022
               : rim * 0.1;
-    if (festival && sheet.style === 'split') {
+    if(festival && sheet.style==='mesh'){
+      for(let k=0;k<count;k++) for(const branch of [-1,1])
+        parts.push(turbineBlade(sheet,face,side,branch,detail,false).rotateX(k*Math.PI*2/count));
+    } else if (festival && sheet.style === 'split') {
       for (let k = 0; k < count; k++)
         parts.push(forgedSpoke(rim, hubR, face, side, detail).rotateX((k / count) * Math.PI * 2));
     } else
@@ -310,6 +349,28 @@ function festivalWheelMetal(sheet: WheelSheet, half: number, side: number, detai
         side,
       ),
     ];
+  if(sheet.style==='mesh'){
+    for(let k=0;k<sheet.spokes;k++)
+      parts.push(turbineBlade(sheet,face,side,1,detail,true).rotateX(k*Math.PI*2/sheet.spokes));
+    const hub=Math.max(0.035,rim*0.24);
+    const h=face+0.038;
+    parts.push(revolveSided([
+      [hub*0.59,h-0.005],[hub*0.56,h+0.001],[hub*0.471,h+0.001],[hub*0.45,h-0.002]
+    ],detail===0?28:12,side));
+    if(detail===0){
+      if(!sheet.centreLock) for(let k=0;k<5;k++){
+        const a=2*Math.PI*k/5;
+        parts.push(
+          new T.CylinderGeometry(0.0062,0.0062,0.005,6).rotateZ(Math.PI/2)
+            .translate(side*(face+0.031),Math.cos(a)*hub*0.7,Math.sin(a)*hub*0.7),
+        );
+      }
+      for(let k=-1;k<=1;k++){
+        parts.push(new T.BoxGeometry(0.0016,0.004,hub*(0.44-0.084*k))
+          .translate(side*h,0.008*k,0.002*k));
+      }
+    }
+  }
   if (sheet.disc > 0) {
     parts.push(
       revolveSided(

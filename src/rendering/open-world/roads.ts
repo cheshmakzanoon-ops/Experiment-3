@@ -320,14 +320,20 @@ float festivalShoulderGrowth = 0.0;
   float across = clamp(vFestivalSurfaceData.x / width, 0.0, 1.0);
   float shoulderPatch = owNoise(vUv * vec2(0.75, 0.21));
   float g = owFbm(vUv * vec2(4.0, 1.3), 1.0);
-  vec3 gravel = mix(vec3(0.16, 0.145, 0.12), vec3(0.27, 0.25, 0.21), g);
+  vec3 gravel = mix(vec3(.122,.107,.086),vec3(.212,.199,.168),g);
+  // Angular aggregate and compacted spoil, feathered into the same
+  // weathered pigment as the adjoining earth. Suppress the fine grains
+  // as soon as an edge-on pixel covers a few stones.
+  vec2 grainUv = vUv*vec2(21.,15.);
+  float pixel = max(fwidth(grainUv.x),fwidth(grainUv.y));
+  gravel *= 1.+(owNoise(grainUv)-.5)*.3*(1.-smoothstep(.22,1.42,pixel));
   float compacted = 1.0 - smoothstep(0.1, 0.55, across);
   gravel *= 1.0 - compacted * (0.035 + 0.06 * shoulderPatch);
   festivalShoulderGrowth = smoothstep(0.38, 0.95, across + (shoulderPatch - 0.5) * 0.4);
   festivalShoulderGrowth *= smoothstep(0.4, 0.75, owFbm(vUv * vec2(1.3, 0.4), 1.0));
   // Multiply the finished colour so the preceding scanned-detail ratio
   // continues contributing its chroma as well as normal/roughness detail.
-  diffuseColor.rgb *= mix(gravel, vec3(0.08, 0.11, 0.04), festivalShoulderGrowth * 0.8);
+  diffuseColor.rgb *= mix(gravel, vec3(0.08, 0.11, 0.04), festivalShoulderGrowth * 0.56);
   diffuseColor.rgb *= 1.0 - festivalVergeWet * mix(0.24, 0.15, festivalShoulderGrowth);
 }`,
       )
@@ -336,7 +342,7 @@ float festivalShoulderGrowth = 0.0;
         '#include <roughnessmap_fragment>\nroughnessFactor *= mix(0.97, 0.61, festivalVergeWet) + festivalShoulderGrowth * 0.03;',
       );
   };
-  material.customProgramCacheKey = () => 'festival-verge-v2';
+  material.customProgramCacheKey = () => 'festival-verge-v3';
   return material;
 }
 
@@ -351,7 +357,7 @@ export function festivalUnsealedMaterial(compacted: boolean, wet: { value: numbe
   return material;
 }
 function installScannedVerge(material: T.MeshStandardMaterial) {
-  installScannedDetail(material, 'meadow', { strength: 0.9, chroma: 0.5, relief: 1 });
+  installScannedDetail(material, 'gravel', { strength: 0.74, chroma: 0.22, relief: 0.88 });
   return material;
 }
 

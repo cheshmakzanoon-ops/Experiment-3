@@ -6,7 +6,7 @@ import { BRAND_ART, drawMark, drawWordmark, fitHeight, type Brand } from './stud
 import type { RiderColours } from './rider.ts';
 
 const chalk = '#e2e5dc';
-const hide = '#22262b';
+const hide = '#1c2026';
 const rubber = '#181b20';
 const hex = (value: number) => '#' + value.toString(16).padStart(6, '0');
 
@@ -84,57 +84,76 @@ export function gpTorsoPrint(colours: RiderColours, number: number, team: Livery
         c.stroke();
         c.restore();
       }
+      // Double-seat leather extends right across the opening, including
+      // the two leg cutouts, and continues down each thigh.
       c.beginPath();
-      c.moveTo(-198, 512);
-      c.lineTo(-186, 430);
-      c.bezierCurveTo(-140, 402, -108, 346, 0, 345);
-      c.bezierCurveTo(107, 346, 146, 403, 186, 430);
-      c.lineTo(199, 512);
+      c.moveTo(-256, 389);
+      c.bezierCurveTo(-149, 404, -149, 345, 0, 344);
+      c.bezierCurveTo(149, 345, 149, 404, 256, 389);
+      c.lineTo(256, 512);
+      c.lineTo(-256, 512);
       c.closePath();
       c.fillStyle = hide;
       c.fill();
-      c.strokeStyle = '#484b4d';
-      c.lineWidth = 2;
+      c.strokeStyle = '#46494d';
+      c.lineWidth = 1.5;
       c.stroke();
       if (mid === 768) {
-        // The rear bib sits between the armholes and bends over the
-        // airbag. Two cuts follow its contour into the lumbar pleats.
+        // The number sits below the crest, on one unbroken leather
+        // insert. Side cuts lead over both shoulders to the sleeve caps.
+        c.beginPath();
+        c.moveTo(0, 24);
+        c.bezierCurveTo(96, 27, 114, 66, 100, 137);
+        c.lineTo(83, 204);
+        c.lineTo(0, 220);
+        c.lineTo(-83, 204);
+        c.lineTo(-100, 137);
+        c.bezierCurveTo(-114, 66, -96, 27, 0, 24);
+        c.fillStyle = rubber;
+        c.fill();
+        c.lineWidth = 3;
+        c.strokeStyle = '#54575d';
+        c.stroke();
         for (const sign of [-1, 1]) {
           c.save();
           c.scale(sign, 1);
           c.beginPath();
-          c.moveTo(47, 24);
-          c.bezierCurveTo(140, 56, 117, 114, 101, 151);
-          c.quadraticCurveTo(98, 165, 108, 188);
-          c.bezierCurveTo(87, 163, 89, 140, 99, 111);
-          c.quadraticCurveTo(111, 65, 47, 24);
-          c.fillStyle = hide;
+          c.moveTo(33, 43);
+          c.quadraticCurveTo(115, 58, 94, 143);
+          c.lineTo(83, 164);
+          c.bezierCurveTo(91, 114, 90, 68, 33, 43);
+          c.closePath();
+          c.fillStyle = hex(colours.accent);
           c.fill();
           c.beginPath();
-          c.moveTo(53, 32);
-          c.quadraticCurveTo(101, 69, 96, 105);
-          c.strokeStyle = hex(colours.accent);
-          c.lineWidth = 4;
-          c.stroke();
+          c.moveTo(18, 219);
+          c.lineTo(84, 207);
+          c.lineTo(124, 168);
+          c.lineTo(133, 182);
+          c.lineTo(94, 211);
+          c.closePath();
+          c.fillStyle = chalk;
+          c.fill();
           c.beginPath();
-          c.moveTo(1, 325);
-          c.lineTo(128, 317);
-          c.lineTo(164, 265);
-          c.lineTo(163, 304);
-          c.lineTo(138, 352);
-          c.lineTo(18, 334);
+          c.moveTo(0, 319);
+          c.lineTo(117, 306);
+          c.lineTo(155, 234);
+          c.lineTo(170, 240);
+          c.lineTo(139, 349);
+          c.lineTo(0, 338);
           c.closePath();
           c.fillStyle = hide;
           c.fill();
           c.beginPath();
-          c.moveTo(31, 326);
-          c.lineTo(127, 320);
-          c.lineTo(116, 332);
+          c.moveTo(23, 320);
+          c.lineTo(119, 310);
+          c.lineTo(113, 320);
           c.closePath();
           c.fillStyle = hex(colours.accent);
           c.fill();
           c.restore();
         }
+        badge(c, team.partners[1], 0, 90, 104, 23);
         // Transverse concertina above the seat. The bend shortens each rib
         // toward the hip and leaves an uninterrupted central sponsor panel.
         const pleats = GP_LUMBAR_PLEATS;
@@ -153,11 +172,11 @@ export function gpTorsoPrint(colours: RiderColours, number: number, team: Livery
         c.save();
         c.scale(-1, 1);
         const style = { weight: .22, slant: .14, width: 1.04, tracking: .08 };
-        const h = fitHeight(digits, 160, 80, style);
+        const h = fitHeight(digits, 138, 72, style);
         c.strokeStyle = rubber;
-        drawWordmark(c, digits, 0, 145, h, { ...style, weight: .37 });
+        drawWordmark(c, digits, 0, 157, h, { ...style, weight: .37 });
         c.strokeStyle = chalk;
-        drawWordmark(c, digits, 0, 145, h, style);
+        drawWordmark(c, digits, 0, 157, h, style);
         c.restore();
       } else {
         c.fillStyle = rubber;
@@ -166,9 +185,9 @@ export function gpTorsoPrint(colours: RiderColours, number: number, team: Livery
         for (let y = 55; y < 451; y += 6) c.fillRect(-2, y, 4, 1.8);
       }
       // Ink transfers follow the dyed hide, without a rectangular background.
-      badge(c, team.title, 0, mid === 768 ? 231 : 169, 250, 48);
-      badge(c, team.partners[0], -72, 302, 97, 23);
-      badge(c, team.partners[1], 72, 302, 97, 23);
+      badge(c, team.title, 0, mid === 768 ? 245 : 169, 227, 49);
+      badge(c, team.partners[0], -64, 290, 102, 28);
+      badge(c, team.partners[1], 64, 290, 102, 28);
       c.restore();
     }
   });
@@ -204,21 +223,26 @@ export function gpLimbPrint(colours: RiderColours, team: LiveryScheme) {
         c.closePath();
         c.fillStyle = hex(colours.secondary);
         c.fill();
-        // Buff outer slider saddle, running onto the lower limb instead of
-        // cutting a straight band around the knee or elbow.
+        // A narrow return runs in two pieces either side of the joint.
+        // The flexible crook stays clean under full brake or lean.
         c.beginPath();
-        c.moveTo(-43, sleeve ? 422 : 456);
-        c.bezierCurveTo(-67, 344, -38, 285, -22, 249);
-        c.bezierCurveTo(9, 196, -25, 132, -19, 87);
-        c.quadraticCurveTo(-7, 147, 24, 193);
-        c.bezierCurveTo(63, 283, 23, 298, 9, 332);
-        c.bezierCurveTo(-13, 371, -22, 405, -43, sleeve ? 422 : 456);
+        c.moveTo(-52, sleeve ? 414 : 438);
+        c.bezierCurveTo(-55, 364, -28, 306, 18, 263);
+        c.quadraticCurveTo(-1, 309, -12, 336);
+        c.lineTo(-31, 361);
         c.closePath();
-        c.fillStyle = sleeve ? chalk : '#c3c8c5';
+        c.fillStyle = chalk;
         c.fill();
         c.beginPath();
-        c.moveTo(-56, 407);
-        c.bezierCurveTo(-75, 325, -43, 289, -31, 269);
+        c.moveTo(5, 218);
+        c.bezierCurveTo(-10, 161, -17, 120, -11, 55);
+        c.lineTo(-38, 105);
+        c.lineTo(-25, 216);
+        c.closePath();
+        c.fill();
+        c.beginPath();
+        c.moveTo(-64, 401);
+        c.bezierCurveTo(-65, 341, -27, 291, -16, 274);
         c.strokeStyle = hex(colours.accent);
         c.lineWidth = sleeve ? 5 : 7;
         c.stroke();
@@ -244,12 +268,28 @@ export function gpLimbPrint(colours: RiderColours, team: LiveryScheme) {
         c.fill();
         c.restore();
       }
+      if (!sleeve) {
+        c.beginPath();
+        c.moveTo(0, 426);
+        for (const x of [0, 256]) {
+          c.quadraticCurveTo(x + 76, 415, x + 115, 432);
+          c.bezierCurveTo(x + 188, 455, x + 201, 431, x + 256, 426);
+        }
+        c.lineTo(512, 512);
+        c.lineTo(0, 512);
+        c.closePath();
+        c.fillStyle = hide;
+        c.fill();
+        c.strokeStyle = '#454950';
+        c.lineWidth = 2;
+        c.stroke();
+      }
       for (const x of [124, 380]) {
         // V increases away from the torso on both limb wraps.
         c.save();
-        c.translate(x, sleeve ? 360 : 385);
+        c.translate(x, sleeve ? 348 : 369);
         c.rotate(Math.PI);
-        badge(c, sleeve ? team.partners[0] : team.title, 0, 0, 112, 24);
+        badge(c, sleeve ? team.partners[0] : team.title, 0, 0, 113, 39);
         c.restore();
       }
       c.restore();

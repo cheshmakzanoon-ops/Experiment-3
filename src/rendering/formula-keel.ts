@@ -19,8 +19,11 @@ const KEEL: readonly BodySection[] = [
   [0.22, -0.312, 0.277, 0.085],
   [0.47, -0.244, 0.215, 0.136],
   [0.675, -0.229, 0.119, 0.137],
-  [0.844, -0.222, 0.064, 0.132],
-  [0.916, -0.237, 0.018, 0.113],
+  [0.844, -0.212, 0.076, 0.127],
+  [0.923, -0.207, 0.057, 0.122],
+  [1.087, -0.17, 0.034, 0.087],
+  [1.27, -0.139, 0.021, 0.053],
+  [1.457, -0.123, 0.011, 0.026],
 ];
 
 /** Mirror the authored floor's Hermite stations, in positive half-height
@@ -150,6 +153,37 @@ export function mountLowerChassis(
     }
     shoulder.computeVertexNormals();
     mesh(root, shoulder, carbon, side * 0.236);
+    // The swept splitter fences seat on the tunnel roof. Roll their upper
+    // edges inward to meet the intake shoulder, preserving the open duct.
+    const trace: [number, number][] = [];
+    for (const z of [-0.098, 0.118, 0.31, 0.47, 0.625]) {
+      const [, height, width, rise] = sampleBody(FLOOR_PROFILE, z);
+      const across = (0.392 - 0.195 * z) / width;
+      const tunnel = Math.sin(Math.PI * T.MathUtils.clamp((across - 0.12) / 0.88, 0, 1)) ** 2;
+      trace.push([z, height + rise * tunnel + FLOOR_THICKNESS - 0.004]);
+    }
+    const plate = aeroPlate(
+      [
+        ...trace,
+        [0.611, -0.319],
+        [0.543, -0.256],
+        [0.454, -0.151],
+        [0.389, -0.06],
+        [0.358, 0.012],
+        [0.339, 0.027],
+        [0.286, 0.015],
+        [0.276, -0.073],
+        [0.217, -0.151],
+        [0.094, -0.222],
+        [-0.034, -0.245],
+        [-0.113, -0.29],
+      ],
+      0.009,
+    );
+    const p = plate.getAttribute('position');
+    for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + side * (0.392 - 0.195 * p.getZ(i)));
+    plate.computeVertexNormals();
+    mesh(root, plate, carbon);
     if (!near) continue;
     for (let lane = 0; lane < 3; lane++) mesh(root, turningVane(side, lane), carbon);
     // Bearing housing and stepped seal around each live output shaft.

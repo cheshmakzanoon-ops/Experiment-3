@@ -9,6 +9,8 @@ import {
 } from '../../simulation/open-world/town-footways.ts';
 import type { TownCrossing } from '../../simulation/open-world/town-crossings.ts';
 import { trackPoint, type TrackPoint } from '../../simulation/track.ts';
+import { PORT_JOINT_GLSL } from './port-paving.ts';
+import { drainChannel } from './street-drains.ts';
 import { OW_NOISE_GLSL } from './terrain-material.ts';
 
 /** Retain every joint or bend that moves a section by over 2 mm. The plan
@@ -82,7 +84,7 @@ export function footwayStations(net: RoadNetwork, edge: RoadEdge, side: number, 
   return stations;
 }
 
-interface PavingBatch {
+export interface PavingBatch {
   vertex(
     x: number,
     y: number,
@@ -121,6 +123,12 @@ export function addTownFootway(
     const d = rows[i],
       right0 = pt(p, y0, d, strength0),
       right1 = pt(q, y1, d, strength1);
+    if(i===1 && strength0>.999 && strength1>.999 &&
+      drainChannel(batch,side,p.s-edge.offset,q.s-edge.offset,left0,right0,left1,right1)) {
+      left0=right0;
+      left1=right1;
+      continue;
+    }
     // Average the two triangle planes of this very slightly twisted road quad.
     a.subVectors(right1, left0);
     b.subVectors(right0, left1);
@@ -215,16 +223,14 @@ export function pavingMaterial(wet: { value: number }) {
         `#include <common>
 uniform float owPavingWet;
 ${OW_NOISE_GLSL}
+${PORT_JOINT_GLSL}
 float owPavingJoint;
 float owDrainMetal;
 float owKerbStone;
 float owStudRelief = 0.0;
 // Coverage falls to the area average once a pixel spans an entire period.
 float owStoneJoint(float cell, float halfWidth) {
-  float footprint = max(fwidth(cell), 0.0001);
-  float d = abs(fract(cell+0.5)-0.5);
-  float edge = 1.0 - smoothstep(max(0.0,halfWidth-footprint*0.45),halfWidth+footprint*0.45,d);
-  return mix(edge,2.0*halfWidth,smoothstep(0.25,0.85,footprint));
+  return portBand(cell,halfWidth,fwidth(cell));
 }`,
       )
       .replace(
@@ -232,7 +238,18 @@ float owStoneJoint(float cell, float halfWidth) {
         `#include <color_fragment>
 {
   vec2 p=vUv; // Metres out from the road and metres along it.
-  if (p.x < -6.0) {
+  if (p.x < -10.0) {
+    float iron = step(-12.5,p.x);
+    float rib = step(-11.5,p.x);
+    float patina = owNoise(vec2(p.x*92.,p.y*26.))-.5;
+    float grit = owNoise(vec2(p.x*31.,p.y*51.))-.5;
+    vec3 cavity = mix(vec3(.014,.013,.012),vec3(.046,.037,.03),step(-13.5,p.x));
+    vec3 casting = mix(vec3(.101,.113,.109),vec3(.146,.154,.144),rib);
+    casting += patina*vec3(.041,.017,.008)+grit*.022;
+    diffuseColor.rgb=mix(cavity,casting,iron)*(1.-.22*owPavingWet);
+    owPavingJoint = owKerbStone = 0.;
+    owDrainMetal = iron;
+  } else if (p.x < -6.0) {
     vec2 local = p + vec2(8.0, 0.0);
     float px = max(max(fwidth(local.x), fwidth(local.y)), 0.0001);
     vec2 stud = (fract(local / 0.05) - 0.5) * 0.05;
@@ -266,9 +283,10 @@ float owStoneJoint(float cell, float halfWidth) {
       * (1.0-owPavingWet*0.30);
   } else {
   float along=p.y/0.82, across=p.x/0.49+mod(floor(along),2.0)*0.5;
-  float stone=owHash(vec2(floor(across),floor(along)));
+  float res=max(fwidth(p.x)/.49,fwidth(p.y)/.82);
+  float stone=mix(owHash(vec2(floor(across),floor(along))),.5,smoothstep(.11,.74,res));
   float grain=owNoise(p*12.0)-0.5;
-  float flags=max(owStoneJoint(across,0.011),owStoneJoint(along,0.008));
+  float flags=max(portBand(across,.009,fwidth(p.x)/.49),owStoneJoint(along,.006));
   vec3 slab=mix(vec3(0.23,0.231,0.218),vec3(0.36,0.349,0.319),stone);
   float px=clamp(fwidth(p.x),0.0005,0.12);
   float toe=smoothstep(0.185-px,0.185+px,p.x);
@@ -277,20 +295,14 @@ float owStoneJoint(float cell, float halfWidth) {
   vec3 kerb=mix(vec3(0.33,0.314,0.283),vec3(0.46,0.443,0.398),owHash(vec2(floor(p.y/0.97),7.0)));
   vec3 stoneColor=mix(slab,kerb,owKerbStone);
   owPavingJoint=mix(flags,kerbJoint,owKerbStone);
-  vec3 color=mix(stoneColor*(1.0+grain*0.12),vec3(0.075,0.08,0.075),owPavingJoint*0.7);
-  // An inlet in the gutter, with a cast lip and transverse bearing bars.
-  float inletZ=abs(mod(p.y+3.6,19.4)-9.7);
-  vec2 aa=max(fwidth(p),vec2(0.001));
-  float inlet=(1.0-smoothstep(0.069-aa.x,0.069+aa.x,abs(p.x-0.095)))*
-      (1.0-smoothstep(0.31-aa.y,0.31+aa.y,inletZ));
-  float open=(1.0-smoothstep(0.053-aa.x,0.053+aa.x,abs(p.x-0.095)))*
-      (1.0-smoothstep(0.288-aa.y,0.288+aa.y,inletZ));
-  float bars=owStoneJoint(p.y/0.047,0.16);
-  owDrainMetal=inlet*(1.0-open*(1.0-bars));
+  float laitance=owNoise(p*1.85+21.2)-.5;
+  float pore=grain*(1.-smoothstep(.016,.085,max(fwidth(p.x),fwidth(p.y))));
+  vec3 color=mix(stoneColor*(1.+pore*.15+.115*laitance),vec3(.101,.096,.084),owPavingJoint*.8);
+  owStudRelief=(pore*.0013-.004*owPavingJoint)*(1.-smoothstep(.02,.13,res));
+  owDrainMetal=0.;
   vec3 gutter=mix(vec3(0.15,0.148,0.14),vec3(0.088,0.093,0.091),owPavingWet)*(1.0+grain*0.21);
+  gutter*=.92-.24*smoothstep(.01,.13,abs(p.x-.08))+.16*laitance;
   color=mix(gutter,color,toe);
-  color=mix(color,vec3(0.025,0.027,0.025),inlet);
-  color=mix(color,vec3(0.155,0.17,0.165),owDrainMetal);
   diffuseColor.rgb=color*(1.0-owPavingWet*0.26);
   }
 }`,
@@ -304,7 +316,7 @@ float owStoneJoint(float cell, float halfWidth) {
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-if (vUv.x < -6.0) {
+if (vUv.x < -6.0 || vUv.x > -2.0) {
   vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
   vec3 rx = cross(dy, normal), ry = cross(normal, dx);
   float det = dot(dx, rx);
@@ -317,6 +329,6 @@ if (vUv.x < -6.0) {
         '#include <metalnessmap_fragment>\nmetalnessFactor = 0.67*owDrainMetal;',
       );
   };
-  material.customProgramCacheKey = () => 'festival-port-footway-crossings-v3';
+  material.customProgramCacheKey = () => 'festival-port-footway-crossings-v4';
   return material;
 }

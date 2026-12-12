@@ -1,4 +1,6 @@
 import type * as T from 'three';
+import type { VehicleClass } from '../simulation/vehicles.ts';
+import { roadRiderPrints } from './road-rider-prints.ts';
 import { gpLimbPrint, gpTorsoPrint } from './gp-rider-prints.ts';
 import { liveryScheme } from './car-livery.ts';
 import { gpHelmetLivery } from './gp-rider-helmet.ts';
@@ -22,6 +24,7 @@ export function gpRiderPrints(
   raceNumber: number,
   prototype = true,
   entrant = Math.max(0, raceNumber - 2),
+  family?: VehicleClass,
 ): GpRiderPrints {
   if (prototype) {
     const team = liveryScheme(entrant);
@@ -30,6 +33,7 @@ export function gpRiderPrints(
       helmet: gpHelmetLivery(colours, raceNumber, team.title),
     };
   }
+  if (family) return roadRiderPrints(family, colours, raceNumber, liveryScheme(entrant));
   return {
     limb: riderPanelTexture(colours, false, true),
     torso: riderPanelTexture(colours, true, true, raceNumber),

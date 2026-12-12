@@ -58,9 +58,15 @@ export function terrainHeight(x: number, z: number) {
   // Low-amplitude undulation breaks up the analytic foothills near the venue.
   const near = Math.min(1, (distance - 680) / 320);
   const undulation = near * near * 7 * (valueNoise(x * 0.012 + 3.1, z * 0.012 - 7.7) - 0.5);
-  // The range: ridge crests up to ~260 m at the terrain edge.
+  // The folded ridge system starts beyond the occupied valley.
   const t = Math.min(1, Math.max(0, (distance - 1150) / 1100));
   const rise = t * t * (3 - 2 * t);
-  const range = rise * (40 + 220 * ridgedNoise(x * 0.00105 + 11.3, z * 0.00105 - 4.2));
+  if (rise===0) return -4+foothills+undulation;
+  // Oblique drainage corridors interrupt the main ridge. Longer spurs
+  // overlap the low saddle while tributaries cut diagonally into its face.
+  const leading=valueNoise(x*.00119+z*.00061-1.83,z*.00141-x*.00041+6.92);
+  const ridge=ridgedNoise(x*.00105+11.3,z*.00105-4.2);
+  const tributary=ridgedNoise(x*.00231+4.52,z*.0027-7.15,3);
+  const range=rise*(39+231*ridge+60*(leading-.47)+29*(tributary-.42));
   return -4 + foothills + undulation + range;
 }

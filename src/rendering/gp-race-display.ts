@@ -4,8 +4,8 @@ import type { bikeInstrumentReadout, gpInstrumentTelemetry } from './bike-cockpi
 export const GP_TFT_LED_COUNT = 15;
 const W = 512,
   H = 288;
-const INK = '#eaf4e9',
-  LABEL = '#9bb3a8',
+const INK = '#f4f8ef',
+  LABEL = '#bfd0c7',
   WARNING = '#ffce74';
 const STYLE = { weight: 0.16, width: 1.02, tracking: 0.13, corner: 0.13 };
 const CHARS = '0123456789NLR°%—';
@@ -22,6 +22,12 @@ function drawLamp(
   radius: number,
   colour?: string,
 ) {
+  if (colour) {
+    c.beginPath();
+    c.arc(x, y, radius + 5.7, 0, 2 * Math.PI);
+    c.fillStyle = colour + '31';
+    c.fill();
+  }
   c.beginPath();
   c.arc(x, y, radius + 1.8, 0, 2 * Math.PI);
   c.fillStyle = '#171b20';
@@ -72,14 +78,23 @@ function artwork(): Artwork {
   c.fillRect(0, 0, W, H);
   c.fillStyle = '#3b4747';
   c.fillRect(39, 37, 434, 239);
-  c.fillStyle = '#101e21';
+  c.fillStyle = '#0b1419';
   c.fillRect(42, 40, 428, 233);
-  c.fillStyle = '#080f11';
-  c.fillRect(50, 50, 412, 15);
-  c.fillStyle = '#384a4a';
-  c.fillRect(167, 83, 2, 166);
-  c.fillRect(373, 83, 2, 109);
-  c.fillRect(187, 202, 256, 2);
+  // Inverted gear tile remains distinct from the larger speed figures.
+  c.fillStyle = '#d9e2d7';
+  c.fillRect(372, 79, 86, 120);
+  c.fillStyle = '#0c171e';
+  c.fillRect(375, 105, 80, 91);
+  c.fillStyle = '#182931';
+  c.fillRect(49, 79, 116, 186);
+  c.fillRect(172, 207, 286, 58);
+  c.fillStyle = '#293841';
+  c.fillRect(50, 49, 412, 18);
+  c.fillStyle = '#692b27';
+  c.fillRect(416, 49, 46, 18);
+  c.fillStyle = '#42565d';
+  for (let i = 0; i < 3; i++) c.fillRect(58, 125+i*45, 96, 1.5);
+  c.fillRect(185, 215, 79, 2);
   // Rear-quarter foil makes the screw heads legible against black polymer.
   for (const x of [20, 492])
     for (const y of [19, 269]) {
@@ -99,19 +114,19 @@ function artwork(): Artwork {
     drawLamp(c, 493, 65 + i * 36, 6.4);
   }
   for (const [i, name] of ['F °C', 'R °C', 'LEAN', 'CTRL'].entries()) {
-    const y = 91 + i * 43;
+    const y = 91 + i * 45;
     // The cap temperature labels use a drawn degree ring on either side.
-    title(c, name.includes('°') ? name[0] : name, 52, y, 12.6);
+    title(c, name.includes('°') ? name[0] : name, 56, y, 13.7);
     if (name.includes('°')) {
       c.lineWidth = 1.8;
       c.strokeStyle = LABEL;
-      circle(c, 67, y - 4.6, 2);
-      title(c, 'C', 72, y, 12.6);
+      circle(c, 72, y - 4.6, 2);
+      title(c, 'C', 77, y, 13.7);
     }
   }
-  title(c, 'KM/H', 188, 92, 14);
-  title(c, 'GEAR', 390, 92, 14);
-  title(c, 'RPM', 188, 222, 14);
+  title(c, 'KM/H', 188, 92, 15);
+  title(c, 'GEAR', 388, 92, 14, '#132328');
+  title(c, 'RPM', 185, 234, 16);
   for (let row = 0; row < 2; row++) {
     const ink = row ? WARNING : INK;
     for (const [i, ch] of Array.from(CHARS).entries()) {
@@ -173,16 +188,26 @@ export function drawGpRaceDisplay(
     );
   for (let i = 0; i < telemetry.braking; i++) drawLamp(c, 19, 245 - i * 36, 6.4, '#ff644d');
   for (let i = 0; i < telemetry.drive; i++) drawLamp(c, 493, 245 - i * 36, 6.4, '#4bd98b');
-  c.fillStyle = lit === GP_TFT_LED_COUNT ? '#ff7152' : '#77baf2';
-  c.fillRect(50, 50, 412 * readout.fill, 15);
-  c.fillStyle = '#63847c';
-  for (let rpm = 1000; rpm < limiter; rpm += 1000) c.fillRect(50 + (412 * rpm) / limiter, 67, 2, 5);
+  const shift = lit === GP_TFT_LED_COUNT;
+  c.fillStyle = shift ? '#ff6349' : '#75cbf6';
+  c.fillRect(50, 49, 412 * readout.fill, 18);
+  if (!shift && readout.fill > .88) {
+    c.fillStyle = '#ffb849';
+    c.fillRect(412.56, 49, 412 * (readout.fill - .88), 18);
+  }
+  c.fillStyle = '#101b24';
+  for (let rpm = 1000; rpm < limiter; rpm += 1000)
+    c.fillRect(50 + (412 * rpm) / limiter, 49, 2, 18);
+  if (shift) {
+    c.fillStyle = '#8b281c';
+    c.fillRect(375, 105, 80, 91);
+  }
   const values = [telemetry.front, telemetry.rear, telemetry.lean, `${telemetry.control}%`];
   for (const [i, value] of values.entries())
-    digits(c, glyphs, value, 156, 98 + i * 43, 21.5, i === 3 && telemetry.control >= 10);
-  digits(c, glyphs, String(readout.speed), 360, 109, 75);
-  digits(c, glyphs, readout.gear, 452, 111, 66);
-  digits(c, glyphs, String(readout.rpm), 367, 231, 29);
+    digits(c, glyphs, value, 157, 97 + i * 45, 23, i === 3 && telemetry.control >= 10);
+  digits(c, glyphs, String(readout.speed), 363, 109, 81);
+  digits(c, glyphs, readout.gear, 447, 112, 73);
+  digits(c, glyphs, String(readout.rpm), 372, 222, 34);
   if (telemetry.pit) {
     c.fillStyle = '#342c1a';
     c.fillRect(384, 217, 75, 38);

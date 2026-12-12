@@ -6,7 +6,7 @@ import { drivingSlip } from './driving-assists.ts';
 import { RegenerativeBrakes } from './regenerative-braking.ts';
 import { carrierOmega, distributeDrive, drivenInertiaFactor } from './differential.ts';
 import { TIRE_FAMILIES } from './tire-families.ts';
-import { DebrisPool } from './damage.ts';
+import { DebrisPool, releaseSpin } from './damage.ts';
 import { approach, clamp, G, Vec3 } from '../core/math.ts';
 import { aero, floorCentre, lagHeight, plungeDamping, type AeroForces } from './aero.ts';
 import {
@@ -1025,8 +1025,8 @@ export class Vehicle {
     this.suspensionDamage = Math.max(...this.cornerDamage);
     this.impact = Math.max(this.impact, Math.min(1, energy / 30000));
     // Wing detachment transfers its inherited momentum into a physical fragment.
-    if (this.frontHealth <= WING_DETACH_HEALTH && !this.frontDetached) this.detach(1, ...st.frontElement);
-    if (this.rearHealth <= WING_DETACH_HEALTH && !this.rearDetached) this.detach(2, ...st.rearElement);
+    if (this.frontHealth <= WING_DETACH_HEALTH && !this.frontDetached) this.detach(1, ...st.frontElement, local.x, energy);
+    if (this.rearHealth <= WING_DETACH_HEALTH && !this.rearDetached) this.detach(2, ...st.rearElement, local.x, energy);
   }
   repairFrontWing(dt: number) {
     this.frontHealth = Math.min(1, this.frontHealth + dt * 0.3);
@@ -1035,14 +1035,21 @@ export class Vehicle {
       this.frontDetached = false;
     }
   }
-  private detach(kind: number, z: number, mass: number) {
+  private detach(kind: number, z: number, mass: number, impactX: number, energy: number) {
     if (kind === 1) this.frontDetached = true;
     if (kind === 2) this.rearDetached = true;
+    // Keep the same heading at the instant the mounts release. The
+    // snapshot stores the unwrapped heading, so a seek needs no history.
+    this.body.orientation.rotate(this.axis.set(0, 0, 1), this.forward);
+    const yaw = Math.atan2(this.forward.x, this.forward.z);
+    const halfSpan = this.definition.halfExtents[0] * (kind === 1 ? 1 : 0.76);
+    const spin = this.body.omega.y + releaseSpin(mass, halfSpan, impactX, energy, kind === 2);
+    const foot = this.definition.stations.floorY + (kind === 1 ? 0.07 : 0.19);
     this.body.orientation
-      .rotate(this.localPoint.set(0, 0.1, z), this.point)
+      .rotate(this.localPoint.set(0, foot, z), this.point)
       .add(this.body.position);
     this.body.pointVelocity(this.point, this.force);
-    this.debris.emit(kind, this.point, this.force, mass, this.body.omega.x + this.body.omega.z);
+    this.debris.emit(kind, this.point, this.force, mass, spin, yaw);
     this.lostMass += mass;
   }
   damage(energy: number, front: boolean) {

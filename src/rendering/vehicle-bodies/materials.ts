@@ -1,3 +1,4 @@
+import { leatherGrain } from './cabin-grain.ts';
 import * as T from 'three';
 import { carbonMaterial } from '../materials.ts';
 import { glass as libraryGlass } from '../materials/library.ts';
@@ -134,7 +135,7 @@ export const sharedMaterials = {
    * cockpit; it writes no depth, so it never hides what lies behind it. */
   glass: () => shared('glass', () => cabinGlass(0x6f7c84, 0.86, 0.035, 'race')),
   /** Road glazing: laminated green-tinted glass, a little less transmissive. */
-  roadGlass: () => shared('road-glass', () => cabinGlass(0x5a7268, 0.8, 0.02, 'road')),
+  roadGlass: () => shared('road-glass', () => cabinGlass(0x203238, 0.8, 0.029, 'road')),
   /** Gloss black trims, window rubbers, mirror stalks. */
   trim: () =>
     shared(
@@ -204,7 +205,7 @@ export const sharedMaterials = {
   leather: () =>
     shared(
       'leather',
-      () => new T.MeshStandardMaterial({ color: 0x2b2420, roughness: 0.52, metalness: 0 }),
+      () => leatherGrain(new T.MeshStandardMaterial({ color: 0x302e2c, roughness: 0.58, metalness: 0 })),
     ),
   steel: () =>
     shared(
@@ -276,6 +277,24 @@ function cabinGlass(tint: number, transmission: number, roughness: number, kind:
   material.side = T.DoubleSide;
   material.forceSinglePass = true;
   material.userData.vehicleGlass = kind;
+  if (kind === 'road') {
+    // Thin front laminate and thicker heat-absorbing rear glass. Preserve
+    // the Fresnel reflection from the shared glass model. A view looking
+    // through two panes still sees the driver's head and shoulder.
+    chainShaderHook(material, 'vehicle-laminate-v1', (shader) => {
+      injectDeclarations(shader,'common','varying vec2 vLaminate;', 'vertex');
+      injectAfter(shader,'begin_vertex',`
+        vLaminate = vec2(smoothstep(-0.02,0.44,-normal.z),
+                         abs(normal.x)*smoothstep(-0.3,0.5,position.z));
+      `,'vertex');
+      injectDeclarations(shader,'common','varying vec2 vLaminate;', 'fragment');
+      injectAfter(shader,'color_fragment',`{
+        float privacy=clamp(vLaminate.x-0.32*vLaminate.y,-0.32,1.0);
+        diffuseColor.a=clamp(diffuseColor.a+0.125*privacy,0.13,0.42);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.013,0.023,0.027),max(0.0,privacy));
+      }`,'fragment');
+    });
+  }
   return material;
 }
 /** Honeycomb mesh: dark cells with lit edges, filtered to a mean when small. */
@@ -488,13 +507,20 @@ export function paintNumber(ctx: CanvasRenderingContext2D, num: number, formula 
     ctx.fillText(String(num), 61, 67, 108);
     return;
   }
-  ctx.fillStyle = '#f4f4f1';
+  ctx.fillStyle = '#151a20';
   ctx.fillRect(0, 0, 128, 128);
-  ctx.fillStyle = '#111214';
-  ctx.font = 'bold 84px sans-serif';
+  ctx.fillStyle = '#efece4';
+  ctx.fillRect(3, 22, 122, 100);
+  ctx.fillStyle = '#e9442d';
+  for (let i=0;i<3;i++) ctx.fillRect(7+i*9,6,5,9);
+  ctx.fillStyle = '#efece4';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(String(num), 64, 70);
+  ctx.font = 'italic 900 13px sans-serif';
+  ctx.fillText('CIRCUIT', 78, 11, 74);
+  ctx.fillStyle = '#11161a';
+  ctx.font = 'italic 900 102px sans-serif';
+  ctx.fillText(String(num), 60, 79, 109);
 }
 /** White number board or a keylined Formula race numeral on a clear carrier. */
 export function numberBoard(num: number, formula = false) {

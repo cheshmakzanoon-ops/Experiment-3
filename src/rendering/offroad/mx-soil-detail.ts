@@ -7,10 +7,10 @@ import { MX_LAUNCH_SOIL, mxStartLanes } from './mx-launch-soil.ts';
  * The existing scanned maps supply grain/roughness. These sRGB base colours
  * are decoded once by Three, preserving readable mineral tones in shade. */
 export const MX_SOIL_COLOURS: Readonly<Record<SoilKind, number>> = Object.freeze({
-  hardpack: 0x9b7652,
-  loam: 0x826247,
-  sand: 0xb29a70,
-  mud: 0x594432,
+  hardpack: 0x896849,
+  loam: 0x715139,
+  sand: 0xad9166,
+  mud: 0x473728,
   gravel: 0x8d857a,
   asphalt: 0x4b4c4d,
   turf: 0x627044,
@@ -25,7 +25,7 @@ export const MX_SX_SOIL_COLOURS: Readonly<Record<SoilKind, number>> = Object.fre
   sand: 0x86684a,
 });
 
-export const MX_SOIL_DETAIL_HOOK = 'mx-groomed-soil-v7';
+export const MX_SOIL_DETAIL_HOOK = 'mx-groomed-soil-v8';
 
 const DECLARATIONS = /* glsl */ `
 varying vec4 vMxCourse;
@@ -56,6 +56,8 @@ float mxPreparedPacked = 0.0;
 float mxPreparedAggregate = 0.0;
 float mxPreparedCrest = 0.0;
 varying float vMxSoilTopo;
+varying float vMxFlow;
+vec2 mxFlowGrade = vec2( 0.0 );
 float mxSoilHash( vec2 p ) {
   vec3 q = fract( vec3( p.xyx ) * 0.1031 );
   q += dot( q, q.yzx + 33.33 );
@@ -67,6 +69,16 @@ float mxSoilNoise( vec2 p ) {
   return mix( mix( mxSoilHash( i ), mxSoilHash( i + vec2( 1.0, 0.0 ) ), f.x ),
               mix( mxSoilHash( i + vec2( 0.0, 1.0 ) ), mxSoilHash( i + 1.0 ), f.x ), f.y );
 }
+// A steep normal texel is not a geometric tangent plane. Recover the slope
+// using the unperturbed surface and smoothly bound sub-pixel relief. Otherwise
+// isolated grazing texels can invert the light on a whole derivative quad.
+vec3 mxReliefNormal( vec3 n, vec3 base, vec3 dx, vec3 dy, vec2 rise, float limit ) {
+  vec3 s = cross( dy, base ), t = cross( base, dx );
+  float jac = dot( dx, s );
+  vec3 gradient = sign( jac ) * ( rise.x * s + rise.y * t );
+  float length2 = max( jac * jac + dot( gradient, gradient ) / ( limit * limit ), 1e-16 );
+  return normalize( n - gradient * inversesqrt( length2 ) );
+}
 // Longitudinal traffic changes smoothly across the lap closure. Two hash
 // taps suffice: unlike a stretched 2D noise lookup, neither end needs a seam.
 float mxTrafficNoise( float station, float frequency, float seed ) {
@@ -77,85 +89,84 @@ float mxTrafficNoise( float station, float frequency, float seed ) {
   return mix( mxSoilHash( vec2( mod( cell, sections ), seed ) ),
     mxSoilHash( vec2( mod( cell + 1.0, sections ), seed ) ), f );
 }
-// References 035/047/050/056/058: compacted ridden passages cover
-// the broad corridor. Evaluate only the three neighbouring lanes; each
-// compact support ends before a lane can leave that neighbourhood.
-// The narrow cut, displaced lip, broad packed swathe and cleats are separate
-// scales. Real widths prevent both railway stripes and enlarged tire prints.
-struct MxLane { float centre; float width; float pressure; float spread; float variation; float lipBias; };
-// One passage's lateral centre, width and pressure at a station. Separate
-// from the profile so the relief march can evaluate the three neighbouring
-// passages once per fragment and then only their cheap cross-section.
+// Tracks split when the front rolls on and the driven wheel slews out.
+// Each lane describes both prints, a smeared contact patch and the side
+// the knobs have pushed soil onto. Neighbours can come together and part.
+struct MxLane {
+  float centre; float width; float pressure; float spread;
+  float variation; float lipBias; float scrub; float cutting;
+};
 MxLane mxLaneAt( float y, float lane, float spacing, float corner ) {
   float seed = lane * 9.73 + 41.0;
   float variation = mxSoilHash( vec2( lane, 18.7 ) );
   float loadedFace = max( vMxCourseWear.x, vMxCourseWear.y );
-  // Riders arrive and leave a jump in straighter passages than a corner.
-  // Drift returns continuously as the landing fans back into the lap.
-  float wander = mxTrafficNoise( y, 0.093, seed );
-  float traffic = mxTrafficNoise( y, 0.046, seed + 8.0 );
-  float drift = ( wander - 0.5 ) * spacing * ( 1.08 - loadedFace * 0.43 );
+  float wander = mxTrafficNoise( y, 0.119, seed );
+  float traffic = mxTrafficNoise( y, 0.057, seed + 8.0 );
+  float drift = ( wander - 0.5 ) * spacing * ( 1.02 - loadedFace * 0.45 );
   MxLane l;
-  l.centre = ( lane + ( variation - 0.5 ) * 0.34 ) * spacing + drift;
-  // Traffic persists for a few bike lengths. A regularly ridden line cuts
-  // into the face while a neighbouring route can die out completely. Heavy
-  // landing load deepens existing routes instead of carving every lane.
-  float occupied = smoothstep( 0.22, 0.72, traffic * 0.79 + variation * 0.21 );
-  float scuff = smoothstep( 0.20, 0.79, mxTrafficNoise( y, 0.20, seed + 3.0 ) );
-  l.pressure = occupied * ( 0.16 + 0.84 * scuff );
-  l.pressure = mix( l.pressure, occupied * ( 0.62 + 0.38 * scuff ), loadedFace * 0.82 );
-  l.pressure *= 1.0 - vMxCourseWear.z * 0.66;
+  l.centre = ( lane + ( variation - 0.5 ) * 0.26 ) * spacing + drift;
+  float occupied = smoothstep( 0.13, 0.72, traffic * 0.79 + variation * 0.21 );
+  float scuff = mxTrafficNoise( y, 0.26, seed + 3.0 );
+  l.pressure = occupied * ( 0.29 + 0.71 * smoothstep( 0.14, 0.79, scuff ) );
+  l.pressure = mix( l.pressure, occupied * ( 0.67 + 0.33 * scuff ), loadedFace * 0.80 );
+  l.pressure *= 1.0 - vMxCourseWear.z * 0.69;
   float widthScale = 1.0;
   #ifdef MX_HIGH_DETAIL
-    // Patchy loading along the pass: a tyre can roll across a sun-baked
-    // patch without cutting a line, then bite again over the next metre.
-    // Keep the same longitudinal phase for POM, colour and shadow draws.
-    float bite = mxTrafficNoise( y, 0.71, seed + 17.3 );
-    float chatter = smoothstep( 0.17, 0.72, bite );
-    l.pressure *= 1.0 - ( 0.46 - 0.22 * loadedFace ) * ( 1.0 - chatter );
-    widthScale = 0.78 + 0.36 * bite;
+    // A rolling wheel skips over the firm tops and cuts more deeply
+    // into the softer pockets between them, especially after landing.
+    float bite = mxTrafficNoise( y, 1.37, seed + 17.3 );
+    float chatter = smoothstep( 0.13, 0.72, bite );
+    l.pressure *= 1.0 - ( 0.66 - 0.31 * loadedFace ) * ( 1.0 - chatter );
+    widthScale = 0.72 + 0.56 * bite;
   #endif
-  l.width = ( 0.059 + 0.046 * variation + 0.027 * l.pressure ) * ( 1.0 + abs( corner ) * 0.46 );
+  l.width = ( 0.056 + 0.033 * variation + 0.016 * l.pressure ) * ( 1.0 + abs( corner ) * 0.31 );
   l.width *= widthScale;
-  l.spread = 0.22 + 0.32 * traffic;
-  // A tyre scrubbing across the bank pushes loose soil toward the outside.
-  // On a straight the broken shoulder changes sides with the passage.
+  l.spread = 0.26 + 0.29 * traffic;
   l.lipBias = clamp( -corner * 1.25 + ( wander - 0.5 ) * 1.35, -0.9, 0.9 );
   l.variation = variation;
+  // Slip direction changes as the rider corrects the rear in a turn.
+  // The front runs inside the wider cut, and rolls almost in line on jumps.
+  l.scrub = clamp( corner * 0.22 + ( scuff - 0.5 ) * 0.46, -0.28, 0.28 )
+    * ( 1.0 - 0.71 * loadedFace );
+  l.cutting = smoothstep( 0.15, 0.82, scuff * 0.55 + traffic * 0.45 );
   return l;
 }
-vec4 mxWheelPassL( MxLane lane, vec2 p, float spacing, vec2 fp ) {
+// A compact support keeps the three neighbouring profiles continuous
+// at the lane-index change, even as the pixel filter widens in the distance.
+vec2 mxWheelSection( MxLane lane, float x, float spacing, float edge ) {
   float width = lane.width;
-  float d = abs( p.x - lane.centre );
-  // Beyond the outer smoothstep edge every component has zero support.
-  if ( d >= spacing * 0.82 ) return vec4( 0.0 );
-  float edge = max( fp.x, 0.001 ) + 0.1 * fp.y;
+  float u = x - lane.centre;
+  float d = abs( u );
+  if ( d >= spacing * 0.82 || lane.pressure == 0.0 ) return vec2( 0.0 );
   float resolved = 1.0 - smoothstep( width * 0.7, width * 3.5, edge );
-  float core = ( 1.0 - smoothstep( width * 0.20, width + edge, d ) ) * resolved;
-  float lip = ( 1.0 - smoothstep( 0.025, 0.075 + edge,
-    abs( d - width * 1.48 ) ) ) * resolved;
-  lip *= 0.72 + 0.31 * lane.lipBias * clamp( ( p.x - lane.centre ) / width, -1.0, 1.0 );
-  float pass = ( 1.0 - smoothstep( 0.09, lane.spread + edge, d ) )
-    * ( 1.0 - smoothstep( 0.36, 1.1, edge ) );
-  // Cleats belong to this curved passage and each pass has its own phase.
-  // Three staggered lug rows leave a pressed impression, not a painted line.
-  float across = ( p.x - lane.centre ) / width;
-  float column = floor( across * 1.5 );
-  float cleatRate = floor( mxCourseLength * 8.2 ) / mxCourseLength;
-  float phase = p.y * cleatRate + lane.variation * 7.0 + mod( column, 2.0 ) * 0.5;
-  float cleatPixel = fp.y * cleatRate + 0.5 * min( 1.0, fp.x * 1.5 / width );
-  float cleat = ( 1.0 - smoothstep( 0.12, 0.27 + cleatPixel,
-    abs( fract( phase ) - 0.5 ) ) ) * core
-    * ( 1.0 - smoothstep( 0.3, 0.85, cleatPixel ) );
-  // Independent centres can merge/cross by a tyre width. A compact support
-  // keeps the three-neighbour evaluation continuous when its index changes,
-  // even if the pixel filter broadens a distant passage.
-  float support = 1.0 - smoothstep( spacing * 0.70, spacing * 0.82, d );
-  return vec4( core * lane.pressure, lip * lane.pressure,
-    pass * ( 0.10 + 0.90 * lane.pressure ), cleat * lane.pressure ) * support;
+  float core = 1.0 - smoothstep( width * 0.21, width + edge, d );
+  float front = 1.0 - smoothstep( width * 0.12, width * 0.81 + edge, abs( u - lane.scrub ) );
+  float lip = ( 1.0 - smoothstep( 0.012, 0.061 + edge, abs( d - width * 1.32 ) ) )
+    * ( 0.61 + 0.4 * lane.lipBias * clamp( u / width, -1.0, 1.0 ) );
+  float support = 1.0 - smoothstep( spacing * 0.65, spacing * 0.82, d );
+  return vec2( max( core, front * 0.61 ), lip * ( 1.0 - front * 0.72 ) )
+    * lane.pressure * resolved * support;
 }
-vec4 mxWheelPass( vec2 p, float lane, float spacing, float corner, vec2 fp ) {
-  return mxWheelPassL( mxLaneAt( p.y, lane, spacing, corner ), p, spacing, fp );
+vec4 mxWheelPassL( MxLane lane, vec2 p, float spacing, vec2 fp ) {
+  float d = abs( p.x - lane.centre );
+  if ( d >= spacing * 0.82 ) return vec4( 0.0 );
+  float edge = max( fp.x, 0.001 ) + 0.14 * fp.y;
+  vec2 section = mxWheelSection( lane, p.x, spacing, edge );
+  float pass = ( 1.0 - smoothstep( 0.055, lane.spread + edge, d ) )
+    * ( 1.0 - smoothstep( 0.33, 0.86, edge ) )
+    * ( 1.0 - smoothstep( spacing * 0.65, spacing * 0.82, d ) );
+  // Match the staggered rows on the real tyre and the live replay trace.
+  float across = ( p.x - lane.centre ) / lane.width;
+  float acrossAbs = abs( across );
+  float cleatRate = floor( mxCourseLength * ( 8.2 + lane.variation ) ) / mxCourseLength;
+  float stagger = 0.48 * smoothstep( 0.18, 0.38, acrossAbs )
+    - 0.31 * smoothstep( 0.54, 0.75, acrossAbs );
+  float phase = p.y * cleatRate + 7.0 * lane.variation + stagger - across * lane.scrub;
+  float cleatPixel = fp.y * cleatRate + 0.5 * min( 1.0, fp.x * 1.5 / lane.width );
+  float cleat = ( 1.0 - smoothstep( 0.13, 0.26 + cleatPixel, abs( fract( phase ) - 0.5 ) ) )
+    * section.x * ( 1.0 - smoothstep( 0.32, 0.86, cleatPixel ) );
+  return vec4( section, pass * ( 0.09 + 0.91 * lane.pressure ),
+    cleat * ( 1.0 - lane.cutting * 0.58 ) );
 }
 // The authored half-width carries traffic out to the broad MX/SX lines;
 // a fixed five-pass pattern previously left the outer half almost blank.
@@ -167,25 +178,20 @@ MxFrame mxFrameAt() {
   f.berm = abs( vMxCourseWear.w );
   f.wallSide = sign( vMxCourseWear.w );
   f.corner = mix( vMxCourse.w, -f.wallSide, f.berm * 0.6 );
-  f.spacing = clamp( f.halfWidth * 0.19, 0.88, 1.22 )
-    * ( 1.0 - abs( f.corner ) * 0.10 )
-    * ( 1.0 - vMxCourseWear.x * 0.045 - vMxCourseWear.y * 0.035 );
+  f.spacing = mix( 0.91, 0.81, mxSoilIndoor );
   return f;
 }
 vec2 mxTrafficPos( vec2 p, vec2 fp, MxFrame f ) {
-  float shift = -f.corner * f.halfWidth * 0.16
-    + ( mxTrafficNoise( p.y, 0.027, 6.4 ) - 0.5 ) * 0.46;
+  // The sweep is baked at each terrain vertex from actual berm entry,
+  // apex and exit points. The parallax hit follows its local gradient.
+  float shift = vMxFlow + dot( mxFlowGrade, p - vMxCourse.xy );
   vec2 traffic = vec2( p.x - shift, p.y );
-  // Torn soil edges are millimetres/centimetres, subordinate to the tyre
-  // width. Fade this breakup before its frequency becomes sub-pixel.
-  float tearFade = 1.0 - smoothstep( 0.025, 0.12, length( fp ) );
+  float tearFade = 1.0 - smoothstep( 0.017, 0.087, fp.x + fp.y * 0.33 );
   if ( tearFade == 0.0 ) return traffic;
-  float tearAcross = floor( p.x * 5.0 );
-  float tearBlend = fract( p.x * 5.0 );
-  tearBlend = tearBlend * tearBlend * ( 3.0 - 2.0 * tearBlend );
-  float tear = mix( mxTrafficNoise( p.y, 1.7, tearAcross + 73.0 ),
-    mxTrafficNoise( p.y, 1.7, tearAcross + 74.0 ), tearBlend );
-  traffic.x += ( tear - 0.5 ) * 0.055 * tearFade;
+  float torn = mxTrafficNoise( p.y, 5.2, floor( p.x * 6.0 ) + 73.0 );
+  float right = mxTrafficNoise( p.y, 5.2, floor( p.x * 6.0 ) + 74.0 );
+  float tear = mix( torn, right, smoothstep( 0.0, 1.0, fract( p.x * 6.0 ) ) );
+  traffic.x += ( tear - 0.5 ) * ( 0.062 + 0.021 * f.berm ) * tearFade;
   return traffic;
 }
 float mxShoulder( vec2 p, MxFrame f ) {
@@ -231,9 +237,12 @@ const COLOUR = /* glsl */ `{
   float wallAcross = p.x * wallSide / halfWidth;
   vec4 passes = mxPassesAt( p, fp );
   vec4 launch = mxGateSoil( p, fp ) * onSoil;
-  float broad = mxSoilNoise( p * vec2( 0.3, 0.085 ) );
-  float broken = mxSoilNoise( p * vec2( 2.1, 0.67 ) );
-  float wander = 0.045 * sin( p.y * 0.24 ) + ( broad - 0.5 ) * 0.16;
+  // The big colour and loading patches stay together at the lap seam.
+  // Only the rake teeth are in course space, with a periodic phase.
+  vec2 ground = vApexWorld.xz;
+  float broad = mxSoilNoise( ground * 0.24 );
+  float broken = mxSoilNoise( ground * 1.83 );
+  float wander = 0.14 * vMxFlow + ( 0.21 * broad + 0.072 * broken - 0.14 );
   float rakePhase = ( p.x + wander ) * 5.6;
   float rakeWidth = ( fp.x + 0.1 * fp.y ) * 5.6;
   float rake = ( 1.0 - smoothstep( 0.045, 0.16 + rakeWidth,
@@ -241,7 +250,7 @@ const COLOUR = /* glsl */ `{
     * ( 1.0 - smoothstep( 0.32, 0.9, rakeWidth ) );
   float tread = max( passes.w, launch.w );
   float aggregateFade = 1.0 - smoothstep( 0.035, 0.12, length( fp ) );
-  float aggregate = smoothstep( 0.63, 0.84, mxSoilNoise( p * 19.0 ) ) * aggregateFade;
+  float aggregate = smoothstep( 0.63, 0.84, mxSoilNoise( ground * 19.0 ) ) * aggregateFade;
   // A bank's lower ridden shelf is pressed, while the upper lip retains
   // pale loose crumbs. The side and span come from the physical wall,
   // rather than every corner receiving an imaginary banked groove.
@@ -257,7 +266,7 @@ const COLOUR = /* glsl */ `{
   mxPreparedAggregate *= 1.0 + bermLip * 0.8;
   mxPreparedGroove = onSoil * clamp( passes.x + vApexSoil.z * 5.0, 0.0, 1.0 );
   mxPreparedGroove = max( mxPreparedGroove, launch.x * 0.94 );
-  float rakeUnridden = rake * ( 1.0 - passes.z * 0.88 ) * ( 0.35 + broken * 0.65 );
+  float rakeUnridden = rake * ( 1.0 - passes.z * 0.88 ) * smoothstep( 0.29, 0.84, broken );
   // Short longitudinal landing scuffs sit inside the existing tyre width.
   // Use the loaded passages so airborne/grass surfaces cannot acquire them.
   float touchdown = vMxCourseWear.y * passes.x *
@@ -277,10 +286,10 @@ const COLOUR = /* glsl */ `{
     ( 1.0 - smoothstep( 0.22, 0.62, mxPreparedWet ) ) * ( 1.0 - mxPreparedPacked * 0.5 );
   float grainTone = 0.92 + 0.15 * broad + 0.045 * broken;
   diffuseColor.rgb *= mix( 1.0, grainTone, onSoil )
-    * ( 1.0 - mxPreparedPacked * 0.18 - mxPreparedGroove * 0.27
-      + onSoil * passes.y * 0.095 + mxPreparedAggregate * 0.13 - tread * 0.045
+    * ( 1.0 - mxPreparedPacked * 0.089 - mxPreparedGroove * 0.072
+      + onSoil * passes.y * 0.14 + mxPreparedAggregate * 0.17 - tread * 0.15
       - onSoil * touchdown * 0.065 + onSoil * bermLip * 0.055 + mxPreparedCrest * 0.07
-      + launch.y * 0.16 - launch.x * 0.08 );
+      + launch.y * 0.13 - launch.x * 0.072 );
   // Unridden margins: the loose, fluffier soil the graders push to the
   // edge holds its moisture and reads darker and browner than the packed
   // lines, with an irregular inner boundary. Reads at chase distance.
@@ -302,7 +311,7 @@ const COLOUR = /* glsl */ `{
   // The watered stadium line darkens where tyres pack it. The crew's lime
   // survives at surveyed jump shoulders, in the high parts of the grains.
   float tacky = mxSoilIndoor * onSoil * clamp( passes.z * 1.2 + mxPreparedGroove * 0.6, 0.0, 1.0 );
-  diffuseColor.rgb *= 1.0 - tacky * 0.24;
+  diffuseColor.rgb *= 1.0 - tacky * 0.14;
   float workedShoulder = smoothstep(0.38,0.88,max(vMxCourseWear.x,vMxCourseWear.y*0.78));
   float markWidth = 0.055 + 0.075*broken;
   float edgeMark = abs(abs(vMxCourse.x) - (halfWidth-0.30 + 0.21*(broad-0.5)));
@@ -326,11 +335,8 @@ const NORMAL = /* glsl */ `{
   normal = normalize( mix( normal, nonPerturbedNormal, mxPreparedPacked * 0.36 ) );
   vec3 dpdx = dFdx( -vViewPosition );
   vec3 dpdy = dFdy( -vViewPosition );
-  vec3 r1 = cross( dpdy, normal ), r2 = cross( normal, dpdx );
-  float determinant = dot( dpdx, r1 );
-  vec3 gradient = sign( determinant ) *
-    ( dFdx( mxPreparedRelief ) * r1 + dFdy( mxPreparedRelief ) * r2 );
-  normal = normalize( max( abs( determinant ), 1e-8 ) * normal - gradient );
+  normal = mxReliefNormal( normal, nonPerturbedNormal, dpdx, dpdy,
+    vec2( dFdx( mxPreparedRelief ), dFdy( mxPreparedRelief ) ), 0.47 );
 }`;
 
 /** Adds directional rake and tread marks without geometry displacement or
@@ -352,7 +358,7 @@ export function installMxSoilDetail(
     injectDeclarations(
       shader,
       'common',
-      'attribute vec4 mxCourse;\nattribute float mxCourseWidth;\nattribute vec4 mxCourseWear;\nattribute vec3 mxSoilTopo;\nvarying vec4 vMxCourse;\nvarying float vMxCourseWidth;\nvarying vec4 vMxCourseWear;\nvarying float vMxSoilTopo;',
+      'attribute vec4 mxCourse;\nattribute float mxCourseWidth;\nattribute vec4 mxCourseWear;\nattribute vec4 mxSoilTopo;\nvarying float vMxFlow;\nvarying vec4 vMxCourse;\nvarying float vMxCourseWidth;\nvarying vec4 vMxCourseWear;\nvarying float vMxSoilTopo;',
       'vertex',
     );
     injectAfter(
@@ -362,6 +368,7 @@ export function installMxSoilDetail(
 vMxCourseWidth = mxCourseWidth;
 vMxCourseWear = mxCourseWear;
 vMxSoilTopo = mxSoilTopo.x;
+vMxFlow = mxSoilTopo.y;
 // Presentation drainage: water runs off crests and lips and lingers in
 // hollows and at berm feet. Every wetness consumer clamps the sum.
 vApexSoil.x += ( max( mxSoilTopo.x, 0.0 ) * 0.16 - max( -mxSoilTopo.x, 0.0 ) * 0.22 )

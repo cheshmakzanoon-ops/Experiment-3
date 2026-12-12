@@ -15,7 +15,7 @@ import {
  * shift and limiter speeds): a race dash (gear, speed, shift lights, rev bar,
  * lap clock, delta, tyre temperatures), a road binnacle (tachometer and
  * speedometer dials with a gear readout), or a compact wheel display. */
-export type DisplayKind = 'race' | 'road' | 'wheel';
+export type DisplayKind = 'race' | 'road' | 'wheel' | 'electric';
 export interface EngineScale {
   idleRPM: number;
   shiftRPM: number;
@@ -55,6 +55,82 @@ const LIGHT_COLOURS = [
   '#ff4a3d',
   '#4aa3ff',
 ];
+
+/** The single-reduction road car uses the shared energy-mass proxy.
+ * Only display measured pedal travel, motor speed and accelerations here.
+ * The Formula battery and hybrid recovery channels do not apply to it. */
+export function electricReadout(frame: Float32Array, base: number, engine: EngineScale) {
+  const gear = Math.round(frame[base + F.GEAR]);
+  const read = (field: number) => {
+    const v = frame[base + field];
+    return Number.isFinite(v) ? v : 0;
+  };
+  const lateral = read(F.G_LAT), forward = read(F.G_LONG);
+  return {
+    direction: gear < 0 ? 'R' : gear > 0 ? 'D' : 'N',
+    speed: Math.round(Math.abs(read(F.SPEED)) * 3.6),
+    motor: clamp(Math.abs(read(F.RPM)) / Math.max(1, engine.limiterRPM), 0, 1),
+    brake: clamp(read(F.BRAKE), 0, 1),
+    pedal: clamp(read(F.THROTTLE), 0, 1),
+    lateral, forward, load: Math.hypot(lateral, forward),
+  };
+}
+
+function drawElectricDisplay(
+  c: CanvasRenderingContext2D,
+  frame: Float32Array,
+  base: number,
+  engine: EngineScale,
+) {
+  const v = electricReadout(frame, base, engine);
+  const cyan = '#64e9ff', silver = '#d8e7ee', muted = '#8098a5', dial = '#28414c';
+  c.textAlign = 'center';
+  const text = (s: string, x: number, y: number, size: number, colour: string) => {
+    c.fillStyle = colour;
+    c.font = `600 ${size}px ${FONT}`;
+    c.fillText(s, x, y);
+  };
+  const arc = (x: number, y: number, r: number, a: number, b: number, w: number, colour: string) => {
+    c.beginPath();
+    c.strokeStyle = colour;
+    c.lineWidth = w;
+    c.arc(x, y, r, a, b);
+    c.stroke();
+  };
+  // Motor-speed arch, with ten calibrated sectors and two live pedal bars.
+  const start = Math.PI * 0.8, span = Math.PI * 1.4;
+  arc(256, 138, 105, start, start + span, 2, dial);
+  for (let i = 0; i < 40; i++) {
+    const a = start + (i / 40) * span;
+    const tint = (i + 0.5) / 40 <= v.motor ? i >= 37 ? '#ff7749' : cyan : dial;
+    arc(256, 138, 96, a, a + span * 0.019, i % 4 === 0 ? 11 : 6, tint);
+  }
+  text(v.direction, 256, 79, 26, cyan);
+  text(String(v.speed), 256, 137, 76, '#f8fcff');
+  text('KM/H', 256, 187, 19, silver);
+  text('E H  -  3', 256, 223, 18, muted);
+  for (const [x, fraction, label, colour] of [
+    [42, v.brake, 'BRK', '#ff8559'],
+    [97, v.pedal, 'ACC', cyan],
+  ] as const) {
+    c.fillStyle = dial;
+    c.fillRect(x - 9, 58, 18, 116);
+    c.fillStyle = colour;
+    c.fillRect(x - 9, 174 - fraction * 116, 18, fraction * 116);
+    text(label, x, 195, 16, silver);
+  }
+  const x = 440, y = 119;
+  c.fillStyle = dial;
+  c.fillRect(x - 50, y - 1, 100, 2);
+  c.fillRect(x - 1, y - 50, 2, 100);
+  for (const r of [24, 48]) arc(x, y, r, 0, 2 * Math.PI, 2, muted);
+  const scale = 48 / Math.max(1.5, v.load);
+  c.fillStyle = cyan;
+  c.beginPath();
+  c.arc(x - v.lateral * scale, y - v.forward * scale, 6, 0, 2 * Math.PI);
+  c.fill();
+  text(v.load.toFixed(2) + ' G', x, 195, 18, silver);
+}
 /** Draw the instruments on a 512 x 256 canvas. */
 export function drawCabinDisplay(
   c: CanvasRenderingContext2D,
@@ -63,10 +139,11 @@ export function drawCabinDisplay(
   kind: DisplayKind,
   engine: EngineScale,
 ) {
-  const v = cabinReadout(frame, base, engine);
   c.fillStyle = '#030406';
   c.fillRect(0, 0, 512, 256);
   c.textBaseline = 'middle';
+  if (kind === 'electric') return drawElectricDisplay(c, frame, base, engine);
+  const v = cabinReadout(frame, base, engine);
   if (kind === 'road') {
     // Dual calibrated 270-degree sweeps. Keep numerals and readouts inside
     // the physical bezel, with short minor divisions and a separate red arc.
@@ -78,7 +155,7 @@ export function drawCabinDisplay(
       readout: string,
       red = Infinity,
     ) => {
-      const divisions = 8;
+      const divisions = limit <= 12 ? limit : 8;
       const angle = (fraction: number) => Math.PI * (0.75 + 1.5 * fraction);
       const fraction = clamp(value / limit, 0, 1);
       c.textAlign = 'center';
@@ -113,7 +190,7 @@ export function drawCabinDisplay(
         if (major) {
           c.fillStyle = c.strokeStyle;
           c.font = `600 15px ${FONT}`;
-          c.fillText(String(t * limit), cx + x * 72, 128 + y * 72);
+          c.fillText(String(Math.round(t * limit)), cx + x * 72, 128 + y * 72);
         }
       }
       const a = angle(fraction);
@@ -130,7 +207,7 @@ export function drawCabinDisplay(
       c.font = `bold 43px ${FONT}`;
       c.fillText(readout, cx, 129, 94);
     };
-    const rpmLimit = Math.max(8, Math.ceil(engine.limiterRPM / 8000) * 8);
+    const rpmLimit = Math.max(5, Math.ceil(engine.limiterRPM / 1000));
     dial(128, v.rpm / 1000, rpmLimit, 'RPM × 1000', v.gear, engine.shiftRPM / 1000);
     dial(384, v.speed, 320, 'KM/H', String(v.speed));
     return;

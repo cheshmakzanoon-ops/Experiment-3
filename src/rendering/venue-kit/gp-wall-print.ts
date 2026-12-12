@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { canvasTexture } from '../geometry.ts';
-import { drawWordmark, fitHeight } from '../studio/brand-atlas.ts';
+import { PANEL_PRINT_GLSL } from '../studio/panel-print.ts';
+import { BRAND_ART, drawMark } from '../studio/brand-atlas.ts';
 import { chainShaderHook, injectAfter, injectDeclarations } from '../studio/shader-hooks.ts';
 
 /** Printed advertising boards on GP venue walls (REF_018/031/037/056: the
@@ -25,20 +26,27 @@ function boardAtlas() {
   }
   const texture = canvasTexture(2048, 512, (c) => {
     BOARDS.forEach(([name, ground, ink], b) => {
-      const top = (3 - b) * 128,
-        style = { weight: 0.2, width: 0.9, tracking: 0.14, slant: 0.12, corner: 0.08 };
+      const top = (3 - b) * 128;
+      // The 16:1 atlas row maps to a 10.26:1 physical sheet. Compose in
+      // 128 px per board height so circles and lettering keep their aspect.
+      const repeat = (GP_WALL_BOARD.length / 2) * 128 / GP_WALL_BOARD.height;
+      const art = { ...BRAND_ART[name], ink, fill: '#faf6ee' };
       c.fillStyle = ground;
       c.fillRect(0, top, 2048, 128);
+      c.save();
+      c.translate(0, top);
+      c.scale(1024 / repeat, 1);
       c.fillStyle = ink;
-      c.fillRect(0, top + 6, 2048, 4);
-      c.fillRect(0, top + 118, 2048, 4);
-      c.strokeStyle = ink;
-      // Two repeats per board, as boards are read at speed from either end.
-      for (const x of [512, 1536])
-        drawWordmark(c, name, x, top + 64 - 30, fitHeight(name, 820, 60, style), style);
+      // Separate the wet splash line from the cap box. Use the house
+      // wordmark twice, with the full em height below the upper return.
+      c.fillRect(0, 7, 2*repeat, b === 2 ? 5 : 2.5);
+      c.fillRect(0, 118, 2*repeat, 2.5);
+      for (const x of [0,repeat]) drawMark(c,art,x+6,10,repeat-12,108);
+      c.restore();
     });
   });
   texture.wrapS = T.RepeatWrapping;
+  texture.anisotropy = 16;
   texture.userData.textureBudgetScale = 2;
   return texture;
 }
@@ -49,14 +57,14 @@ export function installGpWallPrint(material: T.MeshStandardMaterial) {
   const atlas = boardAtlas();
   material.userData.gpWallPrint = atlas;
   material.addEventListener('dispose', () => atlas.dispose());
-  return chainShaderHook(material, 'gp-wall-print-v1', (shader) => {
+  return chainShaderHook(material, 'gp-wall-print-v3', (shader) => {
     shader.uniforms.gpWallBoards = { value: atlas };
     injectDeclarations(shader, 'common', 'varying vec2 vGpWallMetres;', 'vertex');
     injectAfter(shader, 'begin_vertex', 'vGpWallMetres = uv * 5.;', 'vertex');
     injectDeclarations(
       shader,
       'common',
-      'uniform sampler2D gpWallBoards;\nvarying vec2 vGpWallMetres;',
+      'uniform sampler2D gpWallBoards;\nvarying vec2 vGpWallMetres;\n'+PANEL_PRINT_GLSL,
       'fragment',
     );
     const b = GP_WALL_BOARD,
@@ -68,14 +76,26 @@ export function installGpWallPrint(material: T.MeshStandardMaterial) {
   float along = vGpWallMetres.x / ${pitch};
   float board = floor(along);
   float local = fract(along) * ${pitch};
-  float row = floor(fract(sin(board * 12.9898 + 4.1) * 43758.5453) * 4.);
+  // A partner occupies a run of three full boards. Uniform spacing
+  // between sheets keeps the print register continuous past zero metres.
+  float run = floor(board / 3.);
+  float row = mod(run + 1. + 2. * floor(run / 7.), 4.);
   vec2 boardUv = vec2(local / ${b.length.toFixed(1)}, (vGpWallMetres.y - ${b.base.toFixed(2)}) / ${b.height.toFixed(2)});
   float covered = step(local, ${b.length.toFixed(1)}) * step(0., boardUv.y) * step(boardUv.y, 1.);
-  vec4 print = texture2D(gpWallBoards, vec2(boardUv.x, (row + clamp(boardUv.y, 0., 1.)) / 4.));
+  // Derivatives across a row change must follow the wall, not the
+  // discontinuous jump through the atlas, especially down the straight.
+  vec2 printScale=vec2(1./${b.length.toFixed(1)},.25/${b.height.toFixed(2)});
+  vec2 atlasUv=vec2(boardUv.x,(row+clamp(boardUv.y,.022,.978))/4.);
+  vec4 print=textureGrad(gpWallBoards,atlasUv,dFdx(vGpWallMetres)*printScale*.86,dFdy(vGpWallMetres)*printScale*.86);
+  vec2 p=vec2(vGpWallMetres.x,vGpWallMetres.y-${b.base.toFixed(2)});
+  // Use the continuous pitch so physical edge returns line up with the gap.
+  apexPanelPrint(p,vec2(${pitch},${b.height.toFixed(2)}),covered,print.rgb);
   // Printed vinyl over concrete: slightly darker where the plinth splashes it.
   diffuseColor.rgb = mix(diffuseColor.rgb, print.rgb * (.86 + .14 * smoothstep(.0, .3, boardUv.y)), covered);
 }`,
       'fragment',
     );
+    injectAfter(shader,'normal_fragment_maps','normal=apexPanelNormal(normal,-vViewPosition,panelHeight);','fragment');
+    injectAfter(shader,'roughnessmap_fragment','roughnessFactor=clamp(roughnessFactor+panelGloss,.29,1.);','fragment');
   });
 }

@@ -10,14 +10,17 @@ import { gpBodyTargets, type GpRiderBodyState } from './gp-rider-posture.ts';
 export const GP_RIDER_BODY_SPRINGS = Object.freeze({
   sitUp: [10, 0.72],
   surge: [8, 0.38],
-  sway: [9, 0.62],
+  sway: [9, .72],
   plant: [7, 1],
   compression: [23, 0.78],
   crossLoad: [15, .68],
   legLift: [14, .93],
+  cornerBank: [16, .91],
+  headPitch: [14, .76],
+  brakeCover: [38, .91],
 } as const);
-const CHANNELS = ['sitUp', 'surge', 'sway', 'plant', 'compression', 'crossLoad', 'legLift'] as const;
-type Channel = (typeof CHANNELS)[number];
+type Channel = keyof typeof GP_RIDER_BODY_SPRINGS;
+const CHANNELS = Object.keys(GP_RIDER_BODY_SPRINGS) as Channel[];
 /** Integration step bound and the longest gap treated as continuous motion. */
 const MAX_STEP = 1 / 240;
 export const GP_RIDER_BODY_MAX_GAP = 0.5;
@@ -25,6 +28,7 @@ export const GP_RIDER_BODY_MAX_GAP = 0.5;
 const scratchPose: RiderPose = { lean: 0, offset: 0, tuck: 0, braking: 0, steer: 0 };
 function targetsAt(frame: Float32Array, car: number, out: GpRiderBodyState) {
   scratchPose.braking = frame[car + F.BRAKE];
+  scratchPose.throttle = frame[car + F.THROTTLE];
   scratchPose.speed = frame[car + F.SPEED];
   scratchPose.gLong = frame[car + F.G_LONG];
   scratchPose.lateralG = frame[car + F.G_LAT];
@@ -41,6 +45,7 @@ function targetsAt(frame: Float32Array, car: number, out: GpRiderBodyState) {
 }
 const blank = (): Required<GpRiderBodyState> => ({
   sitUp: 0, surge: 0, sway: 0, plant: 0, compression: 0, crossLoad: 0, legLift: 0,
+  cornerBank: 0, headPitch: 0, brakeCover: 0,
 });
 
 /** Spring-damped rider mass for one GP entrant, shared by all of its LODs.
@@ -136,7 +141,7 @@ export class GpRiderBody {
     for (let step = 1; step <= steps; step++) {
       const f = step / steps;
       for (const channel of CHANNELS) {
-        const [omega, zeta] = GP_RIDER_BODY_SPRINGS[channel as Channel],
+        const [omega, zeta] = GP_RIDER_BODY_SPRINGS[channel],
           goal = this.target[channel] + (this.next[channel] - this.target[channel]) * f;
         this.velocity[channel] +=
           (omega * omega * (goal - this.position[channel]) -
@@ -148,6 +153,7 @@ export class GpRiderBody {
     // Physical bounds of each channel (a rebound never overshoots a limit).
     this.position.sitUp = Math.min(1.1, Math.max(0, this.position.sitUp));
     this.position.plant = Math.min(1, Math.max(0, this.position.plant));
+    this.position.brakeCover = Math.min(1, Math.max(0, this.position.brakeCover));
     Object.assign(this.target, this.next);
     this.flightExtension(b, car);
     this.previousTime = this.time;

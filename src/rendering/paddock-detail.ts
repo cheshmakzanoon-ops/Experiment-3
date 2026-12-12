@@ -1,5 +1,6 @@
 import { installVenueFinish } from './venue-materials.ts';
 import * as T from 'three';
+import { dressGarage, workshopMaterial } from './garage-frontage.ts';
 import { installGlazing } from './studio/glazing.ts';
 import { box, rod } from './geometry.ts';
 
@@ -11,6 +12,7 @@ export function paddockMaterials() {
     steel: new T.MeshStandardMaterial({ color: 0x505b5d, metalness: 0.62, roughness: 0.49 }),
     cladding: new T.MeshStandardMaterial({ color: 0xcdd2ce, metalness: 0.38, roughness: 0.5 }),
     glass: new T.MeshPhysicalMaterial({ name: 'Race operations window glass' }),
+    workshop: workshopMaterial(),
     interior: new T.MeshStandardMaterial({ color: 0x303936, roughness: 0.88 }),
   };
   installGlazing(materials.glass);
@@ -66,5 +68,6 @@ export function buildGarageBay(root: T.Group, m: PaddockMaterials, id: number) {
   for (let z = -0.95; z < 1.1; z += 0.18) box(root, m.cladding, 1.82, 6.9, z, 0.035, 0.64, 0.06);
   for (const z of [-3.8, 0, 3.8]) beam(root, m.steel, [-6.5, 5.2, z], [-7.1, 5.65, z], 0.027);
 
+  dressGarage(root,m,id);
   root.userData.opening = { min: [-6.6, 0.08, -3.75], max: [6.05, 2.96, 3.75] };
 }

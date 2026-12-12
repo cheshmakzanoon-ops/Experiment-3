@@ -88,6 +88,12 @@ export class FestivalCars {
   }
   /** Rebuild on body identity, including equal-sized garage replacements.
    * Removed car materials must not stay owned by the reflection probe. */
+  detachableFor(id: number, kind: number) {
+    const catalogue = this.bodies.detachableFor(id, kind);
+    if (catalogue) return catalogue;
+    const car = this.formula.get(id);
+    return kind === 1 ? car?.frontWing : car?.rearWing;
+  }
   private refreshPaint() {
     installSpecularIBL(this.root);
     this.paintSet.clear();

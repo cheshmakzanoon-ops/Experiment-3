@@ -11,6 +11,7 @@ import {
   type Field,
 } from './sdf-mesher.ts';
 import { decimate } from './mesh-decimate.ts';
+import { spectatorArms } from './spectator-arms.ts';
 
 /** Procedural, anatomically proportioned people.
  *
@@ -505,10 +506,55 @@ function headField(wear: HeadWear, out?: HeadParts, soft = false) {
     s = smin(
       s,
       fem
-        ? ellipsoid(ax, y, z, 0, -0.098, 0.062, 0.018, 0.016, 0.018)
-        : ellipsoid(ax, y, z, 0, -0.102, 0.066, 0.022, 0.018, 0.02),
+        ? ellipsoid(ax, y, z, 0, soft ? -0.094 : -0.098, 0.062, soft ? 0.023 : 0.018, 0.016, 0.018)
+        : ellipsoid(ax, y, z, 0, soft ? -0.097 : -0.102, 0.066, soft ? 0.028 : 0.022, 0.018, 0.02),
       0.018,
     );
+    if (soft) {
+      // Broad jaw hinge running behind the cheek connects the chin to the
+      // ear. The near-vertical boundary of the old jaw hollow caught a hard
+      // edge even after smoothing. Preserve a soft submental transition.
+      s = smin(
+        s,
+        roundCone(
+          ax,
+          y,
+          z,
+          0.049,
+          -0.041,
+          -0.012,
+          0.039,
+          -0.074,
+          0.025,
+          fem ? 0.0185 : 0.023,
+          fem ? 0.0175 : 0.022,
+        ),
+        0.022,
+      );
+      s = smin(
+        s,
+        roundCone(
+          ax,
+          y,
+          z,
+          0.038,
+          -0.074,
+          0.025,
+          0.015,
+          -0.094,
+          0.058,
+          fem ? 0.0185 : 0.022,
+          fem ? 0.0165 : 0.02,
+        ),
+        0.018,
+      );
+      s = smin(s, ellipsoid(ax, y, z, 0.036, -0.04, 0.046, 0.027, 0.043, 0.031), 0.022);
+      s = smin(s, ellipsoid(ax, y, z, 0, -0.083, 0.035, 0.037, 0.022, 0.033), 0.02);
+      // Blend the temporal region into the cheek. A raised orbital rim
+      // supports the brow, with a real hollow for the eye below.
+      s = smin(s, ellipsoid(ax, y, z, 0.046, 0.014, 0.039, 0.025, 0.043, 0.031), 0.019);
+      s = smin(s, ellipsoid(ax, y, z, 0.028, 0.027, 0.076, 0.026, 0.011, 0.014), 0.013);
+    }
     // Neck into the collar, with the larynx.
     s = smin(s, roundCone(ax, y, z, 0, -0.07, -0.026, 0, -0.17, -0.03, 0.05, 0.054), 0.014);
     if (!fem) s = smin(s, ellipsoid(ax, y, z, 0, -0.118, 0.022, 0.012, 0.016, 0.012), 0.012);
@@ -521,7 +567,10 @@ function headField(wear: HeadWear, out?: HeadParts, soft = false) {
       // Relaxed upper lid: covers the top of the iris.
       s = smin(s, ellipsoid(ax, y, z, 0.031, 0.0192, 0.0828, 0.0152, 0.0066, 0.0105), 0.004);
       s = smin(s, ellipsoid(ax, y, z, 0.031, 0.0005, 0.0825, 0.014, 0.0035, 0.009), 0.004);
-    } else s = smin(s, ellipsoid(ax, y, z, 0.031, 0.0145, 0.0785, 0.015, 0.0085, 0.009), 0.007);
+    } else {
+      s = smin(s, ellipsoid(ax, y, z, 0.031, 0.0185, 0.079, 0.0155, 0.0072, 0.011), 0.006);
+      s = smin(s, ellipsoid(ax, y, z, 0.031, 0.0015, 0.078, 0.02, 0.008, 0.01), 0.01);
+    }
     // Nose: bridge, tip, alae and nostrils.
     s = smin(
       s,
@@ -534,18 +583,44 @@ function headField(wear: HeadWear, out?: HeadParts, soft = false) {
         0.09,
         0,
         -0.021,
-        fem ? 0.104 : 0.108,
+        (fem ? 0.104 : 0.108) - (soft ? 0.002 : 0),
         0.0068,
         fem ? 0.0085 : 0.0098,
       ),
       0.008,
     );
-    s = smin(s, sphere(ax, y, z, 0, -0.023, fem ? 0.1005 : 0.1045, fem ? 0.0105 : 0.0118), 0.006);
+    s = smin(
+      s,
+      sphere(
+        ax,
+        y,
+        z,
+        0,
+        -0.023,
+        (fem ? 0.1005 : 0.1045) - (soft ? 0.0015 : 0),
+        fem ? 0.0105 : 0.0118,
+      ),
+      0.006,
+    );
     s = smin(s, ellipsoid(ax, y, z, 0.0118, -0.029, 0.0965, 0.0088, 0.0074, 0.0088), 0.005);
     s = ssub(s, ellipsoid(ax, y, z, 0.0072, -0.0355, 0.1015, 0.0042, 0.0028, 0.0048), 0.002);
     // Ears with a carved concha.
-    let ear = ellipsoid(ax, y, z, 0.075, 0.002, -0.01, 0.0095, fem ? 0.026 : 0.029, 0.018);
-    ear = ssub(ear, ellipsoid(ax, y, z, 0.083, -0.002, -0.006, 0.0055, 0.016, 0.011), 0.003);
+    let ear = ellipsoid(
+      ax,
+      y,
+      z,
+      soft ? 0.078 : 0.075,
+      0.002,
+      -0.01,
+      soft ? 0.011 : 0.0095,
+      fem ? 0.026 : 0.029,
+      0.018,
+    );
+    ear = ssub(
+      ear,
+      ellipsoid(ax, y, z, soft ? 0.087 : 0.083, -0.002, -0.006, 0.0055, 0.016, 0.011),
+      0.003,
+    );
     s = smin(s, ear, 0.006);
     // Lips and the mouth line.
     const lips = Math.min(
@@ -553,8 +628,14 @@ function headField(wear: HeadWear, out?: HeadParts, soft = false) {
       ellipsoid(ax, y, z, 0, -0.0605, 0.084, 0.0165, fem ? 0.0056 : 0.0048, 0.008),
     );
     s = smin(s, lips, 0.006);
-    s = ssub(s, roundBox(ax, y, z, 0, -0.0556, 0.098, 0.0195, 0.0008, 0.012, 0.0007), 0.002);
-    const eye = sphere(ax, y, z, 0.031, 0.0105, soft ? 0.0756 : 0.0765, 0.0122);
+    if (soft) {
+      const arch =
+        0.0025 * smoothstep(0.008, 0.022, ax) - 0.0009 * Math.exp(-(((ax - 0.008) / 0.004) ** 2));
+      s = smin(s, ellipsoid(ax, y, z, 0.006, -0.05 + arch, 0.0895, 0.017, 0.0057, 0.007), 0.005);
+      s = smin(s, ellipsoid(ax, y, z, 0, -0.06 + arch, 0.0875, 0.02, 0.0056, 0.008), 0.005);
+      s = ssub(s, ellipsoid(ax, y, z, 0, -0.0556 + arch, 0.097, 0.024, 0.0017, 0.0036), 0.0015);
+    } else s = ssub(s, roundBox(ax, y, z, 0, -0.0556, 0.098, 0.0195, 0.0008, 0.012, 0.0007), 0.002);
+    const eye = sphere(ax, y, z, 0.031, 0.0105, soft ? 0.0778 : 0.0765, 0.0122);
     // Brows: a thin raised band on the brow ridge.
     const brow = roundCone(ax, y, z, 0.014, 0.029, 0.0955, 0.05, 0.031, 0.083, 0.0042, 0.003);
     // Hair: a close crop over the cranium above an irregular hairline.
@@ -952,6 +1033,11 @@ function spectatorField(
   const headParts: HeadParts = { skin: 1, hair: 1, eye: 1, lips: 1, cap: 1, headset: 1, brow: 1 };
   const headSample = headField(fem ? 'fem-bare' : 'bare', headParts, true);
   return (x: number, y: number, z: number) => {
+    if (!out && shell === 'arms') {
+      const [armL, handL] = spectatorArm(pose, -1, sh, x, y, z);
+      const [armR, handR] = spectatorArm(pose, 1, sh, x, y, z);
+      return smin(Math.min(armL, armR), Math.min(handL, handR), 0.012);
+    }
     const ax = Math.abs(x);
     // Torso (reclined slightly against the seat back), hips on the seat.
     let torso = ellipsoid(ax, y, z, 0, 0.12, -0.055, fem ? 0.165 : 0.155, 0.1, 0.12);
@@ -960,17 +1046,23 @@ function spectatorField(
     if (fem) torso = smin(torso, ellipsoid(ax, y, z, 0.055, 0.39, -0.02, 0.06, 0.055, 0.05), 0.03);
     torso = smin(
       torso,
-      roundCone(ax, y, z, 0, 0.49, -0.095, sh - 0.02, 0.485, -0.09, 0.055, 0.045),
+      roundCone(ax, y, z, 0, 0.476, -0.091, sh - 0.026, 0.471, -0.09, 0.068, 0.051),
       0.04,
     );
     // Trapezius slope into the neck and a rounded sleeve cap, not a pair of
     // raised shoulder balls beside a flat block. Rig pivots stay unchanged.
     torso = smin(
       torso,
-      roundCone(ax, y, z, 0.026, 0.524, -0.09, sh - 0.023, 0.477, -0.093, 0.027, 0.044),
+      roundCone(ax, y, z, 0.035, 0.521, -0.09, sh - 0.02, 0.476, -0.093, 0.032, 0.044),
       0.026,
     );
     torso = smin(torso, roundCone(x, y, z, 0, 0.505, -0.093, 0, 0.6, -0.085, 0.046, 0.043), 0.025);
+    // Ribcage under fabric, the collar's folded welt and a shaped shoulder
+    // extending into the articulated sleeve instead of a flat T junction.
+    torso = smin(torso, ellipsoid(ax, y, z, 0.105, 0.415, -0.076, 0.061, 0.099, 0.091), 0.024);
+    torso = smin(torso, ellipsoid(ax, y, z, sh - 0.021, 0.461, -0.088, 0.049, 0.058, 0.061), 0.019);
+    const collarDist = Math.hypot(x, (z + 0.089) * 0.96) - 0.061;
+    torso = smin(torso, Math.hypot(collarDist, y - 0.551 + 0.38 * (z + 0.089)) - 0.006, 0.004);
     // Original seated cotton drape. Millimetre-scale geometry is authored
     // once, with the same folded-arm correspondence and triangle limits.
     const clothFront = smoothstep(-0.055, 0.018, z);
@@ -987,14 +1079,21 @@ function spectatorField(
     // with ledge-free hair so the hairline is painted, never stair-stepped.
     const hy = y - 0.665,
       hz = z + 0.06;
-    headSample(x / SPECTATOR_HEAD_SCALE, hy / SPECTATOR_HEAD_SCALE, hz / SPECTATOR_HEAD_SCALE);
-    const head = Math.min(headParts.skin, headParts.eye) * SPECTATOR_HEAD_SCALE;
-    const hair = headParts.hair * SPECTATOR_HEAD_SCALE;
-    // Arms (separate shells per pose): shoulder, elbow, forearm, hand.
-    const [armL, handL] = spectatorArm(pose, -1, sh, x, y, z);
-    const [armR, handR] = spectatorArm(pose, 1, sh, x, y, z);
-    const arm = Math.min(armL, armR),
+    let head = 1,
+      hair = 1,
+      arm = 1,
+      hand = 1;
+    if (out || (y > 0.425 && ax < 0.145 && z < 0.119)) {
+      headSample(x / SPECTATOR_HEAD_SCALE, hy / SPECTATOR_HEAD_SCALE, hz / SPECTATOR_HEAD_SCALE);
+      head = Math.min(headParts.skin, headParts.eye) * SPECTATOR_HEAD_SCALE;
+      hair = headParts.hair * SPECTATOR_HEAD_SCALE;
+    }
+    if (out) {
+      const [armL, handL] = spectatorArm(pose, -1, sh, x, y, z);
+      const [armR, handR] = spectatorArm(pose, 1, sh, x, y, z);
+      arm = Math.min(armL, armR);
       hand = Math.min(handL, handR);
+    }
     // Legs: thighs on the seat, shins down, shoes on the tread.
     let thigh = roundCone(ax, y, z, 0.085, 0.1, -0.03, 0.1, 0.12, 0.36, fem ? 0.078 : 0.074, 0.055);
     thigh -=
@@ -1121,7 +1220,8 @@ function fieldOcclusion(
     const d = field(x + nx * h, y + ny * h, z + nz * h);
     occ += Math.max(0, h - d) / h / 6;
   }
-  return Math.max(0.22, Math.min(1, 1 - 1.7 * occ));
+  // Short-range cloth and skin bounce softens the contact penumbra.
+  return Math.max(0.22, Math.min(1, 1 - 1.52 * occ));
 }
 
 export function sculptSpectator(
@@ -1136,9 +1236,18 @@ export function sculptSpectator(
   const probes = (['rest', 'rest', 'rest', 'rest', 'crossed', 'drink', 'rest'] as const).map(
     (pose) => spectatorField(variant, parts, 'body', pose),
   );
+  const close = cell <= 0.006;
   // Faces and hands keep detail; the seat-hidden back gives it up first.
   const importance = (_x: number, y: number, z: number) =>
-    y > 0.55 && z > -0.04 ? faceWeight : y > 0.55 ? 2.5 : y > 0.15 && z > 0.15 ? 1.8 : 1;
+    y > 0.555 && z > -0.05
+      ? faceWeight
+      : y > 0.555
+        ? close
+          ? 4
+          : 2.5
+        : y > 0.15 && z > 0.15
+          ? 1.8
+          : 1;
   const bodyMesh = polygonise(
     field,
     [-0.3, -0.36, -0.22],
@@ -1167,8 +1276,9 @@ export function sculptSpectator(
     normals: new Float32Array(0),
     indices: new Uint32Array(0),
   };
-  const armRest = armShell('rest', 0.24);
-  const armCrossed = poses ? armShell('crossed', 0.18) : empty;
+  const bend: number[] = [];
+  const armRest = close ? spectatorArms(variant === 'b', bend) : armShell('rest', 0.24);
+  const armCrossed = poses ? armShell('crossed', close ? 0.145 : 0.18) : empty;
   const armDrink = empty; // retained slot: the drink is held in the resting hand
   const cupMesh = poses
     ? polygonise(spectatorCupField, [0.05, 0.16, 0.2], [0.16, 0.33, 0.31], 0.006, 60)
@@ -1178,7 +1288,7 @@ export function sculptSpectator(
     [-0.12, 0.66, -0.2],
     [0.12, 0.83, 0.17],
     Math.min(cell, 0.012),
-    Math.round(triangles * 0.08),
+    Math.round(triangles * (close ? 0.052 : 0.08)),
   );
   const phoneMesh = polygonise(
     spectatorPhoneField,
@@ -1347,12 +1457,22 @@ export function sculptSpectator(
         ny = mesh.normals[i * 3 + 1],
         nz = mesh.normals[i * 3 + 2];
       const pose = origin[i] === 4 ? 1 : 0;
-      // Resting arms shade the body only half as much: a third of the crowd
-      // folds them instead.
-      let ao = fieldOcclusion(occluders[pose], x, y, z, nx, ny, nz);
-      if (origin[i] === 0) ao = (ao + fieldOcclusion(bodyOnly, x, y, z, nx, ny, nz)) / 2;
+      // The close arm is a loft. Its lower-detail SDF proxy encloses entire
+      // fingers, so tracing it against that proxy would bake black palms.
+      // At each LOD only the body and seat occlude a free arm. Likewise the
+      // body receives a fraction of the arm shadow while guests cheer.
+      const movingArm = origin[i] === 3;
+      let ao = fieldOcclusion(movingArm ? bodyOnly : occluders[pose], x, y, z, nx, ny, nz);
+      if (origin[i] === 0) ao = (ao + 2 * fieldOcclusion(bodyOnly, x, y, z, nx, ny, nz)) / 3;
       const isArm = origin[i] >= 3 && origin[i] <= 5;
-      const t = isArm ? armCoordinate(armJoints[pose], x, y, z) : 0;
+      const t =
+        close && origin[i] === 3
+          ? bend[i - counts[0] - counts[1] - counts[2]]
+          : isArm
+            ? armCoordinate(armJoints[pose], x, y, z)
+            : 0;
+      // The lap often leaves the palm entirely during a gesture.
+      if (movingArm) ao += (1 - ao) * 0.58 * smoothstep(0.56, 0.91, t);
       surface.set([Math.round(ao * 255), Math.round(t * 255), variant === 'b' ? 255 : 0], i * 3);
       // Soften the shoulder seam where the separate arm shell meets the body:
       // each side's normals lean toward the other surface's near the junction,

@@ -88,6 +88,7 @@ function rendererOwner(circuit: CircuitScene) {
       'farShadow',
       'gpuTimer',
       'gpuFrames',
+      'debris',
       'motionBlur',
       'exposure',
       'weatherPresentation',

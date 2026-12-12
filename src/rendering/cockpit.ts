@@ -1,3 +1,4 @@
+import { rotaryMaterial } from './formula-instruments.ts';
 import { sculptedLoft } from './bodywork.ts';
 import { wheelGripGeometry } from './wheel-grip.ts';
 import { installManufacturingFinish } from './manufacturing.ts';
@@ -145,8 +146,9 @@ export function drawControlLegends(c: CanvasRenderingContext2D) {
     const x = 512 + (i - 1) * 0.073 * sx;
     const limit = i === 1 ? Math.PI * 0.6 : Math.PI * 0.75;
     const ticks = i === 1 ? 2 : 10;
-    c.strokeStyle = ['#d9c187', '#8bbbaa', '#d0d7d2'][i];
-    c.lineWidth = 2.8;
+    const ink = ['#f0c56f', '#6ae0b0', '#c3d4e9'][i];
+    c.strokeStyle = ink;
+    c.lineWidth = 3.2;
     for (let tick = 0; tick <= ticks; tick++) {
       const angle = -limit + (tick / ticks) * limit * 2 - Math.PI / 2;
       const r0 = tick % 5 === 0 || i === 1 ? 0.0205 : 0.022;
@@ -155,12 +157,16 @@ export function drawControlLegends(c: CanvasRenderingContext2D) {
       c.lineTo(x + Math.cos(angle) * 0.0243 * sx, cy + Math.sin(angle) * 0.0243 * sy);
       c.stroke();
     }
-    c.fillStyle = '#e1e6de';
+    // The outer corners taper at atlas y=339. Keep the whole printed
+    // range above that edge and below the true bezel ending at y=264.
+    c.fillStyle = ink;
+    c.fillRect(x - 79, 271, 158, 34);
+    c.fillStyle = '#101619';
     c.font = `700 ${COCKPIT_LEGEND_FONT_PX}px Arial`;
-    c.fillText(label, x, 314);
+    c.fillText(label, x, 289);
     c.font = '600 21px monospace';
-    c.fillStyle = '#adbbb4';
-    c.fillText(['48–68', '0 / 1 / 2', '0–100'][i], x, 351);
+    c.fillStyle = '#d5dfd8';
+    c.fillText(['48–68', '0 / 1 / 2', '0–100'][i], x, 322);
   }
 }
 function controlLegends() {
@@ -349,7 +355,7 @@ export class CockpitControls {
       new T.MeshStandardMaterial({ color: 0x131a1d, roughness: 0.91 }),
       'suede',
     );
-    const knurl = new T.MeshStandardMaterial({ color: 0x52656b, metalness: 0.45, roughness: 0.48 });
+    const knurl = rotaryMaterial();
     const marker = new T.MeshStandardMaterial({ color: 0xe2ddc6, roughness: 0.58 });
     const label = mesh(
       staticParts,

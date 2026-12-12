@@ -21,8 +21,9 @@ import { chainShaderHook, injectAfter, injectDeclarations } from './studio/shade
  *  - front endplates: indigo (the secondary) with a volt top rail and, on the
  *    outer face, the title sponsor along the plate;
  *  - rear endplates: indigo with a volt top rail, the title sponsor and a partner mark;
- *  - rear wing upper element: both partners on the top surface, in volt ink;
- *  - nothing else changes: the nose, the flank skins and the airbox keep the base scheme.
+ *  - upper blade: partner marks above and the title on the pressure face,
+ *    legible from the rear when the flap is closed;
+ *  - the driver's two-digit number on both intake shoulders.
  *
  * Marks are the fictional brand atlas (`brand-atlas.ts`), drawn into one RGBA
  * atlas sampled by planar projection in car space (the plates are flat and face
@@ -35,6 +36,8 @@ export const HERO_DECAL_RECTS = Object.freeze({
   front: Object.freeze({ x: 0, y: 0, w: 512, h: 128 }),
   rear: Object.freeze({ x: 512, y: 0, w: 512, h: 256 }),
   wing: Object.freeze({ x: 0, y: 256, w: 1024, h: 128 }),
+  rearTitle: Object.freeze({ x: 0, y: 384, w: 1024, h: 128 }),
+  number: Object.freeze({ x: 0, y: 128, w: 256, h: 128 }),
 });
 /** Car-space frame of each planar projection (m): where the plate or strip is. */
 export const HERO_DECAL_FRAMES = Object.freeze({
@@ -51,6 +54,7 @@ export interface HeroLiveryColours {
   secondary: string;
   accent: string;
   title: Brand | string;
+  number?: number;
   partners: readonly [Brand, Brand];
 }
 const inked = (art: MarkArt, ink: string, accent?: string): MarkArt => ({
@@ -81,7 +85,22 @@ function drawAtlas(context: CanvasRenderingContext2D, colours: HeroLiveryColours
       });
     }
   };
-  const { front, rear, wing } = HERO_DECAL_RECTS;
+  const { front, rear, wing, rearTitle, number } = HERO_DECAL_RECTS;
+  // The underside of the new wing presents a long, shallow face. Draw the
+  // title wider here for a full-width mark from the chase camera.
+  const style = { weight: 0.216, width: 1.48, slant: 0.27, tracking: 0.168, corner: 0.19 };
+  const size = fitHeight(colours.title, rearTitle.w * 0.84, rearTitle.h * 0.72, style);
+  context.strokeStyle = '#ffffff';
+  drawWordmark(context, colours.title, rearTitle.w / 2, rearTitle.y + rearTitle.h / 2, size, style);
+  const numberText = String(colours.number ?? 7).padStart(2, '0');
+  const numerals = { weight: 0.23, width: 0.775, tracking: 0.14, slant: 0.19 };
+  context.strokeStyle = colours.secondary;
+  drawWordmark(context, numberText, number.x + 128, number.y + 64, 84, {
+    ...numerals,
+    weight: 0.34,
+  });
+  context.strokeStyle = '#ffffff';
+  drawWordmark(context, numberText, number.x + 128, number.y + 64, 84, numerals);
   title(front);
   // Rear endplate: title in the upper half, the first partner under it.
   title({ x: rear.x, y: rear.y, w: rear.w, h: rear.h * 0.56 });
@@ -97,9 +116,9 @@ function drawAtlas(context: CanvasRenderingContext2D, colours: HeroLiveryColours
   drawMark(
     context,
     inked(BRAND_ART[colours.partners[1]], colours.accent),
-    wing.x + wing.w * 0.04,
+    wing.x + wing.w * 0.115,
     wing.y + wing.h * 0.1,
-    wing.w * 0.42,
+    wing.w * 0.345,
     wing.h * 0.8,
   );
   drawMark(
@@ -107,7 +126,7 @@ function drawAtlas(context: CanvasRenderingContext2D, colours: HeroLiveryColours
     inked(BRAND_ART[colours.partners[0]], colours.accent),
     wing.x + wing.w * 0.54,
     wing.y + wing.h * 0.1,
-    wing.w * 0.42,
+    wing.w * 0.345,
     wing.h * 0.8,
   );
   context.restore();
@@ -122,7 +141,6 @@ export const HERO_LIVERY_GLSL = `{
   float hx = abs(hp.x);
   float hFlip = hp.x >= 0.0 ? -1.0 : 1.0;
   vec3 heroPaint = diffuseColor.rgb;
-  float heroTouched = 0.0;
   // Front endplates (both faces and the edge): indigo with a volt top rail.
   float fPlate = step(2.2, hp.z) * step(0.93, hx);
   float fRail = fPlate * smoothstep(-0.135 - hpw.y, -0.135 + hpw.y, hp.y);
@@ -133,10 +151,12 @@ export const HERO_LIVERY_GLSL = `{
   float rRail = rPlate * (1.0 - smoothstep(0.012, 0.012 + hpw.y, abs(hp.y - 0.445)));
   heroPaint = mix(heroPaint, heroSecondary, rPlate);
   heroPaint = mix(heroPaint, heroAccent, rRail);
-  heroTouched = max(fPlate, rPlate);
   vec4 decal = vec4(0.0);
   // Front endplate title on the outer face; text reads forward on the car's left, reversed side kept legible.
   vec2 fUv = vec2((hp.z - ${F.front.z0.toFixed(3)}) / ${(F.front.z1 - F.front.z0).toFixed(3)}, (hp.y - ${F.front.y0.toFixed(3)}) / ${(F.front.y1 - F.front.y0).toFixed(3)});
+  // The top of each plate falls steeply toward the leading edge. Fit
+  // the baseline to that slope so even the first and last letters clear.
+  fUv.y=.5+(hp.y+.243+.106*(hp.z-2.48))/.128;
   fUv.x = hFlip > 0.0 ? fUv.x : 1.0 - fUv.x;
   float outward = step(0.7, vHeroN.x * (hp.x >= 0.0 ? 1.0 : -1.0));
   float fIn = outward * step(2.2, hp.z) * step(${F.front.xOuter.toFixed(3)}, hx) * step(0.0, fUv.x) * step(fUv.x, 1.0) * step(0.0, fUv.y) * step(fUv.y, 1.0);
@@ -149,12 +169,39 @@ export const HERO_LIVERY_GLSL = `{
   vec4 rRect = ${rectUv(HERO_DECAL_RECTS.rear)};
   vec4 rTex = texture2D(heroDecals, rRect.xy + rUv * rRect.zw);
   decal = mix(decal, rTex, rIn);
-  // Rear wing upper element, from above: x across, text reads from behind the car.
-  vec2 wUv = vec2((${F.wing.x1.toFixed(3)} - hp.x) / ${(F.wing.x1 - F.wing.x0).toFixed(3)}, (hp.z - ${F.wing.z0.toFixed(3)}) / ${(F.wing.z1 - F.wing.z0).toFixed(3)});
-  float wIn = step(0.5, vHeroN.y) * step(${F.wing.y0.toFixed(3)}, hp.y) * step(hp.y, ${F.wing.y1.toFixed(3)}) * step(hx, ${F.wing.x1.toFixed(3)}) * step(0.0, wUv.x) * step(wUv.x, 1.0) * step(0.0, wUv.y) * step(wUv.y, 1.0);
-  vec4 wRect = ${rectUv(HERO_DECAL_RECTS.wing)};
+  // Follow the cambered wing's two distinct print faces. The title
+  // baseline follows the spanwise rise of the pressure face. Its optical
+  // height includes the slope of the closed blade, in car coordinates.
+  float span2 = hp.x*hp.x/(.82*.82);
+  float top = step(0.5, vHeroN.y);
+  float face = step(vHeroN.y,-.18);
+  float blade = step(.509,hp.y)*step(hp.y,.69)*step(hx,.821)*step(-2.295,hp.z)*step(hp.z,-1.995);
+  float nameplate = blade*face;
+  float titleHeight = (hp.y+.184*(hp.z+2.15)-(.537+.034*span2)) / max(.105-.059*span2,.04);
+  vec2 wUv = vec2((${F.wing.x1.toFixed(3)}-hp.x)/${(F.wing.x1 - F.wing.x0).toFixed(3)}, mix(titleHeight,(hp.z - ${F.wing.z0.toFixed(3)}) / ${(F.wing.z1 - F.wing.z0).toFixed(3)},top));
+  float wIn = blade*(face+top)*step(0.,wUv.x)*step(wUv.x,1.)*step(0.,wUv.y)*step(wUv.y,1.);
+  vec4 wRect = mix(${rectUv(HERO_DECAL_RECTS.rearTitle)},${rectUv(HERO_DECAL_RECTS.wing)},top);
   vec4 wTex = texture2D(heroDecals, wRect.xy + wUv * wRect.zw);
+  heroPaint=mix(heroPaint,heroSecondary,nameplate*.52);
+  // Matched end stripes and the small gap between them follow both
+  // blade faces, including during hydraulic actuation.
+  float swipe=hx+.26*(hp.z+2.15);
+  float band=smoothstep(.60-hpw.x,.60+hpw.x,swipe)*
+     (1.-smoothstep(.638-hpw.x,.638+hpw.x,swipe)+smoothstep(.667-hpw.x,.667+hpw.x,swipe));
+  heroPaint=mix(heroPaint,heroAccent,blade*band);
   decal = mix(decal, wTex, wIn);
+  // Intake shoulders. The airbox is narrower than the engine fairing,
+  // so the plate is signed by the normal and clipped at the rear bulkhead.
+  vec2 numberUv=vec2((hp.z+.948)/.406,(hp.y-.229)/.184);
+  numberUv.x=hFlip>0.?numberUv.x:1.-numberUv.x;
+  float numberIn=step(.32,abs(vHeroN.x))*step(.07,hx)*step(hx,.27)*
+      step(0.,numberUv.x)*step(numberUv.x,1.)*step(0.,numberUv.y)*step(numberUv.y,1.);
+  float square=abs(numberUv.x-.5-.12*(numberUv.y-.5));
+  float panel=numberIn*(1.-smoothstep(.421,.444,square));
+  heroPaint=mix(heroPaint,heroSecondary,panel);
+  vec4 numberRect=${rectUv(HERO_DECAL_RECTS.number)};
+  vec4 numberTex=texture2D(heroDecals,numberRect.xy+numberUv*numberRect.zw);
+  decal=mix(decal,numberTex,numberIn);
   heroPaint = mix(heroPaint, decal.rgb, decal.a);
   diffuseColor.rgb = heroPaint;
 }`;
@@ -214,4 +261,59 @@ export class HeroLivery {
     this.uniforms.heroDecals.value = null;
     this.texture.dispose();
   }
+}
+
+/** A rival's tag reuses the existing opaque nose plaque, including the
+ * entry number and individual team colours. Keep it on all three wing
+ * representations and on the outer side of the two rear endplates. */
+export function installRivalBadges(paint: T.MeshPhysicalMaterial, identity: T.CanvasTexture) {
+  chainShaderHook(paint, 'formula-grid-badges-v1', (shader) => {
+    shader.uniforms.gridIdentity = { value: identity };
+    injectDeclarations(shader, 'common', 'varying vec3 vGridNormal;', 'vertex');
+    injectAfter(shader, 'begin_vertex', 'vGridNormal=normal;', 'vertex');
+    injectDeclarations(
+      shader,
+      'common',
+      'uniform sampler2D gridIdentity; varying vec3 vGridNormal;',
+      'fragment',
+    );
+    injectAfter(
+      shader,
+      'color_fragment',
+      `{
+      vec3 p=vPaintPosition;
+      float span2=p.x*p.x/(.82*.82);
+      float titleHeight=(p.y+.184*(p.z+2.15)-(.537+.034*span2))/max(.105-.059*span2,.04);
+      // Keep the same vertical scale on foreshortened and longer names.
+      vec2 bladeUV=vec2(.5-p.x/1.21,.5+.53*(titleHeight-.5));
+      float flap=step(p.z,-2.027)*step(-2.292,p.z)*step(.512,p.y)*
+        step(vGridNormal.y,-.18)*step(abs(bladeUV.x-.5),.5)*step(abs(titleHeight-.5),.5);
+      vec2 sideUV=vec2(.5-sign(p.x)*(p.z+2.074)/.42,.5+(p.y-.336)/.24);
+      float sideTag=step(.82,abs(p.x))*step(.73,vGridNormal.x*sign(p.x))*
+        step(abs(sideUV.x-.5),.5)*step(abs(sideUV.y-.5),.36);
+      vec3 pressureTag=texture2D(gridIdentity,bladeUV).rgb;
+      vec3 outerTag=texture2D(gridIdentity,sideUV).rgb;
+      diffuseColor.rgb=mix(mix(diffuseColor.rgb,pressureTag,flap),outerTag,sideTag);
+    }`,
+      'fragment',
+    );
+  });
+}
+
+/** Printed ink under clearcoat is dielectric even over a metallic base.
+ * Keep the flake response on the coloured panels, and soften the lobe on
+ * screen-printed light markings without adding light or a second layer. */
+export function installPrintFinish(paint: T.MeshPhysicalMaterial) {
+  chainShaderHook(paint, 'formula-transfer-ink-v1', (shader) => {
+    injectAfter(
+      shader,
+      'metalnessmap_fragment',
+      `{
+      float whiteInk=smoothstep(.32,.76,min(min(diffuseColor.r,diffuseColor.g),diffuseColor.b));
+      metalnessFactor*=1.-whiteInk;
+      roughnessFactor=mix(roughnessFactor,max(roughnessFactor,.29),whiteInk);
+    }`,
+      'fragment',
+    );
+  });
 }

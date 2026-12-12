@@ -327,7 +327,7 @@ export function buildGrandstand(
   // preserve the exact seat order for the hands in the single flag draw.
   const gpAudience = !!track.gpEdges;
   const formulaSeats = !track.circuit.offroad && track.circuit.drsZones.length > 0;
-  const flagBearers: T.InstancedMesh[] = [];
+  const flagBearers: CrowdCluster[] = [];
   const chunkSize = hero ? 64 : 128;
   for (let offset = 0; offset < spectators.length; offset += chunkSize) {
     const cluster = new CrowdCluster(
@@ -342,7 +342,7 @@ export function buildGrandstand(
       track.circuit.id === 'valley-ridge-mx' ? side : 0,
     );
     peopleRoot.add(cluster.root);
-    flagBearers.push(cluster.levels[0]);
+    flagBearers.push(cluster);
     clusters?.push(cluster);
   }
   const held = !track.circuit.offroad;

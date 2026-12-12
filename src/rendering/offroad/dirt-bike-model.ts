@@ -30,6 +30,7 @@ import { motocrossRim, motocrossRimFittings, motocrossWheelHub, motocrossWheelSp
 import { installMotocrossMetalFinish, installMxRotorFinish } from './motocross-metal-finish.ts';
 import {
   bindMotocrossTyre,
+  MX_WHEEL_SHUTTER_HZ,
   installMotocrossTyreFinish,
   type MotocrossTyreFinish,
 } from './motocross-tyre-finish.ts';
@@ -54,6 +55,7 @@ import {
 import { addMotocrossHandguards } from './motocross-handguard.ts';
 import { MotocrossShockLinkage } from './motocross-shock-linkage.ts';
 import { applyMxAssemblyOcclusion } from './mx-assembly-occlusion.ts';
+import { mxCradleRail, mxSumpFasteners, mxSumpReturn } from './mx-engine-cradle.ts';
 import { mxCrossbarPad } from './motocross-bar-pad.ts';
 import { mxFenderLoad, prepareMxFenderFlex } from './mx-fender-flex.ts';
 import { MX_SILENCER_MOUNT, mxSilencerHanger, mxSilencerSleeve } from './mx-silencer.ts';
@@ -272,10 +274,10 @@ export class DirtBikeModel {
       detail === 'far'
         ? this.m.aluminium
         : new T.MeshPhysicalMaterial({
-            color: 0xc3c6c8,
-            metalness: 1,
-            roughness: 0.27,
-            anisotropy: 0.65,
+            color: 0xa6abad,
+            metalness: 0.92,
+            roughness: 0.34,
+            anisotropy: 0.54,
             clearcoat: 0.12,
             clearcoatRoughness: 0.18,
             name: 'Motocross brushed aluminium frame and swingarm',
@@ -690,6 +692,21 @@ export class DirtBikeModel {
     };
     this.frontFender = add(this.steer, kitFender(true), shroudMaterial, 0, -0.04, OFFSET);
     this.frontFender.name = 'Motocross front mudguard';
+    // The flat land is 65 mm below the lower clamp. Two packed channels
+    // tie the blade to the underside of the bridge, clear of both tubes.
+    for (const sign of [-1, 1]) {
+      const x = sign * 0.024;
+      add(this.steer, new T.BoxGeometry(0.016, 0.05, 0.057), dark,
+        x, -0.041, OFFSET - 0.009).name = 'Motocross fork blade spacer';
+      if (detail === 'high') {
+        add(this.steer, new T.BoxGeometry(0.026, 0.006, 0.062), this.m.aluminium,
+          x, -0.062, OFFSET - 0.009).name = 'Motocross guard foot';
+        for (const end of [-1, 1]) {
+          add(this.steer, new T.CylinderGeometry(0.006, 0.006, 0.006, 6), this.m.steel,
+            x, -0.07, OFFSET - 0.009 + end * 0.019).name = 'Motocross guard screw';
+        }
+      }
+    }
     // Lower legs (stanchions and axle lugs) slide with the recorded compression.
     this.steer.add(this.forkLower);
     this.forkLower.name = 'Motocross sliding fork lowers';
@@ -777,22 +794,23 @@ export class DirtBikeModel {
       );
       add(
         this.sprung,
-        tube(
-          [
-            [side * 0.065, head.y - 0.06, head.z - 0.03],
-            [side * 0.11, -0.28, 0.19],
-            [side * 0.12, -0.5, 0.07],
-            [side * 0.1, -0.51, -0.17],
-            [side * 0.11, -0.33, -0.2],
-          ],
-          lightFrame ? 0.014 : 0.018,
-          // Smooth bends and round sections up close: the brushed alloy's
-          // streaked highlight otherwise shows every facet of the cradle.
-          detail === 'high' ? (supermoto ? 56 : 37) : 12,
-          detail === 'high' ? 12 : 8,
-        ),
+        mxCradleRail(side, head, lightFrame, detail),
         lightFrame ? primary : brushedAlloy,
-      );
+      ).name = lightFrame ? 'Motocross steel cradle rail' : 'Motocross swaged alloy cradle rail';
+      if (detail !== 'far') {
+        add(this.sprung, mxSumpReturn(side, detail), this.m.dark).name =
+          'Motocross vented sump return';
+        if (detail === 'high') {
+          for (const p of mxSumpFasteners(side)) {
+            const flange = add(this.sprung, new T.CylinderGeometry(0.009, 0.009, 0.005, 8),
+              this.m.steel, p.x, p.y, p.z);
+            flange.rotation.z = Math.PI / 2;
+            const head = add(this.sprung, new T.CylinderGeometry(0.005, 0.005, 0.005, 6),
+              this.m.aluminium, p.x + side * 0.0035, p.y, p.z);
+            head.rotation.z = Math.PI / 2;
+          }
+        }
+      }
     }
     add(
       this.sprung,
@@ -1181,7 +1199,10 @@ export class DirtBikeModel {
     // must not change its extension or produce another chassis displacement.
     this.forkLower.position.y = this.axles.lowerY(fork);
     if (this.forkSeal) this.forkSeal.value[1] = MX_WIPER_Y - this.forkLower.position.y;
-    if (this.detail !== 'far') this.m.wheelExposure.update(v.frontOmega, v.rearOmega);
+    if (this.detail !== 'far') this.m.wheelExposure.update(
+      v.frontOmega, v.rearOmega,
+      this.definition.classId === 'motocross' ? MX_WHEEL_SHUTTER_HZ : 180,
+    );
     this.frontSpin.rotation.x = v.frontRotation;
     this.rearSpin.rotation.x = v.rearRotation;
     // Pit service wheel exchange (see BikeModel.pose).
@@ -1303,6 +1324,12 @@ export class DirtBikeModel {
         motocrossRace: this.definition.classId === 'motocross',
         mxBottoming: v.mxBottoming,
         mxFlightTime: v.mxFlightTime,
+        mxVerticalSpeed: v.mxVerticalSpeed,
+        mxPitchRate: v.mxPitchRate,
+        mxYawRate: v.mxYawRate,
+        mxStrokeRate: v.mxStrokeRate,
+        mxLateralSupport: ((v.mxFrontLateral ?? 0) + (v.mxRearLateral ?? 0)) /
+          Math.max(380, frontLoad + rearLoad),
         mxJerseyAir: v.mxJerseyAir,
       });
     }

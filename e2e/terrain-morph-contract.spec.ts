@@ -103,7 +103,8 @@ test('Festival native geomorph agrees across material, normal, depth and far-sha
   for (const cleanup of report.cleanups) {
     expect(cleanup.geometriesDisposed).toBe(cleanup.geometries);
     expect(cleanup.materialDisposals).toBe(1);
-    expect(cleanup.listenersRemoved).toBe(1);
+    expect(cleanup.listeners.registered).toEqual(['error', 'message', 'messageerror']);
+    expect(cleanup.listeners.retained).toEqual([]);
     expect(cleanup.children).toBe(0);
     expect(cleanup.resident).toBe(0);
     expect(cleanup.totalRequests).toBeGreaterThan(0);

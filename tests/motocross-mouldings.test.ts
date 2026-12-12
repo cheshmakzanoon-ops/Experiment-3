@@ -231,6 +231,11 @@ describe('motocross formed bodywork', () => {
             expect(front.point.z - back.point.z).toBeCloseTo(0.0032, 5);
             expect(front.face!.normal.z).toBeGreaterThan(0.7);
             expect(back.face!.normal.z).toBeLessThan(-0.7);
+            // The two moulded faces address different ink. The inside
+            // has its own narrow liner beyond the unprinted return.
+            expect(front.uv!.y).toBeGreaterThan(32 / 512);
+            expect(back.uv!.y).toBeLessThan(32 / 512);
+            expect(back.uv!.x).toBeGreaterThan(924 / 1024);
             expect(view.cast(new T.Vector3(side * 0.18, 0, -1), forward)).toHaveLength(0);
             for (const u of [0.32, 0.72]) {
               const x = side * (0.214 + 0.232 * u);

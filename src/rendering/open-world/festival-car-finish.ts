@@ -101,6 +101,7 @@ interface FinishUniforms {
   festivalWorldToCar: T.IUniform<T.Matrix4>;
   festivalWipeShape: T.IUniform<T.Vector4>;
   festivalWipeMotion: T.IUniform<T.Vector4>;
+  festivalWipeCurvature: T.IUniform<number>;
 }
 type FinishRole = 'paint' | 'glass';
 
@@ -111,6 +112,7 @@ uniform vec2 festivalCarMotion;
 uniform vec4 festivalCarShape;
 uniform vec4 festivalWipeShape;
 uniform vec4 festivalWipeMotion;
+uniform float festivalWipeCurvature;
 float festivalCarWater = 0.0;
 float festivalCarGrime = 0.0;
 float festivalCarRelief = 0.0;
@@ -155,7 +157,8 @@ function surfaceGlsl(glass: boolean) {
       ? `// Opposed blades clear exactly the annuli they pass over. Elapsed time
   // since the outward or return passage controls how quickly the pane rewets.
   if (festivalWipeShape.w > 0.0 && festivalWipeMotion.z < 6.0) {
-    vec2 sweep = vec2(abs(p.x) - festivalWipeShape.x, (festivalWipeShape.y - p.z) / festivalWipeShape.z);
+    float bow = festivalWipeCurvature * (p.x*p.x - festivalWipeShape.x*festivalWipeShape.x);
+    vec2 sweep = vec2(abs(p.x) - festivalWipeShape.x, (festivalWipeShape.y - p.z - bow) / festivalWipeShape.z);
     float ang = atan(sweep.y, sweep.x), r = length(sweep), radius = festivalWipeShape.w;
     float edge = max(0.005, pixel);
     float zone = smoothstep(radius*0.30-edge, radius*0.30+edge, r) *
@@ -228,7 +231,7 @@ function installFinish(
   role: FinishRole,
 ) {
   const glass = role === 'glass';
-  chainShaderHook(material, `festival-car-weather-${role}-${glass ? 'v2' : 'v1'}`, (shader) => {
+  chainShaderHook(material, `festival-car-weather-${role}-${glass ? 'v3' : 'v1'}`, (shader) => {
     Object.assign(shader.uniforms, uniforms);
     injectDeclarations(
       shader,
@@ -303,6 +306,7 @@ export class FestivalCarFinish {
     festivalWorldToCar: { value: new T.Matrix4() },
     festivalWipeShape: { value: this.parked },
     festivalWipeMotion: { value: this.parked },
+    festivalWipeCurvature: { value: 0 },
   };
   private observation = festivalFinishObservation(new Float32Array());
   private paintCount = 0;
@@ -317,6 +321,7 @@ export class FestivalCarFinish {
     const wipe = root.getObjectByName('Articulated windscreen wipers')?.userData.sweptGlass;
     this.uniforms.festivalWipeShape.value = wipe?.footprint ?? this.parked;
     this.uniforms.festivalWipeMotion.value = wipe?.motion ?? this.parked;
+    this.uniforms.festivalWipeCurvature.value = wipe?.curvature ?? 0;
     const shape = bodyFrame(definition);
     this.uniforms.festivalCarShape.value.set(
       shape.ground,

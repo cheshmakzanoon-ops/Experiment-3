@@ -258,37 +258,50 @@ export function tubeGeometry(
   );
   return new T.TubeGeometry(curve, segments, radius, sides, false);
 }
-/** A rounded box (bevelled) for lamps, mirrors, boards and pods. */
+/** A solid pressing with a constant-radius edge, used by optical elements,
+ * controls, castings and bonded trim. The bevel has analytic tangent normals.
+ * Matching chord pairs on the caps keep the long edge free of fan slivers
+ * when the assembled bumper is curved. Dimensions are the finished extents. */
 export function roundedBox(w: number, h: number, d: number, r: number, segments = 3) {
-  // The bevel grows the outline by 0.6 r on every side: shrink the profile so
-  // the finished part measures exactly w x h x d.
-  const grow = r * 0.6,
-    pw = Math.max(0.002, w - 2 * grow),
-    ph = Math.max(0.002, h - 2 * grow),
-    rr = Math.min(r, pw / 2 - 0.0005, ph / 2 - 0.0005);
-  const x = pw / 2 - rr,
-    y = ph / 2 - rr;
-  const shape = new T.Shape();
-  shape.moveTo(-x, -ph / 2);
-  shape.lineTo(x, -ph / 2);
-  shape.absarc(x, -y, rr, -Math.PI / 2, 0, false);
-  shape.lineTo(pw / 2, y);
-  shape.absarc(x, y, rr, 0, Math.PI / 2, false);
-  shape.lineTo(-x, ph / 2);
-  shape.absarc(-x, y, rr, Math.PI / 2, Math.PI, false);
-  shape.lineTo(-pw / 2, -y);
-  shape.absarc(-x, -y, rr, Math.PI, Math.PI * 1.5, false);
-  const depth = Math.max(0.001, d - 2 * r);
-  const g = new T.ExtrudeGeometry(shape, {
-    depth,
-    bevelEnabled: true,
-    bevelThickness: Math.min(r, d / 2),
-    bevelSize: grow,
-    bevelSegments: segments,
-    curveSegments: segments * 2,
-  });
-  g.translate(0, 0, -depth / 2);
-  g.computeVertexNormals();
+  const radius=Math.min(r*1.55,w*.485,h*.485);
+  if(radius<=0 || d<=0) return new T.BoxGeometry(w,h,d);
+  const bevel=Math.min(r*.64,d*.46,radius*.86);
+  const steps=Math.max(1,Math.round(segments));
+  const arc=2*steps, count=4*(arc+1), rings=2*(steps+1);
+  const position:number[]=[],normal:number[]=[],uv:number[]=[],indices:number[]=[];
+  for(let row=0;row<rings;row++){
+    const back=row<=steps;
+    const angle=(row-steps-(back?0:1))*Math.PI/(steps*2);
+    const nz=Math.sin(angle),radial=Math.cos(angle);
+    const z=(back?-1:1)*(d*.5-bevel)+bevel*nz;
+    const outer=radius-bevel*(1-radial);
+    for(let corner=0;corner<4;corner++) {
+      const x=(corner<2?1:-1)*(w*.5-radius);
+      const y=(corner===1||corner===2?1:-1)*(h*.5-radius);
+      for(let i=0;i<=arc;i++){
+        const a=(corner-1+i/arc)*Math.PI*.5;
+        const dx=Math.cos(a),dy=Math.sin(a),px=x+outer*dx,py=y+outer*dy;
+        position.push(px,py,z);
+        normal.push(radial*dx,radial*dy,nz);
+        uv.push(px,py);
+      }
+    }
+    if(row>0) for(let i=0;i<count;i++) {
+      const a=(row-1)*count+i,b=(row-1)*count+(i+1)%count;
+      indices.push(a,b,a+count,a+count,b,b+count);
+    }
+  }
+  const face=(rings-1)*count;
+  for(let i=0;i<count/2-1;i++){
+    const left=count-1-i;
+    indices.push(left,i+1,i,left,left-1,i+1);
+    indices.push(face+left,face+i,face+i+1,face+left,face+i+1,face+left-1);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(position,3));
+  g.setAttribute('normal',new T.Float32BufferAttribute(normal,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  g.setIndex(indices);
   return g;
 }
 /** Wing element: a cambered aerofoil section extruded across the span (X). */
@@ -351,5 +364,97 @@ export function flipWinding(geometry: T.BufferGeometry) {
   }
   index.needsUpdate = true;
   geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** A closed pressing with a hard normal at each fold and a continuous normal
+ * around the sweep. Metre coordinates keep the carbon weave continuous along a band. */
+export function pressing(sections: T.Vector3[][], radiused: readonly number[] = []) {
+  const position: number[] = [],
+    uv: number[] = [],
+    index: number[] = [];
+  const last = sections.length - 1,
+    count = sections[0].length;
+  const mid = (ring: T.Vector3[]) =>
+    ring.reduce((a, b) => a.add(b), new T.Vector3()).divideScalar(ring.length);
+  const direction = mid(sections[last]).sub(mid(sections[0]));
+  const normal = new T.Vector3(),
+    cross = new T.Vector3();
+  const first = sections[0],
+    center = mid(first);
+  for (let j = 0; j < count; j++) {
+    const a = first[j].clone().sub(center),
+      b = first[(j + 1) % count].clone().sub(center);
+    normal.add(cross.crossVectors(a, b));
+  }
+  const positive = normal.dot(direction) > 0;
+  const triangle = (a: number, b: number, c: number) => {
+    if (positive) index.push(a, b, c);
+    else index.push(c, b, a);
+  };
+  const vertex = (p: T.Vector3, u: number, t: number) => {
+    const i = position.length / 3;
+    position.push(p.x, p.y, p.z);
+    uv.push(u, t);
+    return i;
+  };
+  for (let j = 0; j < count; j++) {
+    const k = (j + 1) % count;
+    let distance = 0;
+    for (let i = 0; i <= last; i++) {
+      const a = sections[i][j],
+        b = sections[i][k];
+      if (i > 0) distance += a.distanceTo(sections[i - 1][j]);
+      const l = vertex(a, distance, 0),
+        r = vertex(b, distance, a.distanceTo(b));
+      if (i > 0) {
+        triangle(l - 2, r - 2, l);
+        triangle(r - 2, r, l);
+      }
+    }
+  }
+  // Triangulate the real section, including a concave return underneath a lip.
+  const axes = [Math.abs(normal.x), Math.abs(normal.y), Math.abs(normal.z)];
+  const axis = axes.indexOf(Math.max(...axes));
+  const project = (p: T.Vector3) =>
+    axis === 0
+      ? new T.Vector2(p.y, p.z)
+      : axis === 1
+        ? new T.Vector2(p.z, p.x)
+        : new T.Vector2(p.x, p.y);
+  for (const i of [0, last]) {
+    const ring = sections[i],
+      path = ring.map(project),
+      offset = position.length / 3;
+    for (let j = 0; j < count; j++) vertex(ring[j], path[j].x, path[j].y);
+    for (const tri of T.ShapeUtils.triangulateShape(path, [])) {
+      const [a, b, c] = tri;
+      const outward =
+        ring[b].clone().sub(ring[a]).cross(ring[c].clone().sub(ring[a])).dot(direction) *
+        (i === 0 ? -1 : 1);
+      if (outward > 0) index.push(offset + a, offset + b, offset + c);
+      else index.push(offset + c, offset + b, offset + a);
+    }
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  // Almost all pressings have hard folds. Let the builder explicitly join
+  // selected strip normals around a rolled corner, preserving both UV islands
+  // and the sharp join at the ends. The strips are stored in corner order.
+  if (radiused.length) {
+    const n = geometry.getAttribute('normal');
+    for (const edge of radiused) {
+      for (let i = 0; i <= last; i++) {
+        const a = 2 * ((last + 1) * edge + i);
+        const b = 2 * ((last + 1) * ((edge + count - 1) % count) + i) + 1;
+        normal.fromBufferAttribute(n, a).add(cross.fromBufferAttribute(n, b)).normalize();
+        n.setXYZ(a, normal.x, normal.y, normal.z);
+        n.setXYZ(b, normal.x, normal.y, normal.z);
+      }
+    }
+  }
   return geometry;
 }

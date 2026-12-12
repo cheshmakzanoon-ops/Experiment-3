@@ -16,6 +16,24 @@ import type { VegetationLibrary } from '../vegetation/library.ts';
 import { photoPlants } from '../vegetation/planting.ts';
 import { plantHash, plantTint, SPECIES, treeRole } from '../vegetation/species.ts';
 
+/** Keep the simulated trunk and grate in lockstep. The oldest tree on
+ * a block need not be as broad as its neighbours: moisture, pruning and
+ * young replacements alter the crowns independently of the survey point.
+ * One companion species per block avoids an extra batch for every plant. */
+export function streetCanopy(x: number, z: number, height: number) {
+  const age = plantHash(x, z, 218);
+  const district = plantHash(Math.floor(x / 128), Math.floor(z / 128), 493);
+  const replacement = plantHash(x, z, 707) < 0.29 + 0.25 * district;
+  const species = replacement ? (district < 0.49 ? SPECIES.rowan : SPECIES.birch) : SPECIES.linden;
+  return {
+    species,
+    height: T.MathUtils.clamp(height * (0.79 + 0.37 * age), 4.77, 7.76),
+    spread: 0.745 + 0.41 * plantHash(x, z, 312),
+    lean: (plantHash(x, z, 433) - 0.5) * 0.152,
+    bronze: plantHash(x, z, 541),
+  };
+}
+
 /** Each card represents many leaves with different orientations. Strong
  * horizontal radial normals lit the crossing planes as separate slabs.
  * Favour the aggregate crown's upward leaf lighting; the atlas and existing
@@ -183,16 +201,24 @@ export class Vegetation {
         // open crowns and receive reflected light from the pale paving.
         // Match both LODs with the existing linear instance tint.
         const [r, g, b] = plantTint(plantHash(x, z, 79), 'city');
+        const crown = streetCanopy(x, z, h);
+        const species = library.get(crown.species) ?? avenueSpecies;
+        const scale = crown.height / species.info.height;
+        const lift = species.id === SPECIES.linden ? 1 : 0.81;
         street.push({
-          species: avenueSpecies.id,
+          species: species.id,
           x,
           y: y - 0.04,
           z,
-          scale: h / avenueSpecies.info.height,
+          scale,
           yaw: trees[i + 4],
-          spread: 0.96 + trees[i + 5] * 0.23,
-          lean: (plantHash(x, z, 218) - 0.5) * 0.065,
-          tint: [r * 1.93, g * 2.27, b * 1.86],
+          spread: Math.min(2.34 / (species.info.radius * scale), crown.spread),
+          lean: crown.lean,
+          tint: [
+            r * lift * (1.57 + 0.63 * crown.bronze),
+            g * lift * (2.41 - 0.27 * crown.bronze),
+            b * lift * (1.98 - 0.38 * crown.bronze),
+          ],
         });
         continue;
       }
@@ -220,13 +246,33 @@ export class Vegetation {
         conifer,
       });
     }
-    forest.add(
-      photoPlants(planned, library, FESTIVAL_PALETTE, (t) =>
-        (t as (typeof planned)[number]).conifer ? 'conifer' : treeRole(t.height, t.width),
-      ),
-      { label: 'Festival', shadows: true, chunk: 128, ground: this.ground },
+    const canopy = photoPlants(
+      planned,
+      library,
+      FESTIVAL_PALETTE,
+      (tree) =>
+        (tree as (typeof planned)[number]).conifer ? 'conifer' : treeRole(tree.height, tree.width),
+      true,
     );
-    forest.add(street, { label: 'Port Ilse lindens', shadows: true, chunk: 128 });
+    // These atlases contain the light falloff of their forest-floor
+    // exposures. Keep the same pigment in both LODs while lifting
+    // reflected valley light, particularly through the darker firs.
+    for (const plant of canopy) {
+      const [r, g, b] = plant.tint;
+      const upland = T.MathUtils.smoothstep(plant.y, 110, 420);
+      plant.tint = [
+        r * (1.27 + 0.19 * upland),
+        g * (1.41 + 0.2 * upland),
+        b * (1.27 + 0.33 * upland),
+      ];
+    }
+    forest.add(canopy, { label: 'Festival', shadows: true, chunk: 128, ground: this.ground });
+    forest.add(street, {
+      label: 'Port Ilse street trees',
+      shadows: true,
+      chunk: 128,
+      ground: this.ground,
+    });
     forest.add(shrubs, { label: 'Festival shrubs', shadows: false, chunk: 128 });
     forest.root.userData.instances = forest.plants;
     forest.root.name = 'Photographic vegetation tile';
@@ -255,7 +301,11 @@ export class Vegetation {
       let maximumHeight = 0;
       indices.forEach((i, k) => {
         const kind = trees[i + 3] === TREE_SPECIES.STREET ? TREE_SPECIES.BROADLEAF : trees[i + 3];
-        const h = trees[i + 2],
+        const crown =
+          trees[i + 3] === TREE_SPECIES.STREET
+            ? streetCanopy(trees[i], trees[i + 1], trees[i + 2])
+            : null;
+        const h = crown?.height ?? trees[i + 2],
           tint = trees[i + 5],
           // The atlas derives species from width/height. The former .62
           // broadleaf ratio silently selected the conifer tile (< .73).
@@ -265,14 +315,19 @@ export class Vegetation {
               ? h * 0.5
               : kind === TREE_SPECIES.SHRUB
                 ? h * 1.3
-                : h * (material === this.bark ? 0.62 : 0.82 + tint * 0.31);
+                : h *
+                  (material === this.bark
+                    ? 0.62
+                    : crown
+                      ? 0.76 + 0.22 * crown.spread
+                      : 0.82 + tint * 0.31);
         maximumHeight = Math.max(maximumHeight, h);
         transform.position.set(
           trees[i],
           trees[i + 6] - (kind === TREE_SPECIES.SHRUB ? 0.045 : 0.15),
           trees[i + 1],
         );
-        transform.rotation.set(0, trees[i + 4], 0);
+        transform.rotation.set(crown?.lean ?? 0, trees[i + 4], 0, 'YXZ');
         transform.scale.set(w, h, w);
         transform.updateMatrix();
         mesh.setMatrixAt(k, transform.matrix);

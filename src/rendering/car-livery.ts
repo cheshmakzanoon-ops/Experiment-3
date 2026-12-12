@@ -187,6 +187,30 @@ const pendingSkins = new WeakMap<
   { side: number; id: number; livery?: Livery }
 >();
 
+/** Project the straight flank of the livery in physical metres. A ring UV
+ * by itself pinches letters as the body narrows and rolls around the rear
+ * shoulder. Keep the original parametrisation across the inlet seam, top
+ * louvres and undersides. Only owned presentation geometry is remapped. */
+export function fitSidepodGraphics(g: T.BufferGeometry, side: number) {
+  const p = g.getAttribute('position'),
+    uv = g.getAttribute('uv');
+  const centre = side > 0 ? 256 : 768;
+  const roll = -side * 0.08;
+  const c = Math.cos(roll),
+    s = Math.sin(roll);
+  for (let i = 0; i < p.count; i++) {
+    const h = (uv.getX(i) * 1024 - centre) * side;
+    if (Math.abs(h) >= 167) continue;
+    const y = p.getY(i) * c + p.getX(i) * s;
+    const line = 0.127 * p.getZ(i) - 0.037;
+    const projected = (y - line) / 0.00142;
+    const blend = 1 - T.MathUtils.smoothstep(Math.abs(h), 61, 167);
+    const fitted = h + blend * T.MathUtils.clamp(projected - h, -36, 36);
+    uv.setX(i, (centre + side * fitted) / 1024);
+  }
+  return g;
+}
+
 /**
  * Sidepod skin frame. The A61 pod (shared, unmirrored geometry at x = +-0.53)
  * maps its length to canvas y (0 at the inlet, 1024 at the rear) and its girth
@@ -244,8 +268,11 @@ class FlankFrame {
     draw(c);
     c.restore();
   }
-  mark(art: MarkArt, s: number, h: number, width: number, height: number) {
-    this.text(s, h, (c) => drawMark(c, art, -width / 2, -height / 2, width, height));
+  mark(art: MarkArt, s: number, h: number, width: number, height: number, stretch = 1) {
+    this.text(s, h, (c) => {
+      c.scale(1, stretch);
+      drawMark(c, art, -width / 2, -height / 2, width, height);
+    });
   }
 }
 /** A small 2x2 twill tile for exposed-carbon panels (two tows per 6 px). */
@@ -390,47 +417,99 @@ function drawFlank(context: CanvasRenderingContext2D, side: number, id: number, 
       accent,
     );
   }
-  // Exposed-carbon diagonal along the lower front of the pod.
-  const weave = carbonPattern(context);
-  f.fill(
-    [
-      [90, -180],
-      [600, -180],
-      [600, -140],
-      [90, -76],
-    ],
-    weave ?? '#16181b',
-  );
+  // Broad ribbon returning around the outer shoulder, with a second
+  // much thinner line separated by a print gap. Clear the vent openings.
+  const shoulder: [number, number][] = [
+    [14, 113],
+    [254, 115],
+    [555, 134],
+    [777, 163],
+    [1024, 214],
+  ];
+  f.fill([...shoulder, [1024, 269], [776, 190], [560, 149], [265, 129], [32, 140]], accent);
   f.line(
-    [
-      [90, -74],
-      [600, -138],
-    ],
-    3,
+    shoulder.map(([s, h]) => [s, h - 6] as [number, number]),
+    2.5,
     accent,
   );
-  // Pod top: forward chevrons in the accent.
+  const lower: [number, number][] = [
+    [0, -65],
+    [238, -63],
+    [565, -57],
+    [764, -4],
+    [1024, 120],
+  ];
+  const weave = carbonPattern(context);
+  f.fill([...lower, [1024, -206], [0, -206]], weave ?? '#16181b');
+  f.line(lower, 6.5, accent);
+  f.line(
+    lower.map(([s, h]) => [s, h - 9] as [number, number]),
+    2.5,
+    secondary,
+  );
+  // Arrow over the inlet and a pair of sponsor marks on the rear backs
+  // of the pods. Both top faces read across the car from the chase view.
   for (let k = 0; k < 3; k++) {
-    const s = 170 + k * 46;
+    const s = 170 + k * 50;
     f.fill(
       [
-        [s, 160],
-        [s + 28, 160],
-        [s + 6, 256],
-        [s + 28, 352],
-        [s, 352],
-        [s - 22, 256],
+        [s, 151],
+        [s + 32, 151],
+        [s - 3, 256],
+        [s + 32, 361],
+        [s, 361],
+        [s - 36, 256],
       ],
       accent,
     );
   }
-  // Race number: 120 px condensed, upper front of the pod.
+  f.fill(
+    [
+      [633, 157],
+      [703, 157],
+      [737, 290],
+      [667, 290],
+    ],
+    secondary,
+  );
+  drawMark(
+    context,
+    inked(BRAND_ART[scheme.partners[side > 0 ? 0 : 1]], '#ffffff'),
+    f.x(219) - 56,
+    646,
+    112,
+    66,
+  );
+  // Condensed numerals on a slanted, outlined race panel. The step at
+  // the trailing corner leaves air between the plate and the wordmark.
   const number = String(livery?.number ?? id + 7).padStart(2, '0');
-  f.text(170, 34, (c) => {
-    c.strokeStyle = secondary;
-    drawWordmark(c, number, 0, 0, 120, { weight: 0.26, width: 0.8, tracking: 0.06 });
-    c.strokeStyle = light ? secondary : '#ffffff';
-    drawWordmark(c, number, 0, 0, 120, { weight: 0.17, width: 0.8, tracking: 0.06 });
+  const panel: [number, number][] = [
+    [73, -43],
+    [108, 94],
+    [253, 94],
+    [219, -43],
+  ];
+  f.fill(panel, secondary);
+  f.line(
+    [
+      [73, -43],
+      [108, 94],
+      [253, 94],
+    ],
+    5,
+    accent,
+  );
+  f.line(
+    [
+      [112, 85],
+      [246, 85],
+    ],
+    2.5,
+    accent,
+  );
+  f.text(161, 19, (c) => {
+    c.strokeStyle = '#ffffff';
+    drawWordmark(c, number, 0, 0, 78, { weight: 0.223, width: 0.72, tracking: 0.09, slant: 0.185 });
   });
   // Sponsors: the title across the middle, two partners (at least three marks).
   const title: MarkArt = scheme.sponsor
@@ -443,9 +522,9 @@ function drawFlank(context: CanvasRenderingContext2D, side: number, id: number, 
     : inked(BRAND_ART[scheme.title], ink);
   // The pod's flat flank runs from about s 100 to 750; behind that it turns
   // down and in (the coke-bottle), so every mark sits ahead of it.
-  f.mark(title, 490, -6, 380, 96);
-  f.mark(inked(BRAND_ART[scheme.partners[0]], ink), 690, 84, 190, 34);
-  f.mark(inked(BRAND_ART[scheme.partners[1]], ink), 430, 86, 170, 30);
+  f.mark(title, 456, 21, 382, 98, 1.09);
+  f.mark(inked(BRAND_ART[scheme.partners[0]], ink), 610, 94, 176, 33, 1.12);
+  f.mark(inked(BRAND_ART[scheme.partners[1]], ink), 370, 91, 172, 31, 1.12);
   context.restore();
   for (const decal of livery?.decals ?? [])
     if ((decal.side === 'left') === side > 0) drawDecal(context, decal, side);
@@ -536,9 +615,9 @@ const LIVERY_PATTERN_GLSL = `{
   float rearWing = step(lp.z, -1.74) * max(step(0.3, lp.y), step(0.35, abs(lp.x)));
   float frontWing = step(2.22, lp.z);
   float body = (1.0 - smoothstep(0.345, 0.36, abs(lp.x))) * (1.0 - rearWing) * (1.0 - frontWing);
-  float split = mix(mix(-0.02, 0.4, smoothstep(-0.55, -1.95, lp.z)),
+  float split = mix(mix(0.18,-0.036, smoothstep(-1.95, -0.55, lp.z)),
     mix(-0.035, -0.13, smoothstep(0.6, 2.3, lp.z)), smoothstep(-0.7, -0.3, lp.z));
-  float lower = body * smoothstep(split + lpw.y, split - lpw.y, lp.y);
+  float lower = body * (1.-smoothstep(split - lpw.y, split + lpw.y, lp.y));
   float pin = body * (1.0 - smoothstep(0.004, 0.004 + lpw.y, abs(lp.y - split - 0.012)));
   float spearHalf = mix(0.075, 0.012, smoothstep(0.7, 2.2, lp.z));
   float spear = body * step(0.45, lp.z) * smoothstep(split + 0.03, split + 0.03 + lpw.y, lp.y) *
@@ -549,17 +628,32 @@ const LIVERY_PATTERN_GLSL = `{
   float chevrons = body * step(0.0, chevron) * step(chevron, 3.0) *
     smoothstep(split + 0.05, split + 0.05 + lpw.y, lp.y) *
     smoothstep(0.0, chevronW, chevronF) * (1.0 - smoothstep(0.4, 0.4 + chevronW, chevronF));
-  float wingTip = frontWing * smoothstep(0.9, 0.9 + lpw.x, abs(lp.x));
+  // A pair of sweeps follows the engine cover into the swan necks.
+  float engine = body * step(lp.z,-.535);
+  float ridge = lp.y - (.375+.39*(lp.z+.88)) + .43*abs(lp.x);
+  float ridgeWidth=max(fwidth(ridge)*.5,1e-4);
+  float sash = 1.-smoothstep(.017-ridgeWidth,.017+ridgeWidth,abs(ridge));
+  float trim = 1.-smoothstep(.005-ridgeWidth,.005+ridgeWidth,abs(ridge+.033));
+  float crown=engine*clamp(sash+trim,0.,1.);
+  // Twin diagonal bars across each outer chord, with a broader field
+  // on the tip. Only the front stack lies in this interval.
+  float frontBlade=frontWing*step(abs(lp.x),.956);
+  float swash=abs(lp.x)+.47*(lp.z-2.43);
+  float swashW=.5*fwidth(swash)+1e-4;
+  float cut=1.-smoothstep(.092-swashW,.092+swashW,abs(swash-.704));
+  float rule=1.-smoothstep(.012-swashW,.012+swashW,abs(swash-.575));
+  float field=frontBlade*smoothstep(.83-swashW,.83+swashW,swash);
+  float wingTip=max(frontBlade*(cut+rule),frontWing*smoothstep(.92,.92+lpw.x,abs(lp.x)));
   // Match the accent tape to the swept trailing edge of the moving flap.
   // Evaluate in the same closed-wing space as the sponsor print.
   float span2 = lp.x*lp.x / (.82*.82);
   float trailing = -2.15 + (-.121*(1.-.16*span2*span2)-.03*span2)*.99595 + .001708*span2;
   float tape = step(.57, lp.y) * step(abs(lp.x),.823) * (1.-smoothstep(.009-lpw.z,.009+lpw.z,lp.z-trailing));
   float plate = rearWing * smoothstep(0.74, 0.74 + lpw.x, abs(lp.x));
-  float plateLow = plate * smoothstep(0.43 + lpw.y, 0.43 - lpw.y, lp.y);
+  float plateLow = plate * (1.-smoothstep(0.43 - lpw.y, 0.43 + lpw.y, lp.y));
   float platePin = plate * (1.0 - smoothstep(0.005, 0.005 + lpw.y, abs(lp.y - 0.445)));
-  diffuseColor.rgb = mix(diffuseColor.rgb, liverySecondary, clamp(lower + plateLow, 0.0, 1.0));
-  diffuseColor.rgb = mix(diffuseColor.rgb, liveryAccent, clamp(pin + spear + chevrons + wingTip + platePin + tape, 0.0, 1.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb, liverySecondary, clamp(lower + plateLow + field, 0.0, 1.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb, liveryAccent, clamp(pin + spear + chevrons + crown + wingTip + platePin + tape, 0.0, 1.0));
 }`;
 /** Install the body livery on `material` with its own colour uniforms (the
  * zero-uniform pigment finish is untouched). Returns false when already present. */

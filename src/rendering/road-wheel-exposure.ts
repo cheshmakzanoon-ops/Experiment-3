@@ -12,8 +12,9 @@ const startSweep = 0.011,
 
 /** Centred shutter interval in wheel revolutions. A wheel photographed at
  * 1/180 s retains its direction cues at low speed. A locked wheel stays sharp. */
-export function wheelExposureTurns(omega: number | undefined) {
-  return Number.isFinite(omega) ? Math.min(0.5, Math.abs(omega!) / (180 * TURNS)) : 0;
+export function wheelExposureTurns(omega: number | undefined, shutterHz = 180) {
+  return Number.isFinite(omega) && shutterHz > 0
+    ? Math.min(0.5, Math.abs(omega!) / (shutterHz * TURNS)) : 0;
 }
 
 /** Rasterise the projected triangles of the authored spokes and integrate each
@@ -208,8 +209,8 @@ export class RoadWheelExposure {
   private readonly frontLayers: T.Mesh[] = [];
   private readonly rearLayers: T.Mesh[] = [];
   private readonly surfaces = new Map<string, T.MeshStandardMaterial>();
-  update(front: number | undefined, rear: number | undefined) {
-    const nextFront = wheelExposureTurns(front), nextRear = wheelExposureTurns(rear);
+  update(front: number | undefined, rear: number | undefined, shutterHz = 180) {
+    const nextFront = wheelExposureTurns(front, shutterHz), nextRear = wheelExposureTurns(rear, shutterHz);
     if ((this.shutter.value.x > startSweep) !== (nextFront > startSweep))
       for (const layer of this.frontLayers) layer.visible = nextFront > startSweep;
     if ((this.shutter.value.y > startSweep) !== (nextRear > startSweep))

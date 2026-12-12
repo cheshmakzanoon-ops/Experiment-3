@@ -77,6 +77,28 @@ function harness(riders = 1, venue: 'valley-ridge-mx' | 'arena-nord-sx' = 'valle
 }
 
 describe('lit motocross soil and independent touchdown contacts', () => {
+  it('spreads a driven tyre’s dry fines along the tread path and leaves saturated clay in solid clumps', () => {
+    const { roost, frame, b, o, load } = harness();
+    load(0, 1000);
+    const rear = b + WHEEL_BASE + 2 * WHEEL_STRIDE;
+    frame[rear + W.FX] = Number.NaN; // sparse legacy capture, use the measured slip
+    roost.update(frame, .1);
+    const cloud = roost.points.geometry;
+    const dry = Array.from({ length: cloud.drawRange.count }, (_, i) => cloud.index!.getX(i));
+    expect(dry.length).toBeGreaterThan(8);
+    expect(roost.clods!.count).toBeGreaterThan(8);
+    for (let i = 1; i < dry.length; i++) expect(dry[i] - dry[i - 1]).toBeLessThanOrEqual(3);
+    roost.clear();
+    frame[o + O.MOISTURE] = .8;
+    roost.update(frame, .1);
+    expect(cloud.drawRange.count).toBe(0);
+    expect(roost.clods!.count).toBeGreaterThan(8);
+    roost.clear();
+    frame[o + O.MOISTURE] = 0;
+    roost.update(frame, .1);
+    expect(Array.from({ length: cloud.drawRange.count }, (_, i) => cloud.index!.getX(i))).toEqual(dry);
+  });
+
   it('rebuilds airborne soil from past wheel loads on a cold seek and gives the same cloud on return', () => {
     const h = harness(), frames: Float32Array[] = [];
     for (let tick = 0; tick <= 75; tick++) {

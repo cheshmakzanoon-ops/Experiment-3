@@ -2,7 +2,9 @@ import * as T from 'three';
 import { expect, it } from 'vitest';
 import { AUREL, VELLAMAR } from '../src/simulation/circuits.ts';
 import { Track, trackPoint } from '../src/simulation/track.ts';
-import { CrowdCluster } from '../src/rendering/crowd.ts';
+import { CrowdCluster, spectatorGeometry } from '../src/rendering/crowd.ts';
+import { SPECTATOR_GESTURES_GLSL } from '../src/rendering/spectator-gestures.ts';
+import { SPECTATOR_EXPRESSION_GLSL } from '../src/rendering/spectator-portrait.ts';
 import { FLAG_BEARER, FLAG_ARM_GLSL } from '../src/rendering/spectator-flag-grip.ts';
 import { gpSpectatorFlagMaterial } from '../src/rendering/gp-spectator-flags.ts';
 import { buildCrowdFlags } from '../src/rendering/studio/crowd-flags.ts';
@@ -71,7 +73,7 @@ it('anchors waving flags in the selected palms across cluster, build, stance and
     0,
     cloth,
     true,
-    rows.map((r) => r.levels[0]),
+    rows,
   )!;
   try {
     expect(flags.count).toBe(2);
@@ -84,11 +86,20 @@ it('anchors waving flags in the selected palms across cluster, build, stance and
       for (const [lod, mesh] of row.levels.entries()) {
         const g = mesh.geometry;
         const style = g.getAttribute('spectatorStyle');
-        expect(style.getW(0)).toBe(FLAG_BEARER);
-        expect(style.getW(1)).toBeLessThan(FLAG_BEARER);
-        expect(grips.getW(i)).toBe(g.getAttribute('spectatorPhase').getX(0));
+        // Resolve the physical seat independently of the renderer's rank lookup.
+        let bearer = -1;
+        const pose = new T.Matrix4();
+        for (let j = 0; j < style.count; j++) {
+          mesh.getMatrixAt(j, pose);
+          if (Math.abs(pose.elements[14] - seats[i * 13].elements[14]) < 0.001) {
+            expect(style.getW(j)).toBe(FLAG_BEARER);
+            bearer = j;
+          } else expect(style.getW(j)).toBeLessThan(FLAG_BEARER);
+        }
+        expect(bearer).toBeGreaterThanOrEqual(0);
+        expect(grips.getW(i)).toBe(g.getAttribute('spectatorPhase').getX(bearer));
         if (lod === 3) continue;
-        expect(grip.distanceTo(palm(g, 0).applyMatrix4(seats[13 * i]))).toBeLessThan(0.012);
+        expect(grip.distanceTo(palm(g, bearer).applyMatrix4(seats[13 * i]))).toBeLessThan(0.012);
         for (const [material, kind] of [
           [mesh.material as T.Material, 'standard'],
           [mesh.customDepthMaterial!, 'depth'],
@@ -96,6 +107,10 @@ it('anchors waving flags in the selected palms across cluster, build, stance and
         ] as const) {
           const shader = shaderFor(material, kind).vertexShader;
           expect(shader).toContain(FLAG_ARM_GLSL);
+          expect(shader).toContain(SPECTATOR_GESTURES_GLSL);
+          expect(shader).toContain(SPECTATOR_EXPRESSION_GLSL);
+          expect(shader).toContain('fanGesture(jointPivot, crowdPhone, crowdCup');
+          expect(shader).toContain('fanGrip(jointPivot, crowdPhone, crowdCup');
           expect(shader).toContain('crowdYaw(attention - chestYaw)');
           if (lod < 2) {
             expect(shader).toContain('mat3 jointTurn = audienceTurn();');
@@ -121,6 +136,76 @@ it('anchors waving flags in the selected palms across cluster, build, stance and
     m.dispose();
   }
 });
+
+it.each(['a', 'b'] as const)(
+  'articulates five volumetric digits per free hand on the close %s sculpt',
+  (variant) => {
+    const g = spectatorGeometry(0, variant);
+    try {
+      const tags = g.getAttribute('crowdPerson');
+      const surface = g.getAttribute('crowdSurface');
+      const pos = g.getAttribute('position');
+      const idx = g.index!;
+      expect(idx.count / 3).toBeLessThanOrEqual(6600);
+      for (const side of [1, 2]) {
+        // Measure the exported topology. Every free arm is one connected
+        // sleeve and palm plus five independently closed digit lofts.
+        const parent = new Map<number, number>();
+        const find = (i: number): number => {
+          const p = parent.get(i);
+          if (p === undefined || p === i) return i;
+          const root = find(p);
+          parent.set(i, root);
+          return root;
+        };
+        const edgeCount = new Map<number, number>();
+        for (let t = 0; t < idx.count; t += 3) {
+          const a = idx.getX(t);
+          if (tags.getX(a) !== side || tags.getZ(a) !== 3) continue;
+          for (let j = 0; j < 3; j++) {
+            const b = idx.getX(t + j),
+              c = idx.getX(t + ((j + 1) % 3));
+            const key = Math.min(b, c) * pos.count + Math.max(b, c);
+            edgeCount.set(key, (edgeCount.get(key) ?? 0) + 1);
+            parent.set(find(c), find(b));
+            parent.set(b, find(b));
+          }
+        }
+        expect(new Set(edgeCount.values())).toEqual(new Set([2]));
+        const groups = new Map<number, number[]>();
+        for (const i of parent.keys()) {
+          const root = find(i);
+          if (!groups.has(root)) groups.set(root, []);
+          groups.get(root)!.push(i);
+        }
+        const sorted = [...groups.values()].sort((a, b) => b.length - a.length);
+        expect(sorted).toHaveLength(6);
+        const [arm, ...digits] = sorted;
+        expect(new Set(arm.map((i) => surface.getY(i))).size).toBeGreaterThan(18);
+        const extents = digits.map((group) => {
+          const limits = new T.Box3();
+          for (const i of group) limits.expandByPoint(new T.Vector3().fromBufferAttribute(pos, i));
+          return limits.getSize(new T.Vector3());
+        });
+        expect(extents.filter((d) => d.x > 0.05 && d.z < 0.031)).toHaveLength(4);
+        expect(extents.filter((d) => d.z > 0.038)).toHaveLength(1);
+        // The thumb has a distinct weight on both hands. Tracing the old
+        // hand proxy against the new fingers would leave their AO near .22.
+        const thumb = digits.filter((group) =>
+          group.every((i) => Math.round(surface.getY(i) * 255) === 241),
+        );
+        expect(thumb).toHaveLength(1);
+        const ao = digits
+          .flat()
+          .map((i) => surface.getX(i))
+          .sort((a, b) => a - b);
+        expect(ao[Math.floor(ao.length * 0.5)]).toBeGreaterThan(0.66);
+      }
+    } finally {
+      g.dispose();
+    }
+  },
+);
 
 it.each([AUREL, VELLAMAR])(
   'keeps all $short timing equipment clear of both lanes and the A24 station',

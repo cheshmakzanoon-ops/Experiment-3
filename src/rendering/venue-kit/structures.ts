@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, mod, Random } from '../../core/math.ts';
 import { trackPoint, type TrackPoint } from '../../simulation/track.ts';
 import { buildGarageBay, paddockMaterials } from '../paddock-detail.ts';
-import { label } from '../geometry.ts';
+import { batchScene, label } from '../geometry.ts';
 import { terrainFor } from '../terrain.ts';
 import { tracksideRigs } from '../trackside.ts';
 import { inStandFootprint } from '../grandstand.ts';
@@ -63,6 +63,8 @@ export function buildPaddock(kit: VenueKitContext) {
   const spacing = Math.max(9, pit.boxSpacing),
     centre = pit.firstBox + 5.5 * pit.boxSpacing,
     front = pit.offset + 6.5;
+  const garages = new T.Group();
+  garages.name = 'Garage workshops';
   for (let i = 0; i < 12; i++) {
     const s = centre + (i - 5.5) * spacing,
       f = frame(track, s, side * (front + 6.5), 0);
@@ -72,9 +74,13 @@ export function buildPaddock(kit: VenueKitContext) {
     bay.position.copy(f.position);
     // The bay's -X faces the lane: rotate half a turn on the left side.
     bay.rotation.y = f.yaw + (side > 0 ? 0 : Math.PI);
-    root.add(bay);
+    garages.add(bay);
     kit.occupy(f.position.x, f.position.z, 9);
   }
+  // Catalogue architecture lives outside Circuit.props. Batch just the
+  // static workshop row here, retaining independent roof/pennant motion.
+  batchScene(garages,new Set());
+  root.add(garages);
   // Hospitality floor and roof over the garage run, then race control.
   const length = 12 * spacing + 6,
     mid = frame(track, centre, side * (front + 6.5), 0);

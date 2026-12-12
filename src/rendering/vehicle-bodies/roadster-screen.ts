@@ -114,12 +114,13 @@ export function addRoadsterScreen(
   const lower = Array.from({ length: columns + 1 }, (_, k) => point((2 * k) / columns - 1, 0));
   parts.add(moulding(lower, 0.012, 0.009), sharedMaterials.trim());
   if (detail === 0) {
-    const midFoot = foot + bow * 0.65;
+    const midFoot = foot + bow;
     lod.wipers = FestivalWipers.fit(pane, {
       baseZ: midFoot,
       topZ: midFoot - rake,
       rise,
       halfWidth: half,
+      curvature: bow / (half * half),
     }, parts);
     if (lod.wipers) lod.group.add(lod.wipers.mesh);
   }

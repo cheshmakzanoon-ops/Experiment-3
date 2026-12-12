@@ -122,7 +122,7 @@ for (const wear of ['bare', 'cap', 'headset', 'cap-headset', 'fem-bare', 'fem-he
 // LOD1/LOD2 budgets are unchanged.
 for (const variant of ['a', 'b'] as const)
   [
-    [0.0055, 5200, 14],
+    [0.0055, 5200, 54],
     [0.016, 1050, 6],
     [0.028, 545, 6],
   ].forEach(([cell, tris, face], lod) =>

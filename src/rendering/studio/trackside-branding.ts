@@ -9,6 +9,7 @@ import { clamp } from '../../core/math.ts';
 import { reflectInWetRoad } from '../wet-reflection.ts';
 import { tagWeatherSurface } from '../weather-presentation.ts';
 import { BRAND_ART, drawMark, type MarkArt } from './brand-atlas.ts';
+import { PANEL_PRINT_GLSL } from './panel-print.ts';
 import {
   ATLAS,
   PANELS,
@@ -95,7 +96,7 @@ export function drawBrandingAtlas(context: CanvasRenderingContext2D) {
     if (art.accent && panel.colourway.name === 'yellow') art.accent = panel.colourway.ink;
     if (art.fill && art.fill.toLowerCase() === panel.colourway.background.toLowerCase())
       art.fill = panel.colourway.ink;
-    drawMark(context, art, x + 18, y + 12, w - 36, h - 24);
+    drawMark(context, art, x + 20, y + 8, w - 40, h - 16);
   }
 }
 
@@ -110,7 +111,7 @@ export function brandingAtlas() {
   drawBrandingAtlas(context);
   atlas = new T.CanvasTexture(canvas);
   atlas.colorSpace = T.SRGBColorSpace;
-  atlas.anisotropy = 8;
+  atlas.anisotropy = 16;
   // Kept at full size: 1024×2048 RGBA (8 MiB + mips) for legible boards at
   // trackside distances; the TextureBudget's canvas downscale is opted out.
   atlas.userData.dynamic = true;
@@ -126,7 +127,7 @@ export function brandingMaterial() {
     metalness: 0,
   });
   material.name = 'Trackside sponsor vinyl';
-  chainShaderHook(material, 'trackside-vinyl-v4', (shader) => {
+  chainShaderHook(material, 'trackside-vinyl-v5', (shader) => {
     useStudioUniforms(shader, ['studioTime'], 'fragment');
     Object.assign(shader.uniforms, brandLedUniforms);
     injectDeclarations(
@@ -147,6 +148,7 @@ export function brandingMaterial() {
       `varying vec4 vBrandPanel;\nvarying float vBrandLed;\nvarying vec2 vBrandUv;\nvarying vec3 vBrandWeather;\nfloat vinylWear = 0.0, vinylRubber = 0.0;\nuniform float brandLedGain;\nvec3 apexLedEmission = vec3( 0.0 );
 ${TRACKSIDE_NOISE_GLSL}
 ${TRACKSIDE_RUBBER_GLSL}
+${PANEL_PRINT_GLSL}
 float apexVinylHash( vec2 p ) {
 	vec3 p3 = fract( vec3( p.xyx ) * 0.1031 );
 	p3 += dot( p3, p3.yzx + 33.33 );
@@ -169,8 +171,16 @@ float apexVinylNoise( vec2 p ) {
 	vec2 boardUv = vBrandUv;
 	boardUv.x += vBrandLed * studioTime * ${LED_SCROLL.toFixed(3)};
 	vec2 cell = vec2( fract( boardUv.x ), clamp( boardUv.y, 0.002, 0.998 ) );
-	vec2 atlasUv = vBrandPanel.xy + cell * vBrandPanel.zw;
-	vec4 board = textureGrad( map, atlasUv, dFdx( boardUv ) * vBrandPanel.zw, dFdy( boardUv ) * vBrandPanel.zw );
+	// Letterforms occupy a little more of the face on the principal
+	// panels. Avoid sampling the next atlas row at a low camera angle.
+	float wall = step(-.1,vBrandWeather.y);
+	float headline = step(.8,fract(floor(boardUv.x)*.2+.017))*(1.-vBrandLed)*wall;
+	vec2 inkScale=vec2(1.+.104*headline,.897-.073*headline);
+	vec2 inkUv=(cell-.5)*inkScale+.5;
+	vec2 atlasUv=vBrandPanel.xy+clamp(inkUv,vec2(.014,.047),vec2(.986,.953))*vBrandPanel.zw;
+	vec2 dx=dFdx(boardUv)*vBrandPanel.zw*inkScale;
+	vec2 dy=dFdy(boardUv)*vBrandPanel.zw*inkScale;
+	vec4 board = textureGrad( map, atlasUv, .86*dx, .86*dy );
 	diffuseColor = vec4( diffuse, opacity ) * board;
 	// Weathered vinyl (printed boards are not decals): module joints every
 	// ${VINYL.module} m, a little sun fade, road grime splashed up the lower
@@ -186,6 +196,8 @@ float apexVinylNoise( vec2 p ) {
 	diffuseColor.rgb = mix( diffuseColor.rgb, vec3( vinylLuma ), 0.07 * clean );
 	diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 0.55, 0.5, 0.45 ), grime * 0.45 );
 	diffuseColor.rgb *= 1.0 - 0.55 * joint;
+	apexPanelPrint(vec2(alongM,vBrandUv.y*${PROFILE_METRES.toFixed(4)}),
+	  vec2(${BOARD_METRES.toFixed(3)},${PROFILE_METRES.toFixed(4)}),clean,diffuseColor.rgb);
 	vinylWear = apexVinylNoise( vec2( alongM * 2.3, vBrandUv.y * 3.1 ) + 7.7 ) - 0.5;
 	// Tyre rubber from cars that touched the wall, as on the bare concrete
 	// (station, height above the foot, corner-exit wear per vertex).
@@ -199,15 +211,21 @@ float apexVinylNoise( vec2 p ) {
 	float ledRadius = ${Math.sqrt(LED.fill / Math.PI).toFixed(4)};
 	float ledDot = 1.0 - smoothstep( ledRadius - ledFoot, ledRadius + ledFoot, length( fract( ledCell ) - 0.5 ) );
 	ledDot = mix( ledDot, ${LED.fill.toFixed(3)}, smoothstep( 0.2, 0.6, ledFoot ) );
-	apexLedEmission = diffuseColor.rgb * ( ledDot / ${LED.fill.toFixed(3)} ) * brandLedGain * vBrandLed;
+	apexLedEmission = diffuseColor.rgb * (1. - .91 * panelFrame) * ( ledDot / ${LED.fill.toFixed(3)} ) * brandLedGain * vBrandLed;
 	diffuseColor.rgb = mix( diffuseColor.rgb, vec3( ${LED.substrate.toFixed(3)} ), vBrandLed );
 }`,
       'fragment',
     );
     injectAfter(
       shader,
+      'normal_fragment_maps',
+      'normal=apexPanelNormal(normal,-vViewPosition,panelHeight);',
+      'fragment',
+    );
+    injectAfter(
+      shader,
       'roughnessmap_fragment',
-      `roughnessFactor = mix( clamp( roughnessFactor + 0.16 * vinylWear, 0.0, 1.0 ), 0.6, vinylRubber );\nroughnessFactor = mix( roughnessFactor, ${LED.roughness.toFixed(2)}, vBrandLed );`,
+      `roughnessFactor = mix( clamp( roughnessFactor + panelGloss + 0.16 * vinylWear, 0.0, 1.0 ), 0.6, vinylRubber );\nroughnessFactor = mix( roughnessFactor, ${LED.roughness.toFixed(2)}, vBrandLed );`,
       'fragment',
     );
     injectAfter(
@@ -228,12 +246,22 @@ export function vinylModules(
   spans: readonly BrandSpan[] = brandingPlan(track.length),
 ) {
   const modules: { span: BrandSpan; a: number; b: number }[] = [];
-  for (const span of spans) {
-    const count = Math.max(1, Math.round((span.end - span.start) / VINYL.module));
-    for (let i = 0; i < count; i++) {
-      const a = span.start + ((span.end - span.start) * i) / count,
-        b = span.start + ((span.end - span.start) * (i + 1)) / count;
-      if (!skip((a + b) / 2, span.side)) modules.push({ span, a, b });
+  // The concrete is made of straight chords. A different station grid
+  // for the vinyl cuts through those chords in bends, even when its
+  // endpoints are clear. Match CircuitView's 80 m chunking, the authored
+  // and fallback 3.8 m sections, the exclusion test and 8 mm end gaps.
+  // Snap sponsorship boundaries to whole sections so every sign ends at
+  // a physical joint and neither side of a gate carries floating vinyl.
+  const chunks = Math.ceil(track.length / 80);
+  const sections = chunks * Math.ceil(track.length / chunks / 3.8);
+  const pitch = track.length / sections;
+  for (const source of spans) {
+    const first = Math.round(source.start / pitch);
+    const last = Math.round(source.end / pitch);
+    const span = { ...source, start:first*pitch, end:last*pitch };
+    for (let i = first; i < last; i++) {
+      const a=i*pitch+.008, b=(i+1)*pitch-.008;
+      if (!skip((a+b)/2,span.side)) modules.push({span,a,b});
     }
   }
   return modules;
@@ -271,7 +299,11 @@ export function vinylGeometry(
         const p = barrierPoint(track, s, span.side, inward, height);
         position.push(p.x, p.y, p.z);
         // Boards read left to right from the track on both sides.
-        const along = (span.side > 0 ? s - span.start : span.end - s) / BOARD_METRES;
+        // End every sponsorship run with the full mark. A partial mark
+        // against a different colourway looked like a torn panel.
+        const distance = span.end - span.start;
+        const count = Math.max(1, Math.round(distance / BOARD_METRES));
+        const along = ((span.side > 0 ? s - span.start : span.end - s) * count) / distance;
         uv.push(along, lengths[r] / total);
         panel.push(span.panel.u, span.panel.v, span.panel.du, span.panel.dv);
         led.push(span.led ? 1 : 0);
@@ -386,7 +418,7 @@ function mergeAll(parts: T.BufferGeometry[]) {
 export interface BrandingBuild {
   meshes: T.Mesh[];
   modules: number;
-  /** Fraction of barrier modules (outside skipped spans) carrying vinyl. */
+  /** Fraction of both trackside runs carrying vinyl, measured in metres. */
   coverage: number;
 }
 /** Build the vinyl and bridges into `root` (the circuit's surfaces group). */
@@ -423,8 +455,8 @@ export function buildTracksideBranding(
     root.add(mesh);
     meshes.push(mesh);
   });
-  let total = 0;
-  for (const span of spans)
-    total += Math.max(1, Math.round((span.end - span.start) / VINYL.module));
-  return { meshes, modules: modules.length, coverage: total ? modules.length / total : 0 };
+  // Coverage measures actual printed metres, including the unprinted
+  // physical gaps between concrete sections, independent of tessellation.
+  const printed=modules.reduce((sum,m)=>sum+(m.b-m.a),0);
+  return { meshes, modules: modules.length, coverage: printed/(track.length*2) };
 }

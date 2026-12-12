@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { drawWordmark } from './studio/brand-atlas.ts';
+import { drawWordmark, fitHeight } from './studio/brand-atlas.ts';
 import { canvasTexture } from './geometry.ts';
 import { sampleProfile } from './profile-sampling.ts';
 import type { RiderColours, RiderDetail } from './rider.ts';
@@ -34,7 +34,7 @@ const DOME = GP_HELMET_PROFILE[GP_HELMET_PROFILE.length - 1][0];
 /** Lower shell edge: the chin bar drops below the cheek pads and the nape
  * rises over the neck roll, so the side view slopes like a real shell. */
 export function gpHelmetEdge(phi: number) {
-  return -0.122 - 0.018 * Math.sin(phi);
+  return -.114 - .016 * Math.sin(phi);
 }
 
 function radii(y: number, out: [number, number, number]) {
@@ -52,17 +52,21 @@ export function gpHelmetPoint(y: number, phi: number, offset = 0, out = new T.Ve
   if (![y, phi, offset].every(Number.isFinite) || y < -0.15 || y > GP_HELMET_TOP + 1e-9)
     throw new Error('Invalid GP helmet surface coordinate');
   radii(y, radius);
-  const c = Math.cos(phi),
-    s = Math.sin(phi),
-    shape = (v: number) => Math.sign(v) * Math.abs(v) ** 0.88,
-    forward = Math.max(0, s),
-    chin = T.MathUtils.smoothstep(-y, 0.035, 0.11) * forward ** 3,
-    width = (radius[0] + offset) * (1 - 0.13 * chin);
-  return out.set(
-    -shape(c) * width,
-    y + GP_HELMET_CENTRE[1],
-    shape(s) * ((s >= 0 ? radius[1] : radius[2]) + offset) + GP_HELMET_CENTRE[2],
-  );
+  // The crown approaches a circular section. A flattened mandible
+  // carries a pair of oblique intake shoulders and a recessed waist.
+  const c = Math.cos(phi), s = Math.sin(phi);
+  const forward = Math.max(0, s);
+  const jaw = T.MathUtils.smoothstep(-y, .024, .108);
+  const exponent = .92 + .08 * T.MathUtils.smoothstep(y, .028, .122) - .115 * jaw;
+  const section = (v: number) => Math.sign(v) * Math.abs(v) ** exponent;
+  const chin = jaw * forward ** 3;
+  const bevel = (y + .065 + s * .025) / .015;
+  const cheek = (.0038 * Math.exp(-bevel * bevel) - .0028 * jaw) * c * c;
+  const brow = (y - .071) / .016;
+  const browLip = .0025 * Math.exp(-brow * brow) * forward;
+  const width = (radius[0] + offset + cheek) * (1 - .24 * chin);
+  const depth = (s >= 0 ? radius[1] : radius[2]) + offset + .0065 * chin + browLip;
+  return out.set(-section(c) * width, y + GP_HELMET_CENTRE[1], section(s) * depth + GP_HELMET_CENTRE[2]);
 }
 
 /** The two near meshes follow the rim of a real aperture. The distant
@@ -140,8 +144,8 @@ export function gpHelmetV(y: number) {
 export const GP_VISOR_PHI = Object.freeze([0.3, Math.PI - 0.3] as const);
 export function gpVisorBounds(phi: number) {
   const a = Math.min(1, Math.abs(phi - Math.PI / 2) / (Math.PI / 2 - GP_VISOR_PHI[0])),
-    half = T.MathUtils.lerp(0.038, 0.011, T.MathUtils.smoothstep(a, 0.45, 0.98)),
-    centre = 0.016 - 0.007 * T.MathUtils.smoothstep(a, 0.35, 0.8);
+    half = T.MathUtils.lerp(.043, .012, T.MathUtils.smoothstep(a, .47, .98)),
+    centre = .014 - .005 * T.MathUtils.smoothstep(a, 0.35, 0.8);
   return [centre - half, centre + half] as const;
 }
 
@@ -292,7 +296,7 @@ export function gpVisorSealCurve() {
 
 /** Rear crown spoiler (REF_018/056): a ramp lifting off the shell toward a
  * trailing lip with end plates; both faces of each thin panel are present. */
-export function gpHelmetSpoiler(detail: RiderDetail) {
+export function gpHelmetSpoiler(detail: RiderDetail, road = false) {
   const columns = detail === 'high' ? 14 : 6,
     rows = detail === 'high' ? 4 : 2,
     positions: number[] = [],
@@ -300,10 +304,10 @@ export function gpHelmetSpoiler(detail: RiderDetail) {
     indices: number[] = [],
     p = new T.Vector3(),
     rear = Math.PI * 1.5,
-    half = 0.56,
-    lead = 0.128,
-    trail = 0.07,
-    lift = 0.019;
+    half = .602,
+    lead = .133,
+    trail = .066,
+    lift = road ? .012 : .024;
   const sheet = (
     nu: number,
     nv: number,
@@ -374,7 +378,7 @@ function onShell(mesh: T.Mesh, y: number, phi: number, lift: number) {
   return mesh;
 }
 
-const VENT_SEGMENTS = 20;
+const VENT_SEGMENTS = 18;
 
 /** Flush-moulded air extractor with a raised rounded lip and a recessed
  * throat. Its local Y is the outward skin normal. Subtracting the recess
@@ -383,13 +387,14 @@ export function gpHelmetVent(width: number, length: number, lift: number, cheek 
   const points: number[] = [],
     uv: number[] = [],
     index: number[] = [];
-  const segments = cheek ? 12 : VENT_SEGMENTS;
+  const segments = cheek ? 16 : VENT_SEGMENTS;
   for (const [scale, height] of [
-    [1, -0.0005],
-    [0.92, lift * 0.8],
-    [0.77, lift],
-    [0.58, lift * 0.84],
-    [0.53, 0.00045],
+    // The lip returns beneath the curved shell around its full perimeter.
+    [1, -.0035],
+    [.965, lift * .12],
+    [.81, lift * .93],
+    [.7, lift],
+    [.68, .0002],
   ]) {
     for (let j = 0; j < segments; j++) {
       const a = (2 * Math.PI * j) / segments;
@@ -397,8 +402,14 @@ export function gpHelmetVent(width: number, length: number, lift: number, cheek 
         cz = Math.sin(a);
       const x = (Math.sign(cx) * Math.abs(cx) ** 0.55 * width * scale) / 2;
       const z = (Math.sign(cz) * Math.abs(cz) ** 0.62 * length * scale) / 2;
-      const rake = cheek * x * .27;
-      points.push(x * (0.89 + (0.2 * z) / length), height, z * (1 + cheek * x / width * .38) + rake);
+      // The jaw inlets sweep along the chin bar and narrow towards the
+      // ears. Taper the crown scoops into the flow over the helmet.
+      const rake = cheek * x * .135;
+      points.push(
+        x * (.94 + (.15 * z) / length),
+        height * (.84 - .28 * z / length),
+        z * (1 - cheek * x / width * .45) + rake,
+      );
       uv.push(0.5 + x / width, 0.5 + z / length);
     }
   }
@@ -416,12 +427,27 @@ export function gpHelmetVent(width: number, length: number, lift: number, cheek 
   return geometry;
 }
 
+/** One rolled rubber binding across the lower edge of the composite
+ * shell. The liner projects beneath the chin and tapers into the nape. */
+export function gpHelmetBinding(detail: RiderDetail) {
+  const columns = detail === 'high' ? 36 : 20;
+  const heights = [.003, .0003, -.006, -.008, -.007];
+  const offsets = [-.002, .0015, .0014, -.003, -.012];
+  return patch(4, columns, (u, v, out) => {
+    const phi = u * Math.PI * 2, y = gpHelmetEdge(phi), row = 4 - Math.round(4 * v);
+    gpHelmetPoint(y, phi, offsets[row], out);
+    out.y += heights[row];
+    return out;
+  });
+}
+
 /** Shell details on the existing helmet/visor/liner/trim materials: crown
  * intakes, chin vent, rear exhausts, visor pivot plates and the gasket. */
 export function addGpHelmetDetails(
   head: T.Group,
   detail: RiderDetail,
   materials: { shell: T.Material; trim: T.Material; liner: T.Material; visor: T.Material },
+  roadKit?: 'sport' | 'street' | 'classic',
 ) {
   const add = (geometry: T.BufferGeometry, material: T.Material, name: string) => {
     const mesh = new T.Mesh(geometry, material);
@@ -448,13 +474,27 @@ export function addGpHelmetDetails(
     const housing = rim.getAttribute('position');
     const segments = housing.count / 5;
     const first = housing.count - segments;
+    // Tangent rectangles stick clear of the shell at their corners. Fit
+    // the lip and dark throat to the two local radii of the actual shell.
+    const origin = gpHelmetPoint(y, phi), inv = mesh.quaternion.clone().invert();
+    const tangent = (h: number, a: number) =>
+      gpHelmetPoint(h, a).sub(origin).applyQuaternion(inv);
+    const x1 = tangent(y, phi - .09), x2 = tangent(y, phi + .09);
+    const z1 = tangent(y - .007, phi), z2 = tangent(y + .007, phi);
+    const kx = (x1.y + x2.y) / (x1.x * x1.x + x2.x * x2.x);
+    const kz = (z1.y + z2.y) / (z1.z * z1.z + z2.z * z2.z);
+    for (let i = 0; i < housing.count; i++) {
+      const x = housing.getX(i), z = housing.getZ(i);
+      housing.setY(i, housing.getY(i) + kx * x * x + kz * z * z);
+    }
+    rim.computeVertexNormals();
     const points = [0, 0.0002, 0],
       uv = [0.5, 0.5],
       index: number[] = [];
     for (let i = 0; i < segments; i++) {
       const x = housing.getX(first + i),
         z = housing.getZ(first + i);
-      points.push(x, 0.0002, z);
+      points.push(x, housing.getY(first + i), z);
       uv.push(0.5 + x / width, 0.5 + z / length);
       index.push(0, 1 + ((i + 1) % segments), 1 + i);
     }
@@ -468,7 +508,8 @@ export function addGpHelmetDetails(
     backing.quaternion.copy(mesh.quaternion);
   };
   let glazing = gpVisorGeometry(detail);
-  if (detail === 'high') {
+  const circuit = !roadKit || roadKit === 'sport';
+  if (detail === 'high' && circuit) {
     const tab = gpVisorPullTab(), layered = mergeGeometries([glazing, tab], false)!;
     glazing.dispose();
     tab.dispose();
@@ -478,40 +519,49 @@ export function addGpHelmetDetails(
   shield.castShadow = false;
   add(gpEyePortLiner(detail), materials.liner, 'GP eye-port padding');
   add(gpBreathDeflector(detail), materials.liner, 'GP breath deflector');
-  add(gpHelmetSpoiler(detail), materials.shell, 'GP rear crown spoiler');
+  add(gpHelmetBinding(detail), materials.liner, 'GP chin binding and lower return');
+  if (circuit) add(gpHelmetSpoiler(detail, !!roadKit), materials.shell, 'GP rear crown spoiler');
   if (detail !== 'high') return;
   add(
-    new T.TubeGeometry(gpVisorSealCurve(), 72, 0.0019, 5, true),
+    new T.TubeGeometry(gpVisorSealCurve(), 64, .00225, 4, true),
     materials.liner,
     'GP eye-port gasket',
   );
   for (const side of [-1, 1]) {
     // phi measured from bike right: left side is PI - phi.
     const sidePhi = (phi: number) => (side > 0 ? Math.PI - phi : phi);
-    const mount = filmPost(side > 0 ? 1 - GP_FILM_STATION : GP_FILM_STATION);
-    onShell(add(new T.CylinderGeometry(.00265, .00265, .0017, 8, 1, true),
-      materials.liner, 'GP tear-off shank'), mount.y, mount.phi, .00435);
-    onShell(add(new T.CylinderGeometry(.0036, .0041, .0015, 8),
-      materials.trim, 'GP tear-off retaining head'), mount.y, mount.phi, .00575);
-    vent(.043, .020, .0046, materials.trim, 'GP chin vent', -.075,
-      Math.PI / 2 + side * .235, .0018, -side);
-    vent(
-      0.026,
-      0.04,
-      0.0055,
+    if (circuit) {
+      const mount = filmPost(side > 0 ? 1 - GP_FILM_STATION : GP_FILM_STATION);
+      onShell(add(new T.CylinderGeometry(.00265, .00265, .0017, 8, 1, true),
+        materials.liner, 'GP tear-off shank'), mount.y, mount.phi, .00435);
+      onShell(add(new T.CylinderGeometry(.0036, .0041, .0015, 8),
+        materials.trim, 'GP tear-off retaining head'), mount.y, mount.phi, .00575);
+    }
+    if (roadKit !== 'classic') vent(.041, .015, .0028, materials.trim, 'GP chin vent', -.074,
+      Math.PI / 2 + side * .253, .00125, -side);
+    if (roadKit !== 'classic') vent(
+      .024,
+      .041,
+      .0038,
       materials.trim,
       'GP crown intake',
       0.118,
-      sidePhi(Math.PI / 2 - 0.3),
-      0.002,
+      sidePhi(Math.PI / 2 - .33),
+      .0011,
     );
-    onShell(
-      add(new T.CylinderGeometry(0.017, 0.019, 0.006, 16), materials.trim, 'GP visor pivot plate'),
-      0.004,
-      sidePhi(0.22),
-      0.001,
-    );
-    vent(
+    // The captive shield ratchet has a moulded bezel, recessed hub
+    // and a slotted tool face, all on the existing trim and liner draws.
+    const hingePhi = sidePhi(.218);
+    onShell(add(new T.CylinderGeometry(.017,.019,.008,16), materials.trim,
+      'GP visor pivot plate'), .006, hingePhi, .0008);
+    onShell(add(new T.CylinderGeometry(.012,.0135,.002,12), materials.liner,
+      'GP recessed visor hub'), .006, hingePhi, .0052);
+    onShell(add(new T.CylinderGeometry(.006,.0068,.0014,10), materials.trim,
+      'GP captive visor nut'), .006, hingePhi, .0064);
+    const slot = onShell(add(new T.BoxGeometry(.0078,.0005,.0015), materials.liner,
+      'GP visor release slot'), .006, hingePhi, .00705);
+    slot.rotateY(.64 * side);
+    if (circuit) vent(
       0.03,
       0.011,
       0.0036,
@@ -524,149 +574,192 @@ export function addGpHelmetDetails(
   }
 }
 
-/** Original paint for the GP shell's UVs (u wraps from bike right, 0.25 at
- * the chin, 0.5 left, 0.75 nape; v rises). A light swept blade with a dark
- * keyline and pinstripe, a halftone fade, brow strip, chin-bar maker mark and
- * race numbers; every mark is fictional. */
+/** Paint wraps from the right cheek (U0) past the chin (.25), left cheek
+ * (.50), then nape (.75). Each sweep is authored in metres of elevation.
+ * The join across the UV cut sits in the middle of a full paint pass. */
 export function gpHelmetLivery(colours: RiderColours, raceNumber: number, title = 'VANTA') {
-  const css = (hex: number) => `#${hex.toString(16).padStart(6, '0')}`;
-  const W = 1024,
-    H = 512,
-    py = (y: number) => (1 - gpHelmetV(y)) * H,
-    px = (u: number) => u * W;
-  return canvasTexture(W, H, (c) => {
-    c.fillStyle = css(colours.primary);
-    c.fillRect(0, 0, W, H);
-    // Lower shell shading and dark neck roll.
-    for (let band = 0; band < 8; band++) {
-      const y = -0.07 - band * 0.0095;
-      c.fillStyle = `rgba(0,0,0,${0.05 + band * 0.006})`;
-      c.fillRect(0, py(y), W, H);
-    }
-    // A jaw rail joins the chin vent and the nape. Carry polygons over the
-    // UV cut at the right cheek so the two sides of the shell match.
-    for (const shift of [0, W]) {
-      c.save();
-      c.translate(shift, 0);
-      for (const mirror of [1, -1]) {
-        if (shift && mirror > 0) continue;
-        const u = (value: number) => px(0.25 + mirror * value);
-        // Blade from the brow corner sweeping back and down to the nape.
-        const blade = (grow: number) => {
-          c.beginPath();
-          c.moveTo(u(0.07 - grow), py(0.092 + grow * 0.25));
-          c.bezierCurveTo(
-            u(0.2),
-            py(0.125 + grow * 0.3),
-            u(0.36),
-            py(0.105 + grow * 0.3),
-            u(0.5),
-            py(0.085 + grow * 0.3),
-          );
-          c.lineTo(u(0.5), py(0.035 - grow * 0.3));
-          c.bezierCurveTo(
-            u(0.38),
-            py(0.04 - grow * 0.3),
-            u(0.27),
-            py(0.0 - grow * 0.3),
-            u(0.2),
-            py(-0.05 - grow * 0.3),
-          );
-          c.bezierCurveTo(
-            u(0.15),
-            py(0.0),
-            u(0.11),
-            py(0.07),
-            u(0.07 - grow),
-            py(0.092 + grow * 0.25),
-          );
-          c.closePath();
-        };
-        blade(0.012);
-        c.fillStyle = css(colours.secondary);
-        c.fill();
-        blade(0);
-        c.fillStyle = '#eceeed';
-        c.fill();
-        // A tapered lacquer inlay flows across the side, opening the pearl
-        // blade into two sweeps. The paint stays legible after mip filtering
-        // on a moving opponent and closes continuously across the rear seam.
-        c.beginPath();
-        c.moveTo(u(.14), py(.078));
-        c.bezierCurveTo(u(.24), py(.119), u(.35), py(.085), u(.50), py(.067));
-        c.lineTo(u(.50), py(.047));
-        c.bezierCurveTo(u(.38), py(.043), u(.32), py(.061), u(.25), py(.064));
-        c.bezierCurveTo(u(.20), py(.070), u(.19), py(.084), u(.14), py(.078));
-        c.closePath();
-        c.fillStyle = css(colours.primary);
-        c.fill();
-        c.beginPath();
-        c.moveTo(u(.22), py(.054));
-        c.bezierCurveTo(u(.30), py(.054), u(.34), py(.029), u(.43), py(.022));
-        c.bezierCurveTo(u(.35), py(.030), u(.28), py(.054), u(.22), py(.050));
-        c.closePath();
-        c.fillStyle = css(colours.secondary);
-        c.fill();
-        // Accent pinstripe just inside the upper edge.
-        c.strokeStyle = css(colours.accent);
-        c.lineWidth = 3;
-        c.beginPath();
-        c.moveTo(u(0.08), py(0.086));
-        c.bezierCurveTo(u(0.2), py(0.117), u(0.36), py(0.098), u(0.5), py(0.079));
-        c.stroke();
-      }
-      for (const side of [-1, 1]) {
-        if (shift && side > 0) continue;
-        const u = (at: number) => px(0.25 + side * at);
-        c.beginPath();
-        c.moveTo(u(0.015), py(-0.108));
-        c.bezierCurveTo(u(0.1), py(-0.112), u(0.29), py(-0.082), u(0.49), py(-0.034));
-        c.lineTo(u(0.49), py(-0.042));
-        c.bezierCurveTo(u(0.32), py(-0.092), u(0.11), py(-0.13), u(0.019), py(-0.124));
-        c.closePath();
-        c.fillStyle = css(colours.secondary);
-        c.fill();
-        c.beginPath();
-        c.moveTo(u(0.03), py(-0.104));
-        c.bezierCurveTo(u(0.16), py(-0.106), u(0.32), py(-0.076), u(0.46), py(-0.04));
-        c.strokeStyle = css(colours.accent);
-        c.lineWidth = 2.5;
-        c.stroke();
-        // The cheek graphic follows the underside of the shield into the
-        // raked twin chin ducts. Leave the front centre free for the maker.
-        c.beginPath();
-        c.moveTo(u(.034),py(-.067));
-        c.bezierCurveTo(u(.082),py(-.070),u(.140),py(-.045),u(.192),py(-.013));
-        c.bezierCurveTo(u(.159),py(-.054),u(.121),py(-.072),u(.065),py(-.084));
-        c.lineTo(u(.041),py(-.079));c.closePath();
-        c.fillStyle='#24282b';c.fill();
-        c.beginPath();c.moveTo(u(.064),py(-.077));
-        c.bezierCurveTo(u(.109),py(-.069),u(.155),py(-.044),u(.177),py(-.028));
-        c.strokeStyle=css(colours.accent);c.lineWidth=2.3;c.stroke();
-      }
-      c.restore();
-    }
-    // Brow strip above the eye port with a partner mark.
-    c.fillStyle = '#121519';
-    c.fillRect(px(0.135), py(0.084), px(0.23), py(0.058) - py(0.084));
-    c.strokeStyle = '#eef0ef';
-    drawWordmark(c, title, px(0.25), (py(0.084) + py(0.058)) / 2, 13, {
-      weight: 0.18,
-      slant: 0.1,
-    });
-    drawWordmark(c, 'VANTA', px(0.25), py(-0.049), 13, { weight: 0.2, tracking: 0.08 });
-    const number = String(raceNumber).padStart(2, '0');
-    const raceMark = (u: number, y: number, h: number) => {
-      c.strokeStyle = '#1e252c';
-      drawWordmark(c, number, px(u), py(y), h, { weight: 0.35, width: 1.05, slant: 0.16 });
-      c.strokeStyle = '#f3f0df';
-      drawWordmark(c, number, px(u), py(y), h, { weight: 0.18, width: 1.05, slant: 0.16 });
+  const css = (value: number) => '#' + value.toString(16).padStart(6,'0');
+  const width = 1024, height = 512;
+  const py = (y: number) => (1 - gpHelmetV(y)) * height;
+  const pearl = '#e2e4df', graphite = '#1b1f27', rubber = '#101318';
+  const primary = css(colours.primary), signal = css(colours.accent);
+  // Entrants keep their sponsor colours while changing the relative area of
+  // the bare pearl and team-colour crown. The nape remains readable in a pack.
+  const split = raceNumber % 3, cap = split === 1 ? primary : pearl;
+  const blade = split === 1 ? pearl : primary;
+  return canvasTexture(width, height, c => {
+    c.fillStyle = cap;
+    c.fillRect(0,0,width,height);
+    const plate = (fill: string, key?: string, weight = 2) => {
+      c.closePath();
+      c.fillStyle = fill;
+      c.fill();
+      if (!key) return;
+      c.lineWidth = weight;
+      c.strokeStyle = key;
+      c.stroke();
     };
-    raceMark(0.75, 0.016, 49);
-    for (const u of [0.548, 0.952]) {
-      raceMark(u, -0.012, 28);
-      c.strokeStyle = '#e3e5e3';
-      drawWordmark(c, 'AUREL', px(u), py(-0.047), 8, { weight: 0.2, tracking: 0.14 });
+    c.lineJoin = 'round';
+    // Two continuous halves, with alternate left and right colour breaks.
+    for (const shift of [0,width]) {
+      for (const side of [-1,1]) {
+        if (side > 0 && shift) continue;
+        c.save();
+        c.translate(width * .25 + shift,0);
+        c.scale(side,1);
+        const move = (u: number, y: number) => c.moveTo(width * u, py(y));
+        const line = (u: number, y: number) => c.lineTo(width * u, py(y));
+        const arc = (a: number,b: number,x: number,y: number,u: number,v: number) =>
+          c.bezierCurveTo(a * width,py(b),x * width,py(y),u * width,py(v));
+        // Broad enamel side that flows under the jaw, clear of the binding.
+        c.beginPath();
+        move(-.002,-.14);
+        line(-.002,.057);
+        arc(.055,.083,.162,.074,.226,.059);
+        arc(.306,.038,.39,.057,.502,.085);
+        line(.502,-.14);
+        plate(primary);
+        // Wrapped chin-bar rail, rising to the two pivot centres.
+        c.beginPath();
+        move(-.001,-.081);
+        arc(.074,-.115,.14,-.082,.215,-.038);
+        arc(.276,-.012,.345,-.04,.502,.006);
+        line(.502,-.14);
+        line(-.001,-.14);
+        plate(graphite);
+        c.beginPath();
+        move(.025,-.111);
+        arc(.172,-.103,.207,-.015,.285,-.031);
+        line(.205,-.067);
+        line(.234,-.046);
+        arc(.167,-.071,.124,-.119,.025,-.116);
+        plate(signal);
+        c.beginPath();
+        move(.11,-.126);
+        arc(.197,-.104,.224,-.07,.366,-.08);
+        line(.501,-.048);
+        line(.501,-.073);
+        line(.424,-.083);
+        line(.45,-.079);
+        arc(.346,-.089,.199,-.11,.11,-.13);
+        plate(primary);
+        // Pearl jaw and dark intake recesses around the actual ducts.
+        c.beginPath();
+        move(.003,-.097);
+        line(.011,-.112);
+        arc(.085,-.108,.141,-.067,.183,-.024);
+        line(.119,-.062);
+        line(.138,-.04);
+        arc(.088,-.07,.07,-.091,.003,-.097);
+        plate(pearl);
+        c.beginPath();
+        move(.004,-.065);
+        line(.081,-.064);
+        line(.098,-.062);
+        line(.057,-.085);
+        line(.008,-.089);
+        plate(graphite,rubber,1.7);
+        // Long slotted cheeks. The stepped trailing edge continues across
+        // the rear wing and remains visible through the low tuck.
+        c.beginPath();
+        move(.168,.063);
+        arc(.26,.043,.382,.063,.503,.098);
+        line(.503,.068);
+        arc(.423,.047,.356,.025,.287,.015);
+        line(.298,.021);
+        line(.209,-.004);
+        plate(pearl,graphite,4);
+        c.beginPath();
+        move(.261,.042);
+        arc(.379,.058,.442,.079,.502,.086);
+        line(.502,.075);
+        arc(.408,.052,.364,.041,.303,.033);
+        line(.318,.038);
+        plate(signal);
+        c.beginPath();
+        move(.32,.025);
+        line(.421,.05);
+        line(.404,.045);
+        line(.497,.068);
+        line(.46,.053);
+        plate(graphite);
+        // Colour sweeps converge around a quiet crown and bifurcate at
+        // the brow. A broad dark keyline keeps the head distinct from the suit.
+        c.beginPath();
+        move(.002,.084);
+        arc(.067,.105,.157,.143,.263,.137);
+        arc(.369,.131,.379,.11,.501,.114);
+        line(.501,.098);
+        line(.431,.09);
+        line(.454,.098);
+        arc(.374,.098,.296,.109,.247,.116);
+        arc(.164,.131,.089,.083,.002,.084);
+        plate(blade,graphite,3);
+        c.beginPath();
+        move(.054,.094);
+        arc(.108,.108,.17,.117,.217,.114);
+        line(.295,.101);
+        line(.198,.103);
+        line(.219,.098);
+        arc(.157,.102,.118,.091,.054,.094);
+        plate(graphite);
+        c.beginPath();
+        move(.107,.099);
+        line(.206,.11);
+        line(.277,.102);
+        line(.188,.105);
+        plate(signal);
+        c.beginPath();
+        move(.17,.083);
+        line(.224,.09);
+        line(.32,.088);
+        line(.408,.094);
+        line(.309,.071);
+        line(.336,.083);
+        plate(blade);
+        c.beginPath();
+        move(.238,.084);
+        line(.344,.085);
+        line(.389,.09);
+        line(.31,.08);
+        plate(graphite);
+        // Clear laminating strip follows the aperture instead of cutting
+        // a rectangular label across the shaped brow.
+        c.beginPath();
+        move(-.002,.085);
+        arc(.094,.086,.153,.069,.229,.024);
+        line(.223,-.004);
+        line(.156,.02);
+        line(.102,.045);
+        line(-.002,.049);
+        plate(rubber);
+        c.beginPath();
+        move(-.002,.085);
+        arc(.073,.084,.137,.074,.186,.047);
+        arc(.123,.073,.066,.084,-.002,.082);
+        plate(signal);
+        c.restore();
+      }
+    }
+    const header = title.toUpperCase();
+    const style = {weight:.16,slant:.12,tracking:.15,width:1.08};
+    c.strokeStyle=pearl;
+    drawWordmark(c,header,width*.25,py(.069),fitHeight(header,144,21,style),style);
+    drawWordmark(c,'VANTA',width*.25,py(-.047),17,{weight:.2,slant:.14,tracking:.06});
+    const number = String(raceNumber).padStart(2,'0');
+    const numberStyle = {width:1.04,slant:.14,tracking:.09};
+    function raceMark(u: number,y:number,scale:number) {
+      const x=width*u;
+      c.strokeStyle=graphite;
+      drawWordmark(c,number,x,py(y),scale,{...numberStyle,weight:.38});
+      c.strokeStyle='#f3f1e1';
+      drawWordmark(c,number,x,py(y),scale,{...numberStyle,weight:.19});
+    }
+    raceMark(.75,.019,61);
+    for (const u of [.558,.942]) {
+      raceMark(u,-.009,32);
+      c.strokeStyle=pearl;
+      drawWordmark(c,'AUREL',u*width,py(-.041),10,{weight:.19,tracking:.18});
     }
   });
 }

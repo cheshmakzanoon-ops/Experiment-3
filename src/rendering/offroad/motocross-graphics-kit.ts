@@ -10,7 +10,8 @@ const PANELS = {
   guard: [768, 0, 128, 512],
   bar: [896, 0, 128, 384],
   handguard: [896, 384, 128, 96],
-  blank: [896, 480, 128, 32],
+  blank: [896, 480, 28, 32],
+  handguardLiner: [924, 480, 100, 32],
 } as const;
 type Panel = keyof typeof PANELS;
 
@@ -21,10 +22,11 @@ export function mapMxKitPanel(
   panel: Panel,
   printed: (index: number) => boolean,
   reverse = false,
+  lined?: (index: number) => boolean,
 ) {
   const uv = geometry.getAttribute('uv');
   for (let i = 0; i < uv.count; i++) {
-    const [x, y, w, h] = PANELS[printed(i) ? panel : 'blank'];
+    const [x, y, w, h] = PANELS[printed(i) ? panel : lined?.(i) ? 'handguardLiner' : 'blank'];
     const u = T.MathUtils.clamp(uv.getX(i), 0, 1);
     const v = T.MathUtils.clamp(uv.getY(i), 0, 1);
     uv.setXY(i, (x + 4 + u * (w - 8)) / 1024, 1 - (y + 4 + (reverse ? v : 1 - v) * (h - 8)) / 512);
@@ -175,6 +177,18 @@ export function mxKitTexture(colours: RiderColours, model: string, detail: Rider
       polygon(dark, [0, 62, 35, 71, 87, 52, 128, 25, 128, 33, 86, 68, 31, 86, 0, 79]);
       polygon(accent, [16, 75, 38, 77, 67, 68, 54, 76, 34, 82]);
     });
+    tile('handguardLiner', () => {
+      // Co-moulded dark rubber under the vent flanges and at the exposed
+      // outer hook. The strip is a cue for the lid's depth from the bars.
+      polygon(dark, [0, 28, 8, 19, 38, 18, 84, 12, 97, 4, 100, 8, 100, 32, 0, 32]);
+      polygon(charcoal, [10, 26, 29, 21, 73, 18, 64, 26]);
+      polygon(accent, [16, 24, 37, 21, 69, 18, 49, 22]);
+      polygon(dark, [0, 8, 19, 6, 61, 8, 85, 4, 78, 8, 31, 10]);
+      for (let k = 0; k < 4; k++) {
+        const x = 67 + 4 * k;
+        polygon(k < 2 ? paper : base, [x, 19, x + 2, 18, x + 5, 25, x + 3, 25]);
+      }
+    });
     tile('bar', () => {
       c.fillStyle = charcoal;
       c.fillRect(0, 0, 128, 384);
@@ -183,6 +197,14 @@ export function mxKitTexture(colours: RiderColours, model: string, detail: Rider
         c.fillRect(3, y, 122, 5);
         c.fillStyle = base;
         c.fillRect(3, y + 7, 122, 8);
+      }
+      // Folded vinyl closure behind the crossbar. The three seam rows
+      // share the cover's cylindrical UVs and stay clear of the wordmark.
+      for (const x of [8, 14, 113]) {
+        c.fillStyle = '#373a40';
+        c.fillRect(x, 4, 2, 376);
+        c.fillStyle = '#5d6265';
+        for (let y = 4; y < 378; y += 6) c.fillRect(x, y, 1, 3);
       }
       c.translate(65, 192);
       c.rotate(-Math.PI / 2);

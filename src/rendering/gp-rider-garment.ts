@@ -31,8 +31,8 @@ function sections(kind: GpGarment, upper: number, lower: number): Section[] {
     : [
         [-0.1, -0.003, 0.026, 0.029, 0.03],
         [-0.04, -0.003, 0.054, 0.059, 0.058],
-        [0.06, 0, 0.079, 0.084, 0.083],
-        [0.23, 0.002, 0.093, 0.098, 0.091],
+        [0.06, 0, 0.071, 0.076, 0.076],
+        [0.23, 0.002, 0.086, 0.094, 0.087],
         [0.44, 0.006, 0.083, 0.094, 0.082],
         [0.62, 0.005, 0.072, 0.081, 0.072],
         [0.74, 0.003, 0.068, 0.070, 0.058],
@@ -73,12 +73,15 @@ export function gpGarmentGeometry(
   detail: Exclude<RiderDetail, 'far'>,
   upper: number,
   lower: number,
+  side = 1,
 ) {
   const profile = sections(kind, upper, lower),
     stations = profile.map((section) => section[0]),
     axes = [1, 2, 3, 4].map((axis) => profile.map((section) => section[axis])),
     sides = detail === 'high' ? 20 : 12,
-    steps = detail === 'high' ? (kind === 'sleeve' ? 52 : 56) : 30,
+    // Keep the dedicated joint rings and re-spend redundant straight
+    // forearm and boot rows on the machined caps and pressed undertail.
+    steps = detail === 'high' ? (kind === 'sleeve' ? 47 : 51) : 30,
     first = stations[0],
     last = stations[stations.length - 1],
     attachment = kind === 'sleeve' ? 0.062 : 0.096,
@@ -169,7 +172,15 @@ export function gpGarmentGeometry(
         lobe = kind === 'sleeve'
           ? .0032 * muscle * (c * c - .37) - .0027 * guard * Math.sin(3 * angle)
           : .0046 * muscle * s * (.8 - 2 * c * c) + .0038 * guard * Math.max(0, s) ** 6,
-        fold = jointFold + rootFold - jointRelief - rootRelief + lobe *
+        // The outside cap of the deltoid follows the sleeve rather than
+        // sitting on the torso socket. Ease both ends into the leather.
+        outward = T.MathUtils.smoothstep(-side * c, .33, .9),
+        pad = kind === 'sleeve'
+          ? .0028 * T.MathUtils.smoothstep(y, .008, .05) *
+            (1 - T.MathUtils.smoothstep(y, .106, .157))
+          : .003 * T.MathUtils.smoothstep(y, .03, .12) *
+            (1 - T.MathUtils.smoothstep(y, .212, .325)),
+        fold = pad * outward + jointFold + rootFold - jointRelief - rootRelief + lobe *
           T.MathUtils.smoothstep(y, attachment * .35, attachment) *
           (1 - T.MathUtils.smoothstep(y, upper + lower * .52, upper + lower * .8));
       append(
@@ -213,15 +224,15 @@ export function gpGarmentGeometry(
   geometry.name = `GP continuous fitted ${kind} (${detail})`;
   geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-  // Two constant cut coordinates distinguish sleeve/trouser tailoring on the
-  // shared leather material. Capture the joint in bind metres: the shader
-  // follows skinning without CPU vertex rewrites or another material draw.
-  const cut = new Float32Array((positions.length / 3) * 2);
-  for (let i = 0; i < cut.length; i += 2) {
+  // Encode pattern type, joint in bind metres and handedness once. Both
+  // shoulders and trouser legs can share a single leather material.
+  const cut = new Float32Array(positions.length);
+  for (let i = 0; i < cut.length; i += 3) {
     cut[i] = kind === 'sleeve' ? 1 : 2;
     cut[i + 1] = upper;
+    cut[i + 2] = side;
   }
-  geometry.setAttribute('gpSuitCut', new T.BufferAttribute(cut, 2));
+  geometry.setAttribute('gpSuitCut', new T.BufferAttribute(cut, 3));
   geometry.setAttribute('skinIndex', new T.Uint16BufferAttribute(skinIndices, 4));
   geometry.setAttribute('skinWeight', new T.Float32BufferAttribute(skinWeights, 4));
   geometry.setIndex(indices);
@@ -267,6 +278,9 @@ export class GpRiderGarment {
     this.attachmentLength = kind === 'sleeve' ? 0.062 : 0.096;
     this.attachment.name = `GP ${kind} attachment to torso`;
     this.attachment.position.fromArray(at);
+    // The leg seams start on the underside of the seat panel. Let the
+    // leather leave the pelvis just inboard of the moving hip joint.
+    if (kind === 'pants') this.attachment.position.x *= .82;
     for (const [index, root] of this.roots.entries()) {
       root.name = `GP ${kind} attachment saddle ${index + 1}`;
       parent.add(root);
@@ -276,7 +290,13 @@ export class GpRiderGarment {
     // first ring with the solved limb exposed its cap above the shoulder or
     // behind the hip in a tuck. The existing weights blend into the IK bone
     // over the short saddle, leaving all joint/contact positions unchanged.
-    this.openingAxis.set(kind === 'sleeve' ? Math.sign(at[0]) : 0, kind === 'pants' ? -1 : 0, 0);
+    if (kind === 'sleeve') this.openingAxis.set(Math.sign(at[0]), 0, 0);
+    else {
+      // A pre-curved trouser cut tilts forward of the pelvis. Sending the
+      // root straight down in pelvic space pointed the cloth backwards in
+      // a racing tuck and folded the thigh back through its own saddle.
+      this.openingAxis.set(Math.sign(at[0]) * .24, -.57, .78).normalize();
+    }
     torso.add(this.attachment);
     const upperBone = new T.Bone(),
       lowerBone = new T.Bone();
@@ -293,7 +313,7 @@ export class GpRiderGarment {
         ...this.roots.map(() => new T.Matrix4()),
       ],
     );
-    this.mesh = new T.SkinnedMesh(gpGarmentGeometry(kind, detail, upper, lower), material);
+    this.mesh = new T.SkinnedMesh(gpGarmentGeometry(kind, detail, upper, lower, Math.sign(at[0])), material);
     this.mesh.name = `GP continuous fitted ${kind}`;
     this.mesh.bind(skeleton, new T.Matrix4());
     this.mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 0.3, 0), 1.65);

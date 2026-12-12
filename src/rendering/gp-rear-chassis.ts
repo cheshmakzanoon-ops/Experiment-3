@@ -312,22 +312,27 @@ export function gpRearHugger(radius: number, crown: number, arm: number, detail:
  * The rear tyre and its hugger retain daylight below the tray throughout
  * the suspension envelope. No transparent occlusion cards are used. */
 export function gpUndertray(detail: RiderDetail) {
-  const z = [-0.81, -0.68, -0.5, -0.33, -0.17],
-    y = [0.252, 0.19, 0.12, 0.038, 0.094],
-    w = [0.027, 0.061, 0.101, 0.118, 0.121],
-    lip = [0.013, 0.025, 0.055, 0.075, 0.065],
-    rows = detail === 'high' ? 20 : detail === 'mid' ? 12 : 6,
-    cols = detail === 'far' ? 2 : 4,
+  const z = [-.81, -.745, -.68, -.57, -.5, -.415, -.33, -.26, -.17],
+    y = [.291, .239, .201, .157, .132, .111, .088, .084, .097],
+    w = [.035, .054, .067, .081, .089, .103, .115, .123, .124],
+    lip = [.035, .054, .064, .067, .064, .073, .078, .071, .069],
+    rows = detail === 'high' ? 16 : detail === 'mid' ? 12 : 6,
+    cols = detail === 'high' ? 8 : detail === 'mid' ? 4 : 2,
     p: number[] = [],
     uv: number[] = [];
   for (let inner = 0; inner < 2; inner++)
     for (let i = 0; i <= rows; i++) {
       const at = T.MathUtils.lerp(z[0], z[z.length - 1], i / rows);
+      const width = sampleProfile(z, w, at), centre = sampleProfile(z, y, at);
+      const rise = sampleProfile(z, lip, at);
       for (let j = 0; j <= cols; j++) {
         const u = (j / cols) * 2 - 1;
+        // The shallow central rib stiffens the panel. Both flanges turn
+        // up inside the painted section, including over the rear wheel.
+        const rib = .007 * (1 - T.MathUtils.smoothstep(Math.abs(u), 0, .45));
         p.push(
-          u * sampleProfile(z, w, at),
-          sampleProfile(z, y, at) + Math.abs(u) ** 3 * sampleProfile(z, lip, at) - inner * 0.002,
+          u * width,
+          centre + Math.abs(u) ** 3 * rise - inner * .002 - rib,
           at,
         );
         uv.push(j / cols, i / rows);
@@ -338,10 +343,14 @@ export function gpUndertray(detail: RiderDetail) {
   return geometry;
 }
 
-export function gpRearBody(detail: RiderDetail, materials: Materials) {
+export function gpRearBody(
+  detail: RiderDetail,
+  materials: Materials,
+  trayMaterial: T.Material = materials.carbon,
+) {
   const root = new T.Group();
   root.name = 'GP enclosed carbon undertail and shock clevis';
-  add(root, gpUndertray(detail), materials.carbon, 'Formed 2 mm carbon undertail');
+  add(root, gpUndertray(detail), trayMaterial, 'Formed 2 mm carbon undertail');
   if (detail !== 'far') {
     for (const side of [-1, 1]) {
       const ear = add(

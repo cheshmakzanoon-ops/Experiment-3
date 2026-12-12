@@ -187,6 +187,7 @@ function fixture(options: { paused?: boolean; photo?: boolean } = {}) {
     toast: vi.fn(),
     exit: vi.fn(),
     driving: vi.fn(),
+    contactFeedback: vi.fn(),
     audio: {
       stop: vi.fn(),
       update: vi.fn((frame: Float32Array, _cockpit: boolean, playing: boolean) => {
@@ -281,6 +282,22 @@ function fixture(options: { paused?: boolean; photo?: boolean } = {}) {
 }
 
 describe('Festival GPU admission and idle cadence', () => {
+  it('sends player contacts at physics cadence even before a GPU submission and stops on pause', () => {
+    const h = fixture();
+    h.host.contactFeedback.mockClear();
+    const first = h.feed(12, 0.012);
+    h.feed(24, 0.024);
+    expect(h.host.contactFeedback).toHaveBeenCalledTimes(2);
+    expect(h.host.contactFeedback.mock.calls[0][0].buffer).toBe(first.frame.buffer);
+    h.session.setPaused(true);
+    h.feed(36, 0.036);
+    expect(h.host.contactFeedback).toHaveBeenCalledTimes(2);
+    h.session.setPaused(false);
+    h.session.setPageSuspended(true);
+    h.feed(48, 0.048);
+    expect(h.host.contactFeedback).toHaveBeenCalledTimes(2);
+  });
+
   it.each([
     { name: 'live driving', paused: false, photo: false, draws: 60 },
     { name: 'pause', paused: true, photo: false, draws: 15 },

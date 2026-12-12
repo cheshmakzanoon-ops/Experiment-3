@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { BikeMaterials } from './bike.ts';
+import { roadControlLayout } from './gp-handlebar-controls.ts';
 import { gpReservoirBody, gpReservoirCap } from './gp-brake-reservoir.ts';
 import { GP_CALIPER_HOSE_PROFILE } from './gp-radial-caliper.ts';
 
@@ -155,23 +156,25 @@ export class GPFrontHydraulics {
 
     // Clamp around the existing clip-on tube, with a short cast bridge to the
     // radial body: the reservoir/master cluster is supported by real geometry.
+    const controls = roadControlLayout(-1,false);
+    const bar = controls.atX(.187);
     const clamp = add(
       steering,
       new T.TorusGeometry(0.0135, 0.0025, 6, detail === 'high' ? 16 : 10),
       materials.aluminium,
       'GP master-cylinder clip-on clamp',
-      [-0.187, -0.036, 0.005],
+      [bar.x,bar.y,bar.z],
     );
     clamp.quaternion.setFromUnitVectors(
       new T.Vector3(0, 0, 1),
-      new T.Vector3(0, 1, 0).applyEuler(new T.Euler(0, -0.22, Math.PI / 2 + 0.18)),
+      controls.axis,
     );
     add(
       steering,
-      new RoundedBoxGeometry(0.017, 0.018, 0.025, 1, 0.003),
+      new RoundedBoxGeometry(.017,.018,.03-bar.z,1,.003),
       materials.dark,
       'GP master-cylinder clamp bridge',
-      [-0.187, -0.036, 0.017],
+      [bar.x,bar.y,(bar.z+.03)*.5],
     );
 
     // The original blade pivot and reservoir inlet meet this compact casting.

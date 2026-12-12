@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type { ClosedBodyModel } from './closed-body.ts';
 import type { CarMaterials } from './common.ts';
-import { rodGeometry, roundedBox } from './loft.ts';
+import { rodGeometry, roundedBox, tubeGeometry } from './loft.ts';
 import { sharedMaterials } from './materials.ts';
 import { Parts, placed } from './parts.ts';
 import type { Detail } from './wheel.ts';
@@ -125,6 +125,7 @@ export function addRoadMirrors(
   mats: CarMaterials,
   detail: Detail,
   eye?: readonly [number, number, number],
+  marker?:T.Material,
 ) {
   const layout = roadMirrorLayout(model);
   const steps = detail === 0 ? 24 : detail === 1 ? 14 : 8;
@@ -140,6 +141,12 @@ export function addRoadMirrors(
           side * (layout.form === 'work' ? 0.13 : 0.2),
         );
     const mount = new T.Matrix4().compose(centre, rotation, new T.Vector3(1, 1, 1));
+    if(marker) {
+      // Follow the forward casing rings in their proper toe-in frame.
+      const lamp:[number,number,number][]= [[0.22,0.586],[0.43,0.54],[0.61,0.434],[0.8,0.32],[0.905,0.085],[1,-0.13],[0.995,-0.239]]
+        .map(([u,t])=>[side*layout.width*u*0.5,u*layout.height*0.068,t*layout.length]);
+      parts.add(tubeGeometry(lamp,0.0037,14,6),marker,mount);
+    }
     const base = new T.Vector3(side * layout.anchorX, layout.anchorY - 0.008, layout.z + 0.045);
     const neck = new T.Vector3(
       side * (layout.x - 0.31 * layout.width),

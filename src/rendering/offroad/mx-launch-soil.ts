@@ -17,15 +17,22 @@ uniform vec3 mxStartLanes;
 vec4 mxGateSoil( vec2 p, vec2 fp ) {
   float d = mod( p.y - mxGateStation + 2.0, mxCourseLength ) - 2.0;
   if ( d < -0.16 || d > 25.0 || mxStartLanes.z < 0.5 ) return vec4( 0.0 );
-  float lane = floor( (p.x - mxStartLanes.y) / mxStartLanes.x + 0.5 );
+  // The field fans in from the outer gates. Evaluate the neighbouring
+  // position in this converging frame, retaining the measured grate centres.
+  float funnel = smoothstep( 1.3, 24.0, d );
+  float spacing = mxStartLanes.x * ( 1.0 - 0.38 * funnel );
+  float first = mxStartLanes.y * ( 1.0 - 0.38 * funnel ) + 0.28 * funnel;
+  float lane = floor( (p.x - first) / spacing + 0.5 );
   if ( lane < 0.0 || lane >= mxStartLanes.z ) return vec4( 0.0 );
   float seed = mxSoilHash( vec2( lane, 123.5 ) );
   float jitter = mxSoilNoise( vec2( d * 0.73, lane * 3.7 + 0.4 ) );
   float end = mix( 14.0, 25.0, seed );
-  float run = smoothstep( -0.16, 0.09, d ) * (1.0 - smoothstep( end * 0.38, end, d ));
+  float run = smoothstep( -0.16, 0.09, d ) * (1.0 - smoothstep( end * 0.34, end, d ));
+  run *= 1.0 - smoothstep( 0.36, 0.50, abs( (p.x - first) / spacing - lane ) );
+  run *= 0.47 + 0.53 * smoothstep( 0.14, 0.65, jitter );
   float drift = smoothstep( 1.5, 13.0, d ) *
-    ( (seed - 0.5) * 0.38 + 0.085 * sin( d * 0.47 + seed * 6.28 ) );
-  float x = p.x - (mxStartLanes.y + lane * mxStartLanes.x + drift) - (jitter - 0.5) * 0.042;
+    ( (seed - 0.5) * 0.29 + 0.085 * sin( d * 0.47 + seed * 6.28 ) );
+  float x = p.x - (first + lane * spacing + drift) - (jitter - 0.5) * 0.063;
   float shoulder = 0.105 + (jitter - 0.5) * 0.038;
   float aa = min( fp.x * 0.6, 0.16 );
   float hollow = 1.0 - smoothstep( shoulder * 0.38, shoulder + aa, abs( x ) );

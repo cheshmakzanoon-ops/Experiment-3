@@ -9,6 +9,7 @@ import {
 import { vehicleAt } from '../simulation/vehicles.ts';
 import { installSpecularIBL } from './studio/ibl-energy.ts';
 import { chainShaderHook, injectAfter } from './studio/shader-hooks.ts';
+import { registrationStock, IDS, W, H, SIZE } from './vehicle-bodies/registration-stock.ts';
 import {
   TRAFFIC_BODY_PARTS,
   TRAFFIC_VISUAL_PROFILES,
@@ -64,15 +65,17 @@ function trafficLampMaterial() {
  * sun strip and fine rear heater elements registered even on a raked hatch. */
 function trafficGlassMaterial() {
   const material = new T.MeshPhysicalMaterial({
-    color: 0x1d3037,
+    color: 0x1b3037,
     vertexColors: true,
     roughness: 0.094,
     metalness: 0.035,
     clearcoat: 1,
     clearcoatRoughness: 0.042,
     ior: 1.52,
+    transparent: true,
+    depthWrite: false,
   });
-  chainShaderHook(material, 'festival-traffic-glass-v1', (shader) => {
+  chainShaderHook(material, 'festival-traffic-glass-v2', (shader) => {
     injectAfter(
       shader,
       'common',
@@ -96,10 +99,13 @@ function trafficGlassMaterial() {
         float shadow = smoothstep(.005,.23,inset);
         diffuseColor.rgb*=mix(.13,.61+.39*shadow,seal);
         diffuseColor.rgb*=1.-.52*smoothstep(.75,1.,pane.y);
+        float ceramic=max(1.-seal,.5*smoothstep(.76,1.,pane.y));
+        diffuseColor.a*=mix(vTrafficPane.z>0. && vTrafficPane.z<1.5 ? .39 : .56,1.,ceramic);
         if (vTrafficPane.z<0.) {
           float trace = 1.-smoothstep(.004,.006+width*.45,abs(fract(heater+.5)-.5));
           trace*=seal*min(1.,.038/width)*(1.-smoothstep(.22,.73,width));
           diffuseColor.rgb+=trace*vec3(.12,.052,.029);
+          diffuseColor.a=mix(diffuseColor.a,1.,trace);
         }
       } else {
         diffuseColor.rgb*=3.6;
@@ -107,6 +113,47 @@ function trafficGlassMaterial() {
     `,
       'fragment',
     );
+    injectAfter(shader,'normal_fragment_maps',`
+      float facing=abs(dot(normal,normalize(vViewPosition)));
+      diffuseColor.a=mix(diffuseColor.a,1.,pow(1.-min(facing,1.),2.4));
+    `,'fragment');
+  });
+  return material;
+}
+
+/** Door trim, cabin and enamel share the same instance transform. Only the
+ * registration receives UVs from the existing Solvane stock sheet. Keep the
+ * chosen code attached to vehicle ID when lane order changes or on a seek. */
+function trafficTrimMaterial() {
+  const material = new T.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.56,
+    metalness: 0.18,
+    side: T.DoubleSide,
+  });
+  chainShaderHook(material,'festival-traffic-registration-v1',(shader)=>{
+    shader.uniforms.trafficStock={value:registrationStock().map};
+    injectAfter(shader,'common',`
+      attribute vec3 trafficPane;
+      attribute float trafficRegistration;
+      varying vec3 vTrafficRegistration;
+    `,'vertex');
+    injectAfter(shader,'begin_vertex',`
+      vec2 tile=vec2(mod(trafficRegistration,2.),floor(trafficRegistration*.5));
+      vec2 size=vec2(${W}.0,${H}.0);
+      vTrafficRegistration=vec3((tile*size+trafficPane.xy*(size-2.)+1.)/${SIZE}.0,trafficPane.z);
+    `,'vertex');
+    injectAfter(shader,'common',`
+      uniform sampler2D trafficStock;
+      varying vec3 vTrafficRegistration;
+    `,'fragment');
+    injectAfter(shader,'color_fragment',`
+      if(vTrafficRegistration.z>2.5)
+        diffuseColor.rgb=texture2D(trafficStock,vTrafficRegistration.xy).rgb;
+    `,'fragment');
+    injectAfter(shader,'roughnessmap_fragment',`
+      roughnessFactor=mix(roughnessFactor,.27,smoothstep(.15,.42,vColor.g));
+    `,'fragment');
   });
   return material;
 }
@@ -119,7 +166,34 @@ function trafficWheelMaterial() {
     roughness: 0.68,
     metalness: 0.0,
   });
-  chainShaderHook(material, 'festival-traffic-alloy-v1', (shader) => {
+  chainShaderHook(material, 'festival-traffic-alloy-v2', (shader) => {
+    injectAfter(shader,'common','varying vec3 vWheelLocal;','vertex');
+    // Each batch is packed in groups of four wheels, negative X first.
+    // Turning a half revolution about Y preserves winding, handedness and
+    // the authoritative phase stored in the wheel's instance matrix.
+    injectAfter(shader,'beginnormal_vertex',`
+      float outboard=mod(float(gl_InstanceID),2.)*2.-1.;
+      objectNormal.xz*=outboard;
+    `,'vertex');
+    injectAfter(shader,'begin_vertex',`
+      transformed.xz*=outboard;
+      vWheelLocal=position;
+    `,'vertex');
+    injectAfter(shader,'common','varying vec3 vWheelLocal;','fragment');
+    injectAfter(shader,'color_fragment',`
+      float radius=length(vWheelLocal.yz);
+      float footprint=max(fwidth(radius),.001);
+      float grip=abs(abs(vWheelLocal.x)-.165);
+      float shoulder=1.-smoothstep(.005,.01+footprint,abs(radius-.842));
+      float tread=1.-smoothstep(.013,.02+footprint,grip);
+      float closeup=1.-smoothstep(.024,.092,footprint);
+      float disc=smoothstep(.258,.27+footprint,radius) *
+                 (1.-smoothstep(.542,.55+footprint,radius));
+      float barrel=(1.-smoothstep(.399,.408,vWheelLocal.x))*step(.35,vWheelLocal.x);
+      diffuseColor.rgb+=barrel*disc*vec3(.061,.056,.052);
+      diffuseColor.rgb*=1.-closeup*(.51*tread*smoothstep(.97,1.,radius)+.32*shoulder);
+      diffuseColor.rgb*=mix(.12,1.,smoothstep(.084,.105+footprint,radius));
+    `,'fragment');
     injectAfter(
       shader,
       'roughnessmap_fragment',
@@ -159,6 +233,7 @@ export class TrafficCars {
   readonly lamps: T.InstancedMesh;
   readonly wheels: T.InstancedMesh;
   private readonly signalSide = new T.InstancedBufferAttribute(new Float32Array(TRAFFIC_CAPACITY), 1).setUsage(T.DynamicDrawUsage);
+  private readonly registration = new T.InstancedBufferAttribute(new Uint8Array(TRAFFIC_CAPACITY), 1).setUsage(T.DynamicDrawUsage);
   private readonly nearWheel = trafficWheelGeometry();
   private readonly farWheel = distantTrafficWheelGeometry();
   private readonly farWheels: T.InstancedMesh;
@@ -212,14 +287,10 @@ export class TrafficCars {
       TRAFFIC_CAPACITY,
     );
     glazing.name = 'Ambient traffic glazing (instanced)';
+    geometry.trim.setAttribute('trafficRegistration',this.registration);
     const fixtures = new T.InstancedMesh(
       geometry.trim,
-      new T.MeshStandardMaterial({
-        vertexColors: true,
-        roughness: 0.56,
-        metalness: 0.18,
-        side: T.DoubleSide,
-      }),
+      trafficTrimMaterial(),
       TRAFFIC_CAPACITY,
     );
     fixtures.name = 'Ambient traffic trim (instanced)';
@@ -398,6 +469,7 @@ export class TrafficCars {
         ? Math.floor(signalTime * 2.5) % 2 === 0
         : side !== 0 && Math.floor(signalTime * 2.5 + (id * 0.377) % 2) % 2 === 0;
       this.signalSide.setX(k, side);
+      this.registration.setX(k,Math.abs(Math.round(id))%IDS.length);
       const head = 0.38 + night * 2.15;
       const tail = b[o + TF.BRAKE] > 0.05 ? 2.6 : 0.28 + night * 0.58;
       this.lamps.setColorAt(k, this.colour.setRGB(head, tail, flash ? 3 : 0.12));
@@ -479,6 +551,7 @@ export class TrafficCars {
     this.bodies.instanceColor!.needsUpdate = true;
     this.lamps.instanceColor!.needsUpdate = true;
     this.signalSide.needsUpdate = true;
+    this.registration.needsUpdate = true;
   }
 
   /** Auditable upper bounds, independent of traffic density or frame time. */

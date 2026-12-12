@@ -1,5 +1,22 @@
-import { clamp } from '../core/math.ts';
-import { F, W, WHEEL_BASE, WHEEL_STRIDE, carBase } from '../simulation/protocol.ts';
+import { clamp, G } from '../core/math.ts';
+import { vehicleAt } from '../simulation/vehicles.ts';
+import { MATERIAL } from '../simulation/surface-material.ts';
+import {
+  B,
+  BIKE_BASE,
+  F,
+  K,
+  O,
+  OFFROAD_BASE,
+  R,
+  RACE_BASE,
+  SKID_BASE,
+  W,
+  WHEEL_BASE,
+  WHEEL_CONTACT_BASE,
+  WHEEL_STRIDE,
+  carBase,
+} from '../simulation/protocol.ts';
 
 /** Gamepad rumble with separately adjustable channels (D088, §21.2):
  * traction (wheelspin/lockup), impact (contacts and kerb/curb loads) and
@@ -24,31 +41,66 @@ export function validateRumble(value: unknown): RumbleSettings {
     engine: level(p.engine, DEFAULT_RUMBLE.engine),
   };
 }
-/** Weak (high-frequency) and strong (low-frequency) motor magnitudes for the
- * player car from one authoritative snapshot. */
-export function rumbleFrom(frame: Float32Array, settings: RumbleSettings, limiterRPM = 13700) {
+/** Use the same contacts as the visual tyre and suspension poses. A
+ * spinning wheel in free flight cannot transmit surface chatter, and the
+ * landing cue comes from current force rather than the last recorded jump. */
+export function rumbleFrom(frame: Float32Array, settings: RumbleSettings, limiterRPM?: number) {
   const o = carBase(0);
-  let slip = 0,
-    kerb = 0;
-  for (let i = 0; i < 4; i++) {
-    const p = o + WHEEL_BASE + i * WHEEL_STRIDE;
-    slip = Math.max(slip, Math.abs(frame[p + W.SLIP]));
-    kerb = Math.max(kerb, frame[p + W.SURFACE] === 2 ? 1 : 0);
-  }
+  const vehicle = vehicleAt(frame[o + RACE_BASE + R.VEHICLE]);
+  const bike = vehicle.dynamicsKind === 'bike';
+  const airborne = frame[o + OFFROAD_BASE + O.AIRBORNE] > 0.5;
   const speed = Math.abs(frame[o + F.SPEED]);
-  const traction = clamp((slip - 0.12) / 0.3, 0, 1) * clamp(speed / 8, 0, 1) * settings.traction;
-  const impact =
-    clamp(frame[o + F.IMPACT] + kerb * 0.35 * clamp(speed / 20, 0, 1), 0, 1) * settings.impact;
-  const engine = clamp(frame[o + F.RPM] / limiterRPM, 0, 1) * 0.25 * settings.engine;
+  const moving = clamp(speed / 8, 0, 1);
+  const contactData = frame[o + WHEEL_CONTACT_BASE] !== 0 || bike;
+  let slip = 0,
+    shoulder = 0,
+    texture = 0;
+  for (let i = 0; i < 4 && !airborne; i++) {
+    const p = o + WHEEL_BASE + i * WHEEL_STRIDE;
+    const load = frame[p + W.LOAD];
+    if (contactData && load < 30) continue;
+    slip = Math.max(slip, Math.abs(frame[p + W.SLIP]));
+    // Crossing the lateral grip limit feels lighter than a locked wheel.
+    // Require actual dissipation so steering angle alone is silent.
+    const scrub = clamp((Math.abs(frame[p + W.ANGLE]) - 0.095) / 0.14, 0, 1);
+    const work = clamp(frame[p + W.SLIP_POWER] / Math.max(1, load * speed * 0.09), 0, 1);
+    shoulder = Math.max(shoulder, scrub * work);
+    const surface = frame[p + W.SURFACE];
+    const roughness =
+      surface === MATERIAL.KERB
+        ? 0.35
+        : surface === MATERIAL.GRAVEL
+          ? 0.2
+          : surface === MATERIAL.GRASS || surface === MATERIAL.GRAVEL_ROAD
+            ? 0.095
+            : 0;
+    texture = Math.max(texture, roughness);
+  }
+  const traction = Math.max(clamp((slip - 0.12) / 0.3, 0, 1), shoulder * 0.46);
+  const suspension =
+    bike && !airborne
+      ? (frame[o + BIKE_BASE + B.FRONT_LOAD] + frame[o + BIKE_BASE + B.REAR_LOAD]) /
+        Math.max(1, frame[o + F.MASS] * G)
+      : 0;
+  const landing = clamp((suspension - 1.65) / 2.9, 0, 1);
+  const bottom = airborne ? 0 : frame[o + OFFROAD_BASE + O.BOTTOM];
+  const plank = clamp(frame[o + SKID_BASE + K.SPARK_POWER] / 22000, 0, 1);
+  const road = Math.max(texture * clamp(speed / 20, 0, 1), plank * 0.35, bottom, landing);
+  const impact = clamp(frame[o + F.IMPACT] + road, 0, 1);
+  const limit = limiterRPM ?? vehicle.spec.limiterRPM;
+  const engine = limit > 0 ? clamp(frame[o + F.RPM] / limit, 0, 1) : 0;
   return {
-    weak: clamp(traction + engine, 0, 1),
-    strong: clamp(impact, 0, 1),
+    weak: clamp(traction * moving * settings.traction + engine * 0.25 * settings.engine, 0, 1),
+    strong: clamp(impact * settings.impact, 0, 1),
   };
 }
 type RumblePad = Pick<Gamepad, 'vibrationActuator'>;
 /** Rate-limits each actuator to 10 updates per second and stops its output when asked. */
 export class Rumble {
   private sentAt = -Infinity;
+  private peakAt = -Infinity;
+  private peak = 0;
+  private previousStrong = 0;
   private active = false;
   private actuator: GamepadHapticActuator | null = null;
   private generation = 0;
@@ -58,7 +110,8 @@ export class Rumble {
     // before asking the actuator that actually received output to stop.
     this.actuator = null;
     this.active = false;
-    this.sentAt = -Infinity;
+    this.sentAt = this.peakAt = -Infinity;
+    this.peak = this.previousStrong = 0;
     this.generation++;
     try {
       void actuator?.reset?.()?.catch(() => undefined);
@@ -70,11 +123,26 @@ export class Rumble {
     const actuator = pad?.vibrationActuator ?? null;
     if (this.actuator && actuator !== this.actuator) this.release();
     if (!actuator?.playEffect || !Number.isFinite(now)) return;
-    const quiet = magnitudes.weak < 0.02 && magnitudes.strong < 0.02;
+    // A kerb strike or touchdown may be shorter than the device's 100 ms
+    // command interval. Keep one rising peak for the next command, scoped
+    // to the current actuator. Discard stale samples after a stall or seek.
+    if (now >= this.sentAt && now - this.sentAt < 100) {
+      if (magnitudes.strong > this.previousStrong + 0.05 && magnitudes.strong > this.peak) {
+        this.peak = magnitudes.strong;
+        this.peakAt = now;
+      }
+      return;
+    }
+    const age = now - this.peakAt;
+    const strong =
+      age >= 0 && age < 100 && now >= this.sentAt
+        ? Math.max(magnitudes.strong, this.peak * (1 - age * 0.0025))
+        : magnitudes.strong;
+    this.peak = 0;
+    this.peakAt = -Infinity;
+    this.previousStrong = strong;
+    const quiet = magnitudes.weak < 0.02 && strong < 0.02;
     if (quiet && !this.active) return;
-    // A changed clock origin starts a fresh deadline instead of suppressing
-    // the device until an old session's timestamp is reached again.
-    if (now >= this.sentAt && now - this.sentAt < 100) return;
     const generation = ++this.generation;
     this.actuator = actuator;
     this.sentAt = now;
@@ -88,7 +156,7 @@ export class Rumble {
         .playEffect('dual-rumble', {
           duration: 120,
           weakMagnitude: quiet ? 0 : magnitudes.weak,
-          strongMagnitude: quiet ? 0 : magnitudes.strong,
+          strongMagnitude: quiet ? 0 : strong,
         })
         .catch(failed);
     } catch {

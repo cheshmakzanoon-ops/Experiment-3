@@ -42,6 +42,10 @@ import { bodyLook, type LiveryInput } from './colourways.ts';
 import type { LayerFrame } from './body-livery.ts';
 import { bodyFrame, type BodyFrame } from './frame.ts';
 import { buildKart, buildOpenWheel, type Link } from './open-wheel.ts';
+import { mountFormulaUpright } from './formula-upright.ts';
+import { poseServiceWheel } from './formula-service.ts';
+import { formulaServiceValue, hasFeederService } from '../formula-service.ts';
+import { pitWheelLead, pitWheelOffset } from '../pit-footwork.ts';
 import { buildBuggy } from './buggy.ts';
 import { sharedMaterials } from './materials.ts';
 import { WheelAssembly, type Detail } from './wheel.ts';
@@ -102,6 +106,8 @@ interface ShadowWheel {
   steer: number;
   camber: number;
   radiusScale: number;
+  axial: number;
+  lead: number;
 }
 interface ShadowFlap {
   first: number;
@@ -123,6 +129,7 @@ export function layerFrameFor(frame: BodyFrame, model: ClosedBodyModel): LayerFr
     front: model.zFront,
     rear: model.zRear,
     half: model.halfBase,
+    sweptSill: model.forwardCanopy,
     bonnetInset: model.forwardCanopy
       ? [frame.z(s.cabin[0]) + 0.31, model.zFront - 0.24]
       : undefined,
@@ -194,6 +201,8 @@ export function buildVehicleBody(
         wheelFinishes?.[i],
       );
       assembly.pivot.position.set(p[0], i < 2 ? frame.hubFront : frame.hubRear, p[2]);
+      if (sheet.kind === 'open-wheel' && detail < 2)
+        mountFormulaUpright(assembly.pivot, sheet, i, detail === 0);
       lod.group.add(assembly.pivot);
       return assembly;
     });
@@ -309,7 +318,7 @@ function shadowProxy(far: T.Group, wheels: WheelAssembly[], def: VehicleDefiniti
         local[vertex * 3 + 1] -= wheel.pivot.position.y;
         local[vertex * 3 + 2] -= wheel.pivot.position.z;
       }
-      moving.push({ first, local, hub: NaN, steer: NaN, camber: NaN, radiusScale: NaN });
+      moving.push({ first, local, hub: NaN, steer: NaN, camber: NaN, radiusScale: NaN, axial: 0, lead: 0 });
     }
     first += position.count;
   });
@@ -343,6 +352,13 @@ export class VehicleBodies {
   private readonly driverUp = new T.Vector3();
   constructor() {
     this.root.name = 'Vehicle bodies (procedural catalogue exteriors)';
+  }
+  /** Borrow the actual detached component, even when the closest LOD
+   * has been hidden by the time the physics snapshot reaches the GPU. */
+  detachableFor(id: number, kind: number) {
+    const body = this.bodies.get(id);
+    if (!body?.root.visible) return undefined;
+    return kind === 1 ? body.lods[0].front : body.lods[0].rear;
   }
   /** Festival-only imported aero replaces this component after normal damage
    * posing. Circuit bodies and other parts remain entirely unchanged. */
@@ -445,6 +461,9 @@ export class VehicleBodies {
       if (body.materials.reverse)
         body.materials.reverse.emissiveIntensity = source[o + F.GEAR] < 0 ? 3.8 : 0;
       const positions = body.definition.wheelPositions;
+      const phase = source[o + F.PIT_PHASE];
+      const changing = (phase === 3 || phase === 4) && hasFeederService(source[o + RACE_BASE + R.VEHICLE]);
+      const clock = changing ? formulaServiceValue(a, b, o, t, F.PIT_CLOCK) : 0;
       // Keep the cheap merged shadow's wheels on the same physical hubs.
       // A bounded round-cylinder envelope is sufficient at shadow-map detail.
       const proxyPosition = body.proxy.geometry.getAttribute('position') as T.BufferAttribute;
@@ -483,7 +502,14 @@ export class VehicleBodies {
         const hub = positions[i][1] - contactHubLength(contact, a, b, p, t);
         const steer = lerp(a[p + W.STEER], b[p + W.STEER], t);
         const camber = -lerp(a[p + W.CAMBER], b[p + W.CAMBER], t);
+        // Use the same recorded, load-gated path for the tyre, rim, crew,
+        // shadow and reflection feeds. The hub and wishbones stay behind.
+        const load = changing ? Math.fround(wheelValue(a, b, o, p, W.LOAD, t)) : 0;
+        const axial = changing ? Math.sign(positions[i][0]) * pitWheelOffset(phase, clock, load) : 0;
+        const lead = changing ? pitWheelLead(phase, clock, load) : 0;
         if (
+          axial === pose.axial &&
+          lead === pose.lead &&
           hub === pose.hub &&
           steer === pose.steer &&
           camber === pose.camber &&
@@ -491,6 +517,8 @@ export class VehicleBodies {
         )
           return;
         pose.hub = hub;
+        pose.axial = axial;
+        pose.lead = lead;
         pose.steer = steer;
         pose.camber = camber;
         pose.radiusScale = radiusScale;
@@ -498,7 +526,7 @@ export class VehicleBodies {
         this.shadowOrientation.setFromEuler(this.shadowRotation.set(0, steer, camber));
         for (let v = 0; v < local.length / 3; v++) {
           this.shadowPoint
-            .set(local[v * 3], local[v * 3 + 1] * radiusScale, local[v * 3 + 2] * radiusScale)
+            .set(local[v * 3] + axial, local[v * 3 + 1] * radiusScale, local[v * 3 + 2] * radiusScale + lead)
             .applyQuaternion(this.shadowOrientation);
           proxyPosition.setXYZ(
             first + v,
@@ -541,6 +569,8 @@ export class VehicleBodies {
             wheelValue(a, b, o, p, W.RADIUS, t),
             wheelValue(a, b, o, p, W.OMEGA, t),
           );
+          if (changing || wheel.spin.position.x || wheel.spin.position.z)
+            poseServiceWheel(wheel, shadow[i].axial, shadow[i].lead);
         });
         for (const { mesh, link } of body.links[shown]) {
           const wheel = body.wheels[shown][link.wheel].pivot;
@@ -588,6 +618,9 @@ export class VehicleBodies {
     if (level !== 0) return;
     cabin.steering.rotation.z =
       -lerp(a[o + F.STEER], b[o + F.STEER], alpha) * cabin.layout.wheel.ratio;
+    const lateral = sampleValue(a,b,o+F.G_LAT,alpha);
+    const longitudinal = sampleValue(a,b,o+F.G_LONG,alpha);
+    const vertical = sampleValue(a,b,o+F.G_VERT,alpha);
     if (cabin.head.visible || cabin.formulaShield) {
       // Suspension link cylinders always use the fixed model-space up axis.
       const up = this.driverUp.copy(this.up).applyQuaternion(body.root.quaternion);
@@ -596,11 +629,10 @@ export class VehicleBodies {
         up.y * sampleValue(a, b, o + F.WY, alpha) +
         up.z * sampleValue(a, b, o + F.WZ, alpha);
       const speed = sampleValue(a, b, o + F.SPEED, alpha);
-      const lateral = sampleValue(a, b, o + F.G_LAT, alpha);
       driverBodyPose(
         lateral,
-        sampleValue(a, b, o + F.G_LONG, alpha),
-        sampleValue(a, b, o + F.G_VERT, alpha),
+        longitudinal,
+        vertical,
         this.headPose,
       );
       // A bucket seat and harness restrain the driver more firmly than a
@@ -624,7 +656,7 @@ export class VehicleBodies {
       );
     }
     // The gloves stay on the rim (and the elbows follow) as the wheel turns.
-    cabin.arms?.update(cabin.steering.rotation.z);
+    cabin.arms?.update(cabin.steering.rotation.z,lateral,longitudinal,vertical,sampleValue(a,b,o+F.BRAKE,alpha));
     // Only the followed car redraws its instruments (a canvas upload each tick).
     if (followed) cabin.display?.update(snapshotSource(a, b, alpha), o);
   }

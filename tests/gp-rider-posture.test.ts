@@ -242,6 +242,32 @@ describe('GP spring-damped rider body', () => {
       expect(body.sample(sequence[1], sequence[2], 0.4, CAR)).toEqual(held);
   });
 
+  it('uncurls over the brake on roll-off and carries head and shoulder momentum into a flick', () => {
+    const body = new GpRiderBody();
+    const drive = frame(0, { speed: 58, gLong: .55 });
+    drive[CAR + F.THROTTLE] = 1;
+    const underPower = { ...body.sample(drive, drive, 1, CAR) };
+    expect(underPower.brakeCover).toBe(0);
+    expect(underPower.headPitch).toBeLessThan(0);
+    const rollOff = frame(.08, { speed: 58 });
+    const reaching = { ...body.sample(drive, rollOff, 1, CAR) };
+    expect(reaching.brakeCover).toBeGreaterThan(.2);
+    expect(reaching.brakeCover).toBeLessThan(.8);
+    const braking = frame(.17, { speed: 57, gLong: -1.1, brake: .72, leanRate: 1.8 });
+    braking[CAR + BIKE_BASE + B.LEAN] = .13;
+    const braced = { ...body.sample(rollOff, braking, 1, CAR) };
+    expect(braced.brakeCover).toBeGreaterThan(.92);
+    expect(braced.headPitch).toBeGreaterThan(underPower.headPitch!);
+    expect(braced.cornerBank).toBeGreaterThan(0);
+    expect(braced.cornerBank).toBeLessThan(.13);
+    const flick = frame(.2, { speed: 56, gLong: -.8, brake: .51, leanRate: -2.2 });
+    flick[CAR + BIKE_BASE + B.LEAN] = .07;
+    const transfer = { ...body.sample(braking, flick, 1, CAR) };
+    expect(transfer.cornerBank).toBeGreaterThan(0);
+    expect(body.sample(braking, flick, 1, CAR)).toEqual(transfer);
+    expect(body.sample(drive, drive, 1, CAR)).toEqual(underPower);
+  });
+
   it('absorbs marked wheel loads, keeps boots on the pegs in flight and restores the held state', () => {
     function sample(time: number, load: number) {
       const f = new Float32Array(CAR + CAR_STRIDE);

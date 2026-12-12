@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { packHumanBuffers } from './pack-human-buffers.ts';
 import { relative, resolve } from 'node:path';
 import type { Plugin } from 'vite';
 
@@ -24,6 +25,8 @@ export interface LazyDataOptions {
    * first screen always needs.
    */
   preload?: readonly string[];
+  /** Baked people kit whose quantised numeric arrays travel in a binary file. */
+  humanKit?: string;
 }
 
 export const LAZY_KEY_BYTES = 16 * 1024;
@@ -62,6 +65,9 @@ export function lazyData(options: LazyDataOptions): Plugin {
   const runtime = resolve(root, options.runtime ?? 'src/core/lazy-data.ts');
   const idOf = (file: string) => relative(root, file).replaceAll('\\', '/');
   const preload = new Set(options.preload ?? []);
+  const kitPath = options.humanKit ? resolve(root, options.humanKit) : null;
+  const kitReader = JSON.stringify(resolve(root, 'src/core/human-buffers.ts'));
+  let kitPreload = false;
   let base = '/';
   return {
     name: 'apex-lazy-data',
@@ -88,17 +94,41 @@ export function lazyData(options: LazyDataOptions): Plugin {
         if (!keys.length)
           return { code: `export default ${jsonLiteral(inline)};`, map: { mappings: '' } };
         const payload = JSON.stringify(PAYLOAD_SPECIFIER + idOf(file));
+        const loader =
+          file === kitPath ? `import(${payload}).then(m => m.load())` : `import(${payload})`;
         return {
           code: [
             `import { lazyDataset } from ${JSON.stringify(runtime)};`,
-            `export default lazyDataset(${JSON.stringify(idOf(file))}, ${JSON.stringify(targets.get(file))}, ${jsonLiteral(inline)}, ${JSON.stringify(keys)}, () => import(${payload}));`,
+            `export default lazyDataset(${JSON.stringify(idOf(file))}, ${JSON.stringify(targets.get(file))}, ${jsonLiteral(inline)}, ${JSON.stringify(keys)}, () => ${loader});`,
           ].join('\n'),
           map: { mappings: '' },
         };
       }
       if (id.startsWith(PAYLOAD)) {
         const file = id.slice(PAYLOAD.length, -SUFFIX.length);
-        const { lazy } = splitDataset(JSON.parse(readFileSync(file, 'utf8')), minBytes);
+        const document = JSON.parse(readFileSync(file, 'utf8'));
+        const { lazy } = splitDataset(document, minBytes);
+        if (file === kitPath) {
+          if (!lazy.meshes) throw Error('Expected the human kit mesh table to be lazy');
+          const { meshes, spans, bytes } = packHumanBuffers(document);
+          const ref = this.emitFile({ type: 'asset', name: 'human-kit.bin', source: bytes });
+          kitPreload = preload.has(targets.get(file)!);
+          const payload = { ...lazy, meshes };
+          return {
+            code: [
+              `import { humanBufferViews } from ${kitReader};`,
+              `const manifest = ${jsonLiteral(payload)};`,
+              `const spans = ${jsonLiteral(spans)};`,
+              'export async function load() {',
+              `  const response = await fetch(import.meta.ROLLUP_FILE_URL_${ref});`,
+              '  if (!response.ok) throw Error("Human mesh load failed (" + response.status + ")");',
+              '  const meshes = humanBufferViews(manifest.meshes, spans, await response.arrayBuffer());',
+              '  return { default: { ...manifest, meshes } };',
+              '}',
+            ].join('\n'),
+            map: { mappings: '' },
+          };
+        }
         return { code: `export default ${jsonLiteral(lazy)};`, map: { mappings: '' } };
       }
       return null;
@@ -108,6 +138,14 @@ export function lazyData(options: LazyDataOptions): Plugin {
       handler(_html, context) {
         if (!preload.size || !context.bundle) return;
         return Object.values(context.bundle).flatMap((item) => {
+          if (kitPreload && item.type === 'asset' && item.names.includes('human-kit.bin'))
+            return [
+              {
+                tag: 'link',
+                attrs: { rel: 'preload', as: 'fetch', crossorigin: '', href: base + item.fileName },
+                injectTo: 'head' as const,
+              },
+            ];
           const id = item.type === 'chunk' ? item.facadeModuleId : null;
           if (!id?.startsWith(PAYLOAD)) return [];
           const group = targets.get(id.slice(PAYLOAD.length, -SUFFIX.length));

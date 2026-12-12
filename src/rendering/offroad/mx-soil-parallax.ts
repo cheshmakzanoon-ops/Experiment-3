@@ -2,7 +2,7 @@ import type * as T from 'three';
 import { chainShaderHook, injectAfter, injectBefore } from '../studio/shader-hooks.ts';
 import { gateMxDetail } from './mx-quality.ts';
 
-export const MX_SOIL_PARALLAX_HOOK = 'mx-soil-relief-march-v1';
+export const MX_SOIL_PARALLAX_HOOK = 'mx-soil-relief-march-v2';
 
 /** Wheel passage relief, metres. The cross-section is the one the prepared
  * soil already paints (`mxPassesAt`: core, displaced lip); only its height is
@@ -13,10 +13,17 @@ export const MX_RUT_LIP = 0.012;
 const DECLARATIONS = /* glsl */ `
 // Height of the prepared passages above the mesh surface at course point p:
 // the cut is negative, the displaced lip positive. Lane parameters are fixed
-// for the fragment, so each sample costs only the cross-sections and the tear.
+// for the fragment. Project the survey along the ray and retain the local
+// crumble displacement without re-evaluating the noise and lug pattern
+// on each of the ray steps.
+float mxPomTear = 0.0;
 float mxRutHeightAt( vec2 p, vec2 fp, MxFrame f, MxLane a, MxLane b, MxLane c, float soft ) {
-  vec4 q = mxPassesTraffic( p, mxTrafficPos( p, fp, f ), fp, f, a, b, c );
-  return ${(-MX_RUT_CUT).toFixed(4)} * soft * q.x + ${MX_RUT_LIP.toFixed(4)} * q.y;
+  float x = p.x - vMxFlow - dot( mxFlowGrade, p - vMxCourse.xy ) + mxPomTear;
+  float edge = max( fp.x, 0.001 ) + 0.14 * fp.y;
+  vec2 q = mxWheelSection( a, x, f.spacing, edge );
+  q = max( q, mxWheelSection( b, x, f.spacing, edge ) );
+  q = max( q, mxWheelSection( c, x, f.spacing, edge ) );
+  return ( ${(-MX_RUT_CUT).toFixed(4)} * soft * q.x + ${MX_RUT_LIP.toFixed(4)} * q.y ) * mxShoulder( p, f );
 }
 `;
 
@@ -28,6 +35,7 @@ const MARCH = /* glsl */ `
   vec3 pomPos = -vViewPosition;
   vec3 pomDx = dFdx( pomPos ), pomDy = dFdy( pomPos );
   vec2 pomCx = dFdx( vMxCourse.xy ), pomCy = dFdy( vMxCourse.xy );
+  float flowDx = dFdx( vMxFlow ), flowDy = dFdy( vMxFlow );
   vec2 pomFp = fwidth( vMxCourse.xy );
   mxFp = pomFp;
   float pomDet = pomCx.x * pomCy.y - pomCx.y * pomCy.x;
@@ -35,6 +43,8 @@ const MARCH = /* glsl */ `
     * clamp( vMxCourse.z, 0.0, 1.0 );
   mxPomOn = pomFade;
   if ( pomFade > 0.01 && abs( pomDet ) > 1e-10 ) {
+    mxFlowGrade = clamp( vec2( flowDx * pomCy.y - flowDy * pomCx.y,
+      flowDy * pomCx.x - flowDx * pomCy.x ) / pomDet, -0.72, 0.72 );
     // Surface tangents per metre of lateral / station: the course frame in view space.
     vec3 pomTl = ( pomDx * pomCy.y - pomDy * pomCx.y ) / pomDet;
     vec3 pomTs = ( pomDy * pomCx.x - pomDx * pomCy.x ) / pomDet;
@@ -51,16 +61,17 @@ const MARCH = /* glsl */ `
       MxFrame pomF = mxFrameAt();
       vec2 pomP0 = vMxCourse.xy;
       vec2 pomT0 = mxTrafficPos( pomP0, pomFp, pomF );
+      mxPomTear = pomT0.x - pomP0.x + vMxFlow;
       float pomLane = floor( pomT0.x / pomF.spacing + 0.5 );
       MxLane pomA = mxLaneAt( pomP0.y, pomLane - 1.0, pomF.spacing, pomF.corner );
       MxLane pomB = mxLaneAt( pomP0.y, pomLane, pomF.spacing, pomF.corner );
       MxLane pomC = mxLaneAt( pomP0.y, pomLane + 1.0, pomF.spacing, pomF.corner );
-      float pomEdge = max( pomFp.x, 0.001 ) + 0.1 * pomFp.y;
+      float pomEdge = max( pomFp.x, 0.001 ) + 0.14 * pomFp.y;
       // Distance from this fragment to the nearest passage's lip, less its reach.
       float pomNear = min( min(
-        abs( pomT0.x - pomA.centre ) - pomA.width * 1.48,
-        abs( pomT0.x - pomB.centre ) - pomB.width * 1.48 ),
-        abs( pomT0.x - pomC.centre ) - pomC.width * 1.48 ) - 0.075 - pomEdge;
+        abs( pomT0.x - pomA.centre ) - pomA.width * 1.32 - abs( pomA.scrub ),
+        abs( pomT0.x - pomB.centre ) - pomB.width * 1.32 - abs( pomB.scrub ) ),
+        abs( pomT0.x - pomC.centre ) - pomC.width * 1.32 - abs( pomC.scrub ) ) - 0.061 - pomEdge;
       float pomReach = pomLen * ( ${(MX_RUT_CUT + MX_RUT_LIP).toFixed(3)} ) + 0.02;
       if ( pomView.z > 0.05 && pomNear < pomReach ) {
         // Softer ground (loam, sand, damp) takes a deeper cut than hardpack.
@@ -101,7 +112,11 @@ const MARCH = /* glsl */ `
         // shaded values (which would blow up where the ray grazes a wall).
         float pomH1 = mxRutHeightAt( pomHit + vec2( 0.012, 0.0 ), pomFp, pomF, pomA, pomB, pomC, pomSoft );
         float pomH0 = mxRutHeightAt( pomHit - vec2( 0.012, 0.0 ), pomFp, pomF, pomA, pomB, pomC, pomSoft );
-        mxPomSlope = vec2( ( pomH1 - pomH0 ) / 0.024, 0.0 ) * pomFade;
+        // Resolve the shaded wall along both axes as it bends across the
+        // course. The lateral difference already includes the X component.
+        mxPomSlope = ( pomH1 - pomH0 ) / 0.024 * pomFade *
+          vec2( 1.0, -mxFlowGrade.y / max( 0.4, 1.0 - mxFlowGrade.x ) );
+        mxPomSlope *= inversesqrt( 1.0 + dot( mxPomSlope, mxPomSlope ) * 0.95 );
         mxPomT = normalize( pomTl );
         mxPomS = normalize( pomTs );
         float pomDepth = max( -pomZ, 0.0 );

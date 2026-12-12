@@ -171,7 +171,7 @@ export default defineConfig({
     },
     // Authored geometry tables load on demand instead of inflating the entry
     // chunk (see src/core/lazy-data.ts for the loading contract).
-    lazyData({ root, files: LAZY_DATA, preload: ['showroom'] }),
+    lazyData({ root, files: LAZY_DATA, preload: ['showroom'], humanKit: 'src/rendering/human-kit.json' }),
     {
       name: 'source-identity',
       generateBundle() {

@@ -1,8 +1,11 @@
 import * as T from 'three';
 import { MxArenaHaze } from './mx-arena-haze.ts';
+import { mxArenaDiffusers, mxArenaDisplay } from './mx-arena-display.ts';
 import { installMxAudienceCardMotion } from './mx-spectator-gesture.ts';
 import { MxStadiumAudience } from './mx-stadium-audience.ts';
-import { installMxRoofBounce, mxArenaLampGrid, MX_ARENA_LAMP_LINEAR } from './mx-arena-lighting.ts';
+import {
+  installMxAudienceSpill, installMxRoofBounce, mxArenaLampGrid, MX_ARENA_LAMP_LINEAR,
+} from './mx-arena-lighting.ts';
 import { MX_LAMP_OPTICS, mxFloodlightHead, mxFloodlightMount } from './mx-floodlight.ts';
 import { MxStadiumChairSections } from './mx-stadium-chair-sections.ts';
 import { mxStadiumSeatGeometry } from './mx-stadium-seat.ts';
@@ -10,6 +13,7 @@ import { mxPressSuite } from './mx-press-suite.ts';
 import { mxRoofDeck } from './mx-roof-deck.ts';
 import { installMxLedRibbon, mxLedPanel, mxPrintedPanel } from './mx-led-ribbon.ts';
 import { MxTimingBoard } from './mx-timing-board.ts';
+import { mxSupporterRail } from './mx-supporter-rail.ts';
 import { MxCrowdPass } from './mx-crowd-pass.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Random } from '../../core/math.ts';
@@ -79,7 +83,7 @@ export class Stadium {
       roughness: 0.56,
     });
     const deck = new T.MeshStandardMaterial({
-      color: 0x23292c,
+      color: 0x35424b,
       roughness: 0.9,
       name: 'Stadium roof deck',
     });
@@ -295,6 +299,9 @@ export class Stadium {
       }
     }
     this.root.userData.concoursePortals = portals;
+    const supporters = mxSupporterRail(box, this.pass, this.crowdUniforms.crowdClock);
+    this.root.add(supporters);
+    this.textures.add(supporters.material.map!);
     // LED advertising boards along the track wall at the foot of the bowl,
     // and a continuous LED strip under the concourse lip: both join the
     // existing ribbon and lens batches (no extra draw).
@@ -397,6 +404,10 @@ export class Stadium {
     );
     distant.setAttribute('sculptedSeat', sculptedSeats);
     installCrowdImpostorShader(distantClothing, crowdRange, true);
+    // The single-sample venue and capture passes cannot resolve fractional
+    // silhouette coverage. Use the card's own filtered cutout and leave the
+    // surviving samples opaque, preventing white fringes during compositing.
+    distantClothing.alphaToCoverage = false;
     installMxAudienceCardMotion(distantClothing, this.crowdUniforms);
     this.crowd = new T.InstancedMesh(distant, distantClothing, seats.length);
     const seated = new T.Matrix4().makeRotationY(Math.PI / 2).setPosition(0, 0.485, 0.02);
@@ -452,6 +463,8 @@ export class Stadium {
     this.root.add(this.chairSections.mesh);
     const span = box.getSize(new T.Vector3());
     this.lampGrid = mxArenaLampGrid(track);
+    installMxAudienceSpill(clothing, this.lampGrid);
+    installMxAudienceSpill(distantClothing, this.lampGrid);
     const outer = STADIUM.tiers * STADIUM.depth + STADIUM.concourse;
     const roof = new T.Mesh(
       mxRoofDeck(span.x + 2 * outer, span.z + 2 * outer, 'arena'),
@@ -467,6 +480,8 @@ export class Stadium {
     roof.position.set((min.x + max.x) / 2, floor + STADIUM.roof, (min.z + max.z) / 2);
     installMxRoofBounce(roof.material, this.lampGrid);
     installMxRoofBounce(steel, this.lampGrid);
+    installMxRoofBounce(deck, this.lampGrid);
+    installMxRoofBounce(housing, this.lampGrid);
     this.root.add(roof);
     // Secondary purlins and diagonal ties connect the five primary trusses.
     // They share the existing steel draw call, with no new shadow-casting light.
@@ -520,6 +535,7 @@ export class Stadium {
         cases.push(floodlight.body.clone().applyMatrix4(mount));
         rigging.push(floodlight.metal.clone().applyMatrix4(mount));
         lights.push(floodlight.glass.clone().applyMatrix4(mount));
+        beams.push(this.haze.diffuser(origin, target));
         // A fixed two-ear yoke carries the aimed head from the bottom chord.
         for (const side of [-1, 1]) {
           const pin = new T.Vector3(side * 0.64, 0.188, 0).applyMatrix4(mount);
@@ -585,7 +601,9 @@ export class Stadium {
       }
       return new T.Vector3(cx, y, z - end * 0.265);
     });
-    this.timing = new MxTimingBoard(screens);
+    const display = mxArenaDisplay(box, { rigging, cases, lights }, member);
+    mxArenaDiffusers(lights, lamp);
+    this.timing = new MxTimingBoard(screens, display);
     this.textures.add(this.timing.atlas);
     this.root.add(this.timing.mesh);
     // Both board cases and their hangers must be present before these
@@ -602,7 +620,7 @@ export class Stadium {
     const cycle = Math.PI * 2;
     this.crowdUniforms.crowdClock.value.set((time * 0.71) % cycle, (time * 0.43) % cycle);
     this.pass.update(frame, this.track);
-    this.haze.update(frame);
+    this.haze.update(frame, time);
     this.crowdUniforms.crowdReaction.value.set(
       frame ? 0.17 : 0.72 + Math.sin(time * 0.37) * 0.1,
       frame ? 0.12 : 0.45,

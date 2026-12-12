@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type { GpTyreAppearance } from '../gp-tyre-finish.ts';
+import { wheelExposureTurns } from '../road-wheel-exposure.ts';
 import { retainMxTyreLettering } from './mx-tyre-lettering.ts';
 import type { MudUniforms } from './mud.ts';
 import { SM_ROAD_GROOVE_GLSL, SM_TREAD_CHANNELS } from './motocross-road-tread.ts';
@@ -31,9 +32,14 @@ export function bindMotocrossTyre<G extends T.BufferGeometry>(geometry: G, front
   return geometry;
 }
 
+/** Half-frame exposure at 60 Hz. Ground speed alone cannot describe a
+ * locked front, a driven rear or the two independent free wheels in air. */
+export const MX_WHEEL_SHUTTER_HZ = 120;
+
 export interface MotocrossTyreFinish {
   front: T.IUniform<T.Vector2>;
   rear: T.IUniform<T.Vector2>;
+  sweep: T.IUniform<T.Vector2>;
   update(state: GpTyreAppearance): void;
 }
 const finishes = new WeakMap<T.Material, MotocrossTyreFinish>();
@@ -42,6 +48,8 @@ const finite = (value: number | undefined, maximum: number) =>
 
 const DECLARATIONS = /* glsl */ `
 varying vec4 vMxTyreBind;
+varying vec3 vMxWheelRadial;
+uniform vec2 mxTyreSweep;
 uniform vec2 mxTyreFront, mxTyreRear;
 // Radius and rim radius of each axle, in metres.
 uniform vec4 mxTyreDimensions;
@@ -50,12 +58,13 @@ uniform sampler2D mxTyreLettering;
 #endif
 // This entrant's deposited coat and its moisture (the bike's mud uniforms).
 uniform float mxTyreMudCoat, mxTyreMudWet;
-float mxTyreHeight, mxTyreRoughness;
+float mxTyreHeight, mxTyreRoughness, mxRolling;
 `;
 const SAMPLE = /* glsl */ `
 {
   vec3 p = vMxTyreBind.xyz;
   float axle = step(.5, vMxTyreBind.w);
+  float sweep = mix(mxTyreSweep.x, mxTyreSweep.y, axle);
   vec2 condition = mix(mxTyreFront, mxTyreRear, axle);
   vec2 dimensions = mix(mxTyreDimensions.xy, mxTyreDimensions.zw, axle);
 #ifdef MX_SUPERMOTO_TYRE
@@ -74,8 +83,13 @@ const SAMPLE = /* glsl */ `
   // Integer harmonics close at the angular seam. Broad abrasion stays visible
   // on block faces, while millimetre grain fades before it starts sparkling.
   float angle = atan(p.z, p.y);
-  float streak = sin(angle * 67. + p.x * 370. + sin(angle * 11.) * .6);
-  float grain = sin(p.x * 1771. + p.y * 1291.) * sin(p.z * 1489. - p.y * 797.);
+  // A box shutter has angular variance sweep^2/12. Apply its matched
+  // Gaussian to each mould harmonic before it can alias around the rim.
+  float variance = sweep * sweep / 24.;
+  float streak = sin(angle * 67. + p.x * 370. + sin(angle * 11.) * .6) * exp(-4489. * variance);
+  float grain = sin(p.x * 1771. + p.y * 1291.) * sin(p.z * 1489. - p.y * 797.) *
+    exp(-160000. * variance);
+  mxRolling = crown * smoothstep(.055, .34, sweep);
   float wear = sqrt(condition.x);
   float water = 1. - exp(-condition.y * 1.65);
   float scuff = wear * crown * detail;
@@ -83,7 +97,7 @@ const SAMPLE = /* glsl */ `
   // They are rubber relief, without painted lighting or a licensed wordmark.
   float bands = exp(-pow((radial - dimensions.y - .012) / .0015, 2.)) +
     .65 * exp(-pow((radial - dimensions.y - .023) / .0012, 2.));
-  float rib = pow(.5 + .5 * cos(angle * 84.), 8.) *
+  float rib = mix(.19638, pow(.5 + .5 * cos(angle * 84.), 8.), exp(-7056. * variance)) *
     smoothstep(dimensions.y + .028, dimensions.y + .035, radial) *
     (1. - smoothstep(dimensions.x - .044, dimensions.x - .034, radial));
   mxTyreHeight = (.00024 * bands + .00009 * rib) * sidewall * detail +
@@ -101,8 +115,24 @@ const SAMPLE = /* glsl */ `
   float ring = (radial - dimensions.y - mix(.025, .036, axle)) / ringSpan;
   float turn = -sign(p.x) / 6.2831853;
   vec2 printUv = vec2(.5 + angle * turn, 1. - (axle * 64. + 57. - ring * 50.) / 128.);
-  vec2 ink = texture2D(mxTyreLettering, printUv).rg * detail *
-    smoothstep(.54, .76, across) * step(0., ring) * step(ring, 1.);
+  // Integrate a centred interval around the wheel. Filter each slice in
+  // the circumferential direction while retaining the narrow radial band.
+  vec2 printDx = dFdx(printUv), printDy = dFdy(printUv);
+  vec2 ink = vec2(0.);
+  float visible = detail * smoothstep(.54, .76, across) * step(0., ring) * step(ring, 1.);
+  if (visible > .001) {
+    float span = sweep / 18.849556;
+    vec2 offset = vec2(span, 0.);
+    vec2 scaleU = vec2(max(length(vec2(printDx.x, printDy.x)), span), 0.);
+    vec2 scaleV = vec2(0., length(vec2(printDx.y, printDy.y)));
+    ink = textureGrad(mxTyreLettering, printUv, scaleU, scaleV).rg;
+    if (span > .001) {
+      ink += textureGrad(mxTyreLettering, printUv + offset, scaleU, scaleV).rg;
+      ink += textureGrad(mxTyreLettering, printUv - offset, scaleU, scaleV).rg;
+      ink *= 1. / 3.;
+    }
+    ink *= visible;
+  }
   mxTyreHeight += .00055 * ink.r;
   diffuseColor.rgb *= 1. + .46 * ink.r;
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.39,.24,.062) * (1. - .4 * water), ink.g * .82);
@@ -127,8 +157,10 @@ const SAMPLE = /* glsl */ `
   float coat = clamp(mxTyreMudCoat, 0., 1.);
   if (coat > .01) {
     float wetClay = clamp(mxTyreMudWet, 0., 1.);
-    float lumps = sin(angle * 37. + p.x * 211.) * sin(angle * 23. - p.x * 157.);
-    float crumbs = sin(angle * 151. + p.x * 613.) * sin(angle * 97. - p.x * 887.);
+    float lumps = sin(angle * 37. + p.x * 211.) * sin(angle * 23. - p.x * 157.) *
+      exp(-196. * variance);
+    float crumbs = sin(angle * 151. + p.x * 613.) * sin(angle * 97. - p.x * 887.) *
+      exp(-2916. * variance);
     float root = dimensions.x - .016;
     float level = root + .016 * coat * mix(.18, .82, wetClay) * (.78 + .22 * lumps);
     // Only the tread band and its shoulders: the sidewall below stays rubber
@@ -157,6 +189,12 @@ const NORMAL = /* glsl */ `
   vec3 gradient = sign(determinant) *
     (dFdx(mxTyreHeight) * r1 + dFdy(mxTyreHeight) * r2);
   normal = normalize(max(abs(determinant), 1.e-10) * normal - gradient);
+  // A rib repeatedly crosses a pixel during the shutter interval. Retain
+  // the lug's silhouette and its contact deformation, while converging
+  // the microfacet lobe toward the shape of the spinning crown.
+  vec3 radial = normalize(vMxWheelRadial);
+  float blend = mxRolling * smoothstep(-.32, .42, dot(normal, radial));
+  normal = normalize(mix(normal, radial, .69 * blend));
 }
 `;
 
@@ -177,13 +215,20 @@ export function installMotocrossTyreFinish(
   const existing = finishes.get(material);
   if (existing) return existing;
   const front = { value: new T.Vector2() },
-    rear = { value: new T.Vector2() };
+    rear = { value: new T.Vector2() },
+    sweep = { value: new T.Vector2() };
+  const shutter = tread === 'knobby' ? MX_WHEEL_SHUTTER_HZ : 180;
   const finish: MotocrossTyreFinish = {
     front,
     rear,
+    sweep,
     update(state) {
       front.value.set(finite(state.frontWear, 1), finite(state.frontWater, 5));
       rear.value.set(finite(state.rearWear, 1), finite(state.rearWater, 5));
+      sweep.value.set(
+        wheelExposureTurns(state.frontOmega, shutter) * 2 * Math.PI,
+        wheelExposureTurns(state.rearOmega, shutter) * 2 * Math.PI,
+      );
     },
   };
   finishes.set(material, finish);
@@ -196,6 +241,7 @@ export function installMotocrossTyreFinish(
       if (stamp) shader.uniforms.mxTyreLettering = { value: stamp };
       shader.uniforms.mxTyreFront = front;
       shader.uniforms.mxTyreRear = rear;
+      shader.uniforms.mxTyreSweep = sweep;
       shader.uniforms.mxTyreDimensions = {
         value: new T.Vector4(frontRadius, frontRim, rearRadius, rearRim),
       };
@@ -205,10 +251,12 @@ export function installMotocrossTyreFinish(
       injectDeclarations(
         shader,
         'common',
-        'attribute vec4 mxTyreBind; varying vec4 vMxTyreBind;',
+        'attribute vec4 mxTyreBind; varying vec4 vMxTyreBind; varying vec3 vMxWheelRadial;',
         'vertex',
       );
-      injectAfter(shader, 'begin_vertex', 'vMxTyreBind = mxTyreBind;', 'vertex');
+      injectAfter(shader, 'begin_vertex',
+        'vMxTyreBind = mxTyreBind; vMxWheelRadial = normalMatrix * vec3(0., mxTyreBind.yz);',
+        'vertex');
       injectDeclarations(
         shader,
         'common',

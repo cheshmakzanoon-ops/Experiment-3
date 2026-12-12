@@ -7,6 +7,35 @@ import {
   motocrossGlovePalm,
 } from '../src/rendering/offroad/motocross-rider-equipment.ts';
 import { motocrossHelmetPeak } from '../src/rendering/offroad/motocross-gear.ts';
+import { installMxBootFinish } from '../src/rendering/offroad/mx-boot-finish.ts';
+import { installMud, mudUniforms } from '../src/rendering/offroad/mud.ts';
+import type { StudioShader } from '../src/rendering/studio/shader-hooks.ts';
+
+it('keeps the two boot dyes on the unbent last and deposits airborne mud over the finish', () => {
+  const boot = new T.MeshStandardMaterial();
+  const mud = mudUniforms();
+  const base = T.ShaderLib.standard;
+  const shader = {
+    vertexShader: base.vertexShader, fragmentShader: base.fragmentShader,
+    uniforms: T.UniformsUtils.clone(base.uniforms),
+  } as StudioShader;
+  try {
+    installMxBootFinish(boot, 0x3a8792, 0xd2ed93);
+    installMud(boot, mud);
+    boot.onBeforeCompile(shader, {} as T.WebGLRenderer);
+    expect(shader.uniforms.mxBootTeam.value.getHex()).toBe(0x3a8792);
+    expect(shader.uniforms.mxBootTrim.value.getHex()).toBe(0xd2ed93);
+    expect(shader.uniforms.offroadMud).toBe(mud.offroadMud);
+    const bind = shader.vertexShader.indexOf('vMxLast = position;');
+    expect(bind).toBeGreaterThan(0);
+    expect(bind).toBeLessThan(shader.vertexShader.indexOf('#include <skinning_vertex>'));
+    const ink = shader.fragmentShader.indexOf('diffuseColor.rgb = dye;');
+    expect(ink).toBeGreaterThan(0);
+    expect(ink).toBeLessThan(shader.fragmentShader.indexOf('float offroadMudMask'));
+  } finally {
+    boot.dispose();
+  }
+});
 
 /** Inspect the rendered triangles, welding only coincident UV/cap corners.
  * A missing surface, reversed reflection or collapsed tangent cannot pass by

@@ -20,6 +20,28 @@ function arms(id: string) {
 }
 
 describe('driver arms follow the steering wheel', () => {
+  it('braces against corner and brake loads without moving the gloves off the steering rim',()=>{
+    const {rig}=arms('eh3');
+    const elbows=rig.group.children.filter(o=>o.name==='Elbow');
+    const gloves=rig.group.children.filter(o=>o.name==='Glove') as T.Mesh[];
+    rig.update(0.18,0,0,1,0);
+    const neutral=rig.gloves();
+    const rest=elbows.map(o=>o.position.clone());
+    rig.update(0.18,1.1,-0.75,1.28,0.78);
+    const grips=gloves.map(o=>o.morphTargetInfluences![1]);
+    expect(Math.min(...grips)).toBeGreaterThan(0.5);
+    expect(Math.max(...grips)-Math.min(...grips)).toBeGreaterThan(0.01);
+    const braced=elbows.map(o=>o.position.clone());
+    for(let i=0;i<2;i++){
+      expect(braced[i].distanceTo(rest[i])).toBeGreaterThan(0.003);
+      expect(braced[i].distanceTo(rest[i])).toBeLessThan(0.032);
+      expect(rig.gloves()[i].distanceTo(neutral[i])).toBeLessThan(0.002);
+      expect(gloves[i].geometry.morphAttributes.normal).toHaveLength(2);
+    }
+    rig.update(-2.45,-1.7,0.5,0.11,0);
+    rig.update(0.18,1.1,-0.75,1.28,0.78);
+    elbows.forEach((o,i)=>expect(o.position.distanceTo(braced[i])).toBeLessThan(1e-8));
+  });
   it.each(MACHINES)('%s: gloves stay on the rim and bones keep their length', (id) => {
     const { cabin, rig, column } = arms(id);
     expect(rig, `${id} has arms`).not.toBeNull();

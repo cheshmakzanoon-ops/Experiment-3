@@ -16,33 +16,37 @@ export type HeadWear = 'bare' | 'cap' | 'headset' | 'cap-headset' | 'fem-bare' |
 export type HumanLod = 0 | 1 | 2;
 export type HumanKitMesh = keyof typeof kit.meshes;
 
+type PackedArray = string | Uint8Array;
 interface PackedMesh {
   vertices: number;
   triangles: number;
   min: number[];
   max: number[];
-  position: string;
-  normal: string;
-  index: string;
-  joints?: string;
-  weights?: string;
-  cloth?: string;
-  standing?: string;
-  standingNormal?: string;
+  position: PackedArray;
+  normal: PackedArray;
+  index: PackedArray;
+  joints?: PackedArray;
+  weights?: PackedArray;
+  cloth?: PackedArray;
+  standing?: PackedArray;
+  standingNormal?: PackedArray;
   standingMin?: number[];
   standingMax?: number[];
-  tags?: string;
-  zone?: string;
-  surface?: string;
+  tags?: PackedArray;
+  zone?: PackedArray;
+  surface?: PackedArray;
 }
 
-function bytes(text: string) {
+function bytes(text: PackedArray) {
+  // A production bundle shares one binary download. Slice copies the exact
+  // attribute so its typed views have offset zero and private ownership.
+  if (typeof text !== 'string') return text.slice();
   const raw = atob(text);
   const out = new Uint8Array(raw.length);
   for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
   return out;
 }
-function dequantise(text: string, min: readonly number[], max: readonly number[], n: number) {
+function dequantise(text: PackedArray, min: readonly number[], max: readonly number[], n: number) {
   const q = new Uint16Array(bytes(text).buffer);
   if (q.length !== n * 3) throw new Error('Invalid human kit positions');
   const out = new Float32Array(n * 3);
@@ -212,14 +216,8 @@ vec3 humanHeadVariation(vec3 p, float person) {
 }
 `;
 
-/** Shared analytic face (GLSL, needs HUMAN_TONE_GLSL): skin anatomy tints,
- * lips, brows, stubble, eyes with a wet catchlight, lashes and a feathered
- * hairline, plus skin micro-relief (a bump height in metres) and roughness
- * breakup so faces are not waxy. `hp` is the crew head frame (x lateral, y up,
- * z forward, metres about the head joint); `px` the pixel footprint in metres
- * (computed by the caller in uniform control flow, used to fade detail);
- * `wispy` lets a painted (ledge-free) hairline wander a little. */
-export const HUMAN_FACE_GLSL = `
+/** Shape helpers and surface gradients shared with the spectator portrait. */
+export const HUMAN_FACE_PARS_GLSL = `
 struct HumanFace { vec3 col; float rough; float hair; float eye; float glint; float bump; float skin; };
 float humanEll(vec3 p, vec3 c, vec3 r) { vec3 q = (p - c) / r; return (length(q) - 1.) * min(r.x, min(r.y, r.z)); }
 float humanSeg(vec3 p, vec3 a, vec3 b) { vec3 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0., 1.)); }
@@ -233,7 +231,27 @@ float humanNoise(vec3 p) {
   vec2 e = mix(m.xz, m.yw, f.x);
   return mix(e.x, e.y, f.y);
 }
-HumanFace humanFace(vec3 hp, vec3 skin, vec3 hair, float person, float fem, float px, float wispy) {
+`;
+
+export const HUMAN_BUMP_GLSL = `// Mikkelsen surface-gradient bump with unnormalised screen derivatives: the
+// height is in the same units (metres) as the view-space position.
+vec3 humanBumpNormal(vec3 surfPos, vec3 n, float h, float faceDirection) {
+  vec3 dpx = dFdx(surfPos), dpy = dFdy(surfPos);
+  vec3 r1 = cross(dpy, n), r2 = cross(n, dpx);
+  float det = dot(dpx, r1) * faceDirection;
+  vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+  return normalize(abs(det) * n - grad);
+}
+`;
+
+/** Shared analytic face (GLSL, needs HUMAN_TONE_GLSL): skin anatomy tints,
+ * lips, brows, stubble, eyes with a wet catchlight, lashes and a feathered
+ * hairline, plus skin micro-relief (a bump height in metres) and roughness
+ * breakup so faces are not waxy. `hp` is the crew head frame (x lateral, y up,
+ * z forward, metres about the head joint); `px` the pixel footprint in metres
+ * (computed by the caller in uniform control flow, used to fade detail);
+ * `wispy` lets a painted (ledge-free) hairline wander a little. */
+export const HUMAN_FACE_GLSL = HUMAN_FACE_PARS_GLSL + `HumanFace humanFace(vec3 hp, vec3 skin, vec3 hair, float person, float fem, float px, float wispy) {
   HumanFace f;
   // The sculpt's shortened mid-face (scripts/lib/human-sculpt.ts midfaceLift).
   hp.y -= ${HEAD_MIDFACE_LIFT} * (1. - smoothstep(-.03, .012, hp.y)) * smoothstep(-.16, -.12, hp.y);
@@ -374,16 +392,7 @@ HumanFace humanFace(vec3 hp, vec3 skin, vec3 hair, float person, float fem, floa
   f.col = col; f.rough = rough; f.hair = hairMask; f.eye = eyeMask; f.glint = glint; f.skin = skinMask;
   return f;
 }
-// Mikkelsen surface-gradient bump with unnormalised screen derivatives: the
-// height is in the same units (metres) as the view-space position.
-vec3 humanBumpNormal(vec3 surfPos, vec3 n, float h, float faceDirection) {
-  vec3 dpx = dFdx(surfPos), dpy = dFdy(surfPos);
-  vec3 r1 = cross(dpy, n), r2 = cross(n, dpx);
-  float det = dot(dpx, r1) * faceDirection;
-  vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
-  return normalize(abs(det) * n - grad);
-}
-`;
+` + HUMAN_BUMP_GLSL;
 
 /** CPU mirror of GLSL humanSkinTone (linear RGB), for bare hands. */
 export function humanSkinToneRGB(id: number, out = new T.Color()) {

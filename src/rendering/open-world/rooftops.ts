@@ -184,3 +184,183 @@ export function addHouseEntrance(
   part(0, 1.51, 0.069, 0.33, 0.074, 0.045, 0xb29c6c);
   part(0.44, 1.57, 0.097, 0.071, 0.098, 0.114, 0xb29c6c);
 }
+
+/** Broken-pitch slate roofs on older waterfront blocks. The lower skirt
+ * rises steeply enough to contain a window. A shallow upper roof drains
+ * back out to the hips. Only the roof and chimneys reach skyline LOD. */
+export const MANSARD_TAG = -1.25;
+export function streetMansard(s: Structure) {
+  return (
+    (s.kind === 'block' || s.kind === 'shop') &&
+    s.frontSide !== undefined &&
+    s.floors <= 5 &&
+    Math.min(s.hx, s.hz) > 4.15 &&
+    (s.style >>> 6) % 7 < 3
+  );
+}
+
+export function addMansard(
+  m: TrimSink & { index: number[] },
+  s: Structure,
+  local: Local,
+  box: Box,
+  trim: Finish,
+) {
+  const top = s.base + s.height;
+  const inset = 1.08;
+  const breakY = 2.24 + ((s.style >>> 13) % 4) * 0.125;
+  const secondInset = Math.min(2.62, Math.min(s.hx, s.hz) * 0.56);
+  const crown = breakY + 0.45;
+  const slate = [0x45545b, 0x506261, 0x4f5359, 0x535e6b][(s.style >>> 9) % 4];
+  const tile: Finish = [trim[0], trim[1], MANSARD_TAG, 0];
+  const stone = [0xe0d9c4, 0xc6baa3, 0xdfcfba][s.style % 3];
+  const frame = 0xb9b297;
+  for (let face = 0; face < 4; face++) {
+    const span = face % 2 ? s.hz : s.hx;
+    const sign = face < 2 ? 1 : -1;
+    // Increasing u runs right, v up, r back from the eave. The winding
+    // stays consistent in this frame on every side of a rotated block.
+    const at = (u: number, v: number, r: number) =>
+      face % 2
+        ? local(sign * (s.hx - r), top + v, -u * sign)
+        : local(u * sign, top + v, sign * (s.hz - r));
+    const fall = (lo: number, hi: number, h0: number, h1: number) => {
+      const run = Math.hypot(hi - lo, h1 - h0);
+      const a = span - lo,
+        b = span - hi;
+      const face: Quad = [at(-a, h0, lo), at(a, h0, lo), at(b, h1, hi), at(-b, h1, hi)];
+      m.quad(
+        face,
+        normal(face),
+        [
+          [-a, 0],
+          [a, 0],
+          [b, run],
+          [-b, run],
+        ],
+        slate,
+        tile,
+        m.index,
+      );
+    };
+    fall(-0.05, inset, 0, breakY);
+    fall(inset, secondInset, breakY, crown);
+    const sheet = (points: Quad, color: number, finish = trim) =>
+      m.quad(
+        points,
+        normal(points),
+        [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+        ],
+        color,
+        finish,
+        m.trim,
+      );
+    // Lead flashing at the change in pitch.
+    const end = span - inset;
+    sheet(
+      [
+        at(-end - 0.06, breakY - 0.047, inset - 0.041),
+        at(end + 0.06, breakY - 0.047, inset - 0.041),
+        at(end + 0.03, breakY + 0.021, inset - 0.02),
+        at(-end - 0.03, breakY + 0.021, inset - 0.02),
+      ],
+      0x73807c,
+    );
+    const bays = Math.min(4, Math.max(1, Math.floor((2 * span - 1.65) / 3.63)));
+    for (let i = 0; i < bays; i++) {
+      const u = ((i - (bays - 1) / 2) * (span * 2 - 1.65)) / bays;
+      const depth = 0.105;
+      const outer = (x: number, y: number, r = depth) => at(u + x, y, r);
+      const width = 0.524,
+        bottom = 0.46,
+        head = 1.75;
+      const room = ((s.style + 713 * face + 187 * i) % 257) / 257;
+      // Real inset glazing, two side cheeks and a capped sill.
+      const a = 0.42,
+        b = 0.566,
+        t = 1.627;
+      const band = (
+        x0: number,
+        x1: number,
+        v0: number,
+        v1: number,
+        r: number,
+        color: number,
+        finish = trim,
+      ) =>
+        sheet(
+          [outer(x0, v0, r), outer(x1, v0, r), outer(x1, v1, r), outer(x0, v1, r)],
+          color,
+          finish,
+        );
+      band(-a, a, b, t, depth + 0.038, 0x424e54, [room, trim[1], -4, 0]);
+      band(-width, width, bottom, b, depth, stone);
+      band(-width, width, t, head, depth, stone);
+      for (const side of [-1, 1]) {
+        band(side < 0 ? -width : a, side < 0 ? -a : width, b, t, depth, frame);
+        const x = side * width;
+        const cheek: Quad = [
+          outer(x, bottom),
+          outer(x, bottom, 0.218),
+          outer(x, head, 0.889),
+          outer(x, head),
+        ];
+        sheet(side > 0 ? cheek : [cheek[3], cheek[2], cheek[1], cheek[0]], 0x727f83);
+      }
+      sheet(
+        [
+          outer(-0.59, b, 0.012),
+          outer(0.59, b, 0.012),
+          outer(0.59, b, depth + 0.04),
+          outer(-0.59, b, depth + 0.04),
+        ],
+        stone,
+      );
+      // Cap with a small overhang and a dark drip lip under its nose.
+      sheet(
+        [
+          outer(-0.611, head, 0.005),
+          outer(0.611, head, 0.005),
+          outer(0.611, head + 0.13, 0.92),
+          outer(-0.611, head + 0.13, 0.92),
+        ],
+        0x62716f,
+      );
+      band(-0.611, 0.611, head - 0.046, head, 0.005, 0x526061);
+    }
+  }
+  const x = s.hx - secondInset,
+    z = s.hz - secondInset;
+  const cap: Quad = [
+    local(-x, top + crown, -z),
+    local(-x, top + crown, z),
+    local(x, top + crown, z),
+    local(x, top + crown, -z),
+  ];
+  m.quad(
+    cap,
+    [0, 1, 0],
+    [
+      [0, 0],
+      [0, z * 2],
+      [x * 2, z * 2],
+      [x * 2, 0],
+    ],
+    0x595c60,
+    [trim[0], trim[1], -1, 0],
+    m.index,
+  );
+  const sign = s.style & 2 ? 1 : -1;
+  for (const end of [-1, 1]) {
+    const cx = (s.hx - 1.92) * end,
+      cz = z * 0.56 * sign;
+    box(cx, top + crown + 0.26, cz, 0.64, 1.27, 1.015, stone);
+    box(cx, top + crown + 0.877, cz, 0.73, 0.16, 1.125, 0x746d61);
+    for (const side of [-1, 1])
+      box(cx, top + crown + 1.131, cz + side * 0.24, 0.25, 0.37, 0.25, 0x95583f);
+  }
+}

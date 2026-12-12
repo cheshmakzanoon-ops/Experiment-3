@@ -1,3 +1,5 @@
+import { cabinLegend } from './cabin-fittings.ts';
+import { addSideOutlets, gtOutlet } from './gt-trim.ts';
 import { deckInsertHeight } from './road-greenhouse.ts';
 import { roadSplitterStation } from './road-underbody.ts';
 import { windscreenBow } from './road-greenhouse.ts';
@@ -16,6 +18,7 @@ import { Parts, placed } from './parts.ts';
 import type { Detail } from './wheel.ts';
 import {
   festivalBonnetPockets,
+  festivalDeckPockets,
   festivalLampPockets,
   festivalLampReveal,
   festivalLampPane,
@@ -29,6 +32,7 @@ import {
   addReversingOptic,
   festivalRegistrationPocket,
   festivalTailPockets,
+  opticalGuide,
 } from './festival-rear.ts';
 
 /** Original festival body furniture, authored from the construction principles
@@ -68,6 +72,7 @@ const amber = new T.MeshStandardMaterial({
   roughness: 0.21,
   metalness: 0.32,
 });
+export { amber as festivalMarker };
 const darkOptics = new T.MeshStandardMaterial({
   name: 'Festival dark optical cavities',
   color: 0x070a0d,
@@ -243,7 +248,7 @@ export interface FasciaOpening {
   height: number;
   radius: number;
   depth: number;
-  form?: 'touring' | 'sport' | 'classic' | 'curtain';
+  form?: 'touring' | 'sport' | 'classic' | 'curtain' | 'outlet';
 }
 /** Openings are bounded by the real end section, not invented car dimensions.
  * Keeping the same aperture outline in LOD0/1 prevents a grille pop at 35 m. */
@@ -255,6 +260,32 @@ export function festivalFasciaOpenings(model: ClosedBodyModel, rear = false): Fa
   const profile = model.ring(z, 0).half;
   const bottom = Math.min(...profile.map((p) => p[1]));
   const top = Math.max(...profile.map((p) => p[1]));
+  if(rear && s.gtModel) {
+    const exhaust=gtOutlet(model);
+    const y=f.y(s.tail-(exhaust?0.37:0.365)),height=exhaust?0.211:0.173;
+    const inner=exhaust?exhaust.x+0.098:0.106;
+    const outer=Math.min(model.sideX(z,y-height/2),model.sideX(z,y+height/2))-0.045;
+    return [-1,1].map(side=>({
+      x:side*(inner+outer)/2, y, width:outer-inner, height, radius:0.025, depth:0.107, form:'outlet',
+    }));
+  }
+  if (rear && s.style === 'supercar' && s.sideIntake) {
+    // Let the heat exchangers breathe either side of the registration
+    // stamping. On the electric car the single opening intersected the top
+    // of the well, leaving a daylight crack in the rear casting.
+    const y = f.y(s.tail - (s.signature ? 0.343 : 0.365));
+    const height = s.signature ? 0.191 : 0.21;
+    const inner = 0.317;
+    const outer = Math.min(model.sideX(z, y - height * 0.5), model.sideX(z, y + height * 0.5)) - 0.032;
+    return [-1, 1].map((side) => ({
+      x: side * (inner + outer) * 0.5,
+      width: outer - inner,
+      y, height,
+      radius: 0.035,
+      depth: 0.087,
+      form: 'outlet',
+    }));
+  }
   const height = rear
     ? Math.min(0.14, Math.max(0.075, (top - bottom) * 0.21))
     : Math.min(s.style === 'truck' ? 0.27 : 0.2, (top - bottom) * 0.5);
@@ -355,8 +386,15 @@ export function festivalMouthContour(mouth: FasciaOpening, detail: Detail): Pt[]
     switch (mouth.form) {
       case 'curtain':
         return [x * (0.72 + 0.27 * t) + w * 0.115 * (t - 0.5) * hand, y];
+      case 'outlet': {
+        const outside = 0.5 + u * hand;
+        return [
+          x * (0.72 + 0.28 * t) - w * (1 - t) * 0.11 * hand,
+          y * (0.77 + outside * 0.23) + h * (outside - 0.5) * 0.18,
+        ];
+      }
       case 'sport':
-        return [x * (0.74 + 0.25 * t) + hand * w * (t - 0.5) * 0.095, y + hand * u * h * 0.065];
+        return [x * (0.687 + 0.306 * t) + hand * w * (1 - t) * 0.069, y + hand * u * h * (0.11-0.26*t)];
       default:
         return [x * (0.79 + 0.2 * t), y];
     }
@@ -365,6 +403,13 @@ export function festivalMouthContour(mouth: FasciaOpening, detail: Detail): Pt[]
 
 function asVectors(points: readonly Pt[]) {
   return points.map(([x, y]) => new T.Vector2(x, y));
+}
+/** The V12's short outlets pass through the central heat shield. Keep
+ * them clear of the lower diffuser and the engine cooling cavities. */
+function highOutlet(model: ClosedBodyModel) {
+  if(model.s.gtModel)return gtOutlet(model);
+  if (!model.forwardCanopy || !model.s.extras.includes('exhaust-rear')) return;
+  return { x:0.21, y:model.f.y(model.s.tail - 0.344), radius:0.059 };
 }
 /** An actual front/rear body cap with triangulated holes. This replaces the
  * filled triangle fan only at the near/mid LOD; it is not a black decal. */
@@ -391,6 +436,12 @@ export function festivalFasciaCap(model: ClosedBodyModel, detail: Detail, rear =
       shape.holes.push(new T.Path(asVectors(pocket.outline)));
     const registration = festivalRegistrationPocket(model);
     if (registration) shape.holes.push(new T.Path(asVectors(registration.outline)));
+    const exhaust = highOutlet(model);
+    if(exhaust) for(const side of [-1,1]){
+      const path=new T.Path();
+      path.absarc(side*exhaust.x,exhaust.y,exhaust.radius,0,2*Math.PI,true);
+      shape.holes.push(path);
+    }
   }
   const geometry = new T.ShapeGeometry(shape).translate(0, 0, z);
   // An array material needs an explicit draw group in Three.js.
@@ -453,9 +504,12 @@ function addFascia(
     // scoops of every festival body in the menu showroom (EH-3 "white holes").
     // Front and rear ducts therefore share the satin plastic liner.
     parts.add(tunnel(contour, mouth.depth, 0.89, sign), sharedMaterials.plastic(), at);
-    const lip = surround(contour, 0.01);
-    if (rear) lip.rotateY(Math.PI);
-    parts.add(lip, rear ? sharedMaterials.trim() : mats.paint, at);
+    const outlet = mouth.form === 'outlet';
+    const lip = surround(contour, outlet ? 0.006 : 0.01);
+    // Rotate about the Z mid-plane of the bead; mirroring X would exchange
+    // the left and right asymmetric openings.
+    if (rear) lip.translate(0, 0, -0.006);
+    parts.add(lip, rear && !outlet ? sharedMaterials.trim() : mats.paint, at);
     const coreZ = z - sign * (mouth.depth - 0.012);
     // Overlap all four walls of the 0.89-inset tunnel. The former 0.86-high
     // core left an edge seam that could reveal the body interior obliquely.
@@ -464,6 +518,61 @@ function addFascia(
       rear ? sharedMaterials.plastic() : darkOptics,
       placed(mouth.x, mouth.y, coreZ - sign * 0.01),
     );
+    if (!rear && model.forwardCanopy) {
+      const hand=Math.sign(mouth.x);
+      const vent=mouth.form==='curtain';
+      const width=mouth.width, height=mouth.height;
+      const core=new T.BoxGeometry(width*0.98,height*1.06,0.006);
+      parts.add(core,sharedMaterials.grille(),placed(mouth.x,mouth.y,coreZ+0.004));
+      if(vent) {
+        for(const index of [-1,1]){
+          const blade=aerofoil(0.039,0.19,0.0005,width*0.82,3,5);
+          parts.add(blade,sharedMaterials.carbonSatin(),placed(mouth.x+index*hand*width*0.027,mouth.y+index*height*0.177,z-0.017,-0.18));
+        }
+      } else {
+        // Two folded blades lead the airflow into the heat exchangers.
+        // The outboard one rolls into the shoulder with the radiator.
+        for(const index of [-1,1]) {
+          const x=mouth.x+width*hand*(index*0.226+0.028);
+          const plate=new T.BoxGeometry(0.009,height*0.974,0.046);
+          parts.add(plate,sharedMaterials.carbonSatin(),placed(x,mouth.y,z-0.044,0,0.33*hand,-0.24*hand));
+          if(detail===0) parts.add(
+            new T.BoxGeometry(0.004,height*0.908,0.006),
+            sharedMaterials.steel(),placed(x+0.006*hand,mouth.y,z-0.022,0,0.33*hand,-0.24*hand),
+          );
+        }
+      }
+      continue;
+    }
+    if (outlet) {
+      // A screen, three canted vanes and their polished leading folds.
+      // Chord and spacing follow the outboard kick of the hooded aperture.
+      const hand = Math.sign(mouth.x);
+      parts.add(
+        new T.BoxGeometry(mouth.width * 0.923, mouth.height * 1.06, 0.004),
+        sharedMaterials.grille(),
+        placed(mouth.x, mouth.y, coreZ),
+      );
+      for (let k = -1; k <= 1; k++) {
+        const span = mouth.width * (0.815 + k * 0.07);
+        const x = mouth.x - hand * mouth.width * (0.055 - k * 0.025);
+        const y = mouth.y + mouth.height * (k * 0.217 - 0.018);
+        const roll = hand * (0.09 + k * 0.03);
+        const faceZ = z + 0.021 + k * 0.002;
+        parts.add(
+          new T.BoxGeometry(span, 0.007, 0.038),
+          sharedMaterials.carbonSatin(),
+          placed(x, y, faceZ + 0.019, -0.29, 0, roll),
+        );
+        if (detail === 0)
+          parts.add(
+            new T.BoxGeometry(span, 0.0025, 0.004),
+            sharedMaterials.steel(),
+            placed(x, y - 0.005, faceZ, -0.29, 0, roll),
+          );
+      }
+      continue;
+    }
     // On road cars the fins are pressed sheet, with a small inclined face.
     // A subpixel rounded-box bevel on every radiator fin wastes thousands
     // of triangles through a grille and produces pinprick highlights.
@@ -586,6 +695,59 @@ export function addUprightFestivalLamps(
   });
   return true;
 }
+/** Separate main and passing beam barrels, raked towards the road inside
+ * one hooded housing. All dimensions are local to the swept body opening. */
+function addCanopyHeadlamp(parts:Parts,p:FestivalLampPocket,mats:CarMaterials,detail:Detail,electric:boolean) {
+  const {side,width,depth}=p;
+  const floor=new T.ShapeGeometry(new T.Shape(p.outline.map(([x,z])=>new T.Vector2(x*0.93,-z*0.93))))
+    .rotateX(-Math.PI/2);
+  parts.add(floor,darkOptics,inLocal(p.base,0,-0.048,0));
+  for(const [x,z,r] of [[0,-0.005,0.039],[0.094,-0.012,electric?0.026:0.032]]) {
+    const lens=inLocal(p.base,x*side,-0.042,z-0.011,0.43);
+    addProjector(parts,lens,mats,r,detail);
+    const n=detail===0?20:12;
+    // Shield the upper sector of the reflectors and retain a rolled chrome lip.
+    parts.add(
+      new T.LatheGeometry([
+        new T.Vector2(r*1.11,0.002),new T.Vector2(r*1.104,0.02),
+        new T.Vector2(r*1.03,0.028),new T.Vector2(r*0.986,0.028),
+      ],n),sharedMaterials.trim(),lens,
+    );
+    parts.add(
+      new T.SphereGeometry(r*0.69,n,6,0,2*Math.PI,0,Math.PI/2).scale(1,0.27,1),
+      opticalCover,inLocal(lens,0,0.03,0),
+    );
+  }
+  const point=(u:number,v:number,offset:number,h:number)=>[side*u*width,v*depth,offset,h] as const;
+  const brow=[
+    point(-0.424,0.146,0.011,0.002),point(-0.363,0.244,0.011,0.009),
+    point(-0.264,0.293,0.011,0.011),point(-0.093,0.304,0.012,0.012),
+    point(0.068,0.278,0.013,0.012),point(0.226,0.19,0.012,0.01),
+    point(0.342,0.082,0.011,0.008),point(0.398,0.024,0.01,0.002),
+  ];
+  const band=inLocal(p.base,0,0,0,Math.PI/2);
+  parts.add(opticalGuide(brow.map(([x,z,d,h])=>[x,z,d+0.005,h+0.007]),0.008),sharedMaterials.steel(),band);
+  parts.add(opticalGuide(brow,0.007),mats.head,band);
+  if(electric) {
+    const lower=[
+      point(-0.405,0.076,0.011,0.002),point(-0.31,-0.034,0.013,0.008),
+      point(-0.21,-0.135,0.012,0.01),point(-0.069,-0.247,0.012,0.006),
+      point(0.071,-0.326,0.012,0.002),
+    ];
+    parts.add(opticalGuide(lower,0.009),mats.head,band);
+  }
+  const tip=[
+    point(0.299,-0.33,0.012,0.001),point(0.349,-0.272,0.011,0.009),
+    point(0.388,-0.188,0.01,0.013),point(0.424,-0.059,0.011,0.004),
+  ];
+  parts.add(opticalGuide(tip,0.007),amber,band);
+  if(detail===0) for(let k=0;k<6;k++){
+    const x=side*(-0.123+k*0.012);
+    parts.add(new T.BoxGeometry(0.006,0.021,0.035+k*0.005),sharedMaterials.steel(),
+      inLocal(p.base,x,-0.027,0.015-k*0.003,0.3,side*0.26));
+  }
+}
+
 function addHeadlamps(parts: Parts, model: ClosedBodyModel, mats: CarMaterials, detail: Detail) {
   if (addUprightFestivalLamps(parts, model, mats, detail)) return;
   const { s } = model;
@@ -593,6 +755,11 @@ function addHeadlamps(parts: Parts, model: ClosedBodyModel, mats: CarMaterials, 
     for (const pocket of festivalLampPockets(model)) {
       parts.add(festivalLampReveal(model, pocket), sharedMaterials.trim());
       parts.add(festivalLampReveal(model, pocket, true), darkOptics);
+      if(model.forwardCanopy || model.s.gtModel) {
+        addCanopyHeadlamp(parts,pocket,mats,detail,!!model.s.signature);
+        parts.add(festivalLampPane(model,pocket),opticalCover);
+        continue;
+      }
       parts.add(
         opticalPanel(pocket.width * 0.9, pocket.depth * 0.9, 0.005, pocket.side),
         darkOptics,
@@ -838,28 +1005,16 @@ export function addSignatureLighting(
   const yFront = top - Math.max(0.03, (top - bottom) * 0.14);
   const halfFront = Math.max(0.2, model.sideX(model.zFront, yFront) - 0.035);
   const steps = detail === 0 ? 24 : 12;
-  parts.add(
-    roundedBox(halfFront * 2 + 0.03, 0.024, 0.008, 0.003, 1),
-    darkOptics,
-    placed(0, yFront, model.zFront + 0.001),
-  );
-  parts.add(
-    tubeGeometry(
-      Array.from({ length: steps + 1 }, (_, k) => {
-        const u = (k / steps) * 2 - 1;
-        // The blade thins into a tapered tip at each corner.
-        return [u * halfFront, yFront + 0.002 * (1 - u * u), model.zFront + 0.006] as [
-          number,
-          number,
-          number,
-        ];
-      }),
-      0.0065,
-      steps * 2,
-      6,
-    ),
-    bar,
-  );
+  // Taper the light conductor into the two shoulders. Its machined
+  // carrier runs directly into the painted bumper, under one clear cover.
+  const line=Array.from({length:steps*2+1},(_,k)=>{
+    const u=k/steps-1,corner=u**4;
+    return [u*halfFront,yFront-0.005+corner*0.008,-model.zFront-0.0075,0.0105-0.0075*corner] as const;
+  });
+  const front=placed(0,0,0,0,Math.PI);
+  parts.add(opticalGuide(line.map(([x,y,z,h])=>[x,y,z+0.004,h+0.014]),0.012),darkOptics,front);
+  parts.add(opticalGuide(line,0.0055),bar,front);
+  parts.add(opticalGuide(line.map(([x,y,z,h])=>[x,y,z-0.0016,h+0.006]),0.007),opticalCover,front);
   // Lit arches: a line along the arch ceiling, between the tub wall and the lip.
   for (const axle of [f.frontAxle, f.rearAxle]) {
     const radius = f.radius + 0.045;
@@ -870,15 +1025,15 @@ export function addSignatureLighting(
         arch = model.arch(z);
       if (!arch) continue;
       const half = model.halfWidth(z),
-        x = arch.tub + (half - arch.tub) * 0.55;
-      points.push([x, arch.y - 0.006, z]);
+        x = arch.tub + (half - arch.tub) * 0.33;
+      points.push([x, arch.y - 0.0035, z]);
     }
     if (points.length < 3) continue;
     for (const side of [-1, 1])
       parts.add(
         tubeGeometry(
           points.map(([x, y, z]) => [side * x, y, z] as [number, number, number]),
-          0.0045,
+          0.00135,
           n * 2,
           5,
         ),
@@ -888,17 +1043,15 @@ export function addSignatureLighting(
   // Rear: one continuous bar through the painted bridge between the lamps.
   const tail = festivalTailPockets(model);
   if (tail.length === 2) {
-    const inner = Math.min(...tail.map((p) => Math.abs(p.x) - p.width * 0.4));
-    parts.add(
-      roundedBox(inner * 2 + 0.04, 0.02, 0.008, 0.003, 1),
-      darkOptics,
-      placed(0, tail[0].y + 0.004, model.zRear - 0.002),
-    );
-    parts.add(
-      roundedBox(inner * 2, 0.011, 0.01, 0.003, 1),
-      mats.tail,
-      placed(0, tail[0].y + 0.004, model.zRear - 0.008),
-    );
+    const inner = Math.min(...tail.map((p) => Math.abs(p.x) - p.width * 0.434));
+    const sections = Array.from({length:steps+1},(_,i)=>{
+      const u = 2 * i / steps - 1;
+      const end = u**4;
+      return [u*inner,tail[0].y - 0.009 + 0.013*end, model.zRear-0.011 - 0.001*end,0.01+0.0035*end] as const;
+    });
+    parts.add(opticalGuide(sections.map(([x,y,z,h])=>[x,y,z+0.005,h+0.016+0.013*(x/inner)**6]),0.008), darkOptics);
+    parts.add(opticalGuide(sections,0.006),mats.tail);
+    parts.add(opticalGuide(sections.map(([x,y,z,h])=>[x,y,z-0.002,h+0.008]),0.004), opticalCover);
   }
 }
 
@@ -918,36 +1071,41 @@ export function festivalExhaustGeometry(radius: number, length: number, segments
 }
 function addExhausts(parts: Parts, model: ClosedBodyModel, detail: Detail) {
   const { f, s } = model;
+  const outlet = highOutlet(model);
   if (s.extras.includes('exhaust-rear'))
     for (const side of [-1, 1]) {
-      const x = side * model.halfWidth(model.zRear) * 0.45;
-      const y = f.y(s.floor + 0.14);
+      const x = side * (outlet?.x ?? model.halfWidth(model.zRear) * 0.45);
+      const y = outlet?.y ?? f.y(s.floor + 0.14);
+      const n=detail===0?32:16;
+      if(outlet) {
+        const annulus = new T.LatheGeometry([
+          new T.Vector2(0.043,-0.067),new T.Vector2(0.057,-0.066),
+          new T.Vector2(0.057,0.003), new T.Vector2(0.06,0.005),
+          new T.Vector2(0.066,0.004), new T.Vector2(0.069,-0.001)
+        ].reverse(),n).rotateX(-Math.PI/2);
+        parts.add(annulus,sharedMaterials.carbonSatin(),placed(x,y,model.zRear));
+        parts.add(new T.TorusGeometry(0.061,0.002,5,n),sharedMaterials.steel(),placed(x,y,model.zRear-0.004));
+        parts.add(
+          new T.LatheGeometry([new T.Vector2(0.038,0.019),new T.Vector2(0.032,-0.032),new T.Vector2(0.03,-0.081)],n).rotateX(-Math.PI/2),
+          sharedMaterials.trim(),placed(x,y,model.zRear),
+        );
+      }
       parts.add(
         festivalExhaustGeometry(
-          s.style === 'supercar' ? 0.052 : 0.046,
-          0.14,
-          detail === 0 ? 24 : 12,
+          outlet ? 0.048 : 0.046,
+          outlet ? 0.102 : 0.14,
+          n,
         ),
         sharedMaterials.exhaust(),
-        placed(x, y, model.zRear + 0.045),
+        placed(x, y, model.zRear + (outlet?0.074:0.045)),
       );
       parts.add(
         new T.CircleGeometry(0.035, 14).rotateY(Math.PI),
         darkOptics,
-        placed(x, y, model.zRear + 0.025),
+        placed(x, y, model.zRear + (outlet?0.072:0.025)),
       );
     }
-  if (s.extras.includes('exhaust-side'))
-    for (const side of [-1, 1]) {
-      const z = f.frontAxle - f.radius - 0.31,
-        y = f.y(s.floor + 0.1);
-      const x = side * (model.sideX(z, y) - 0.04);
-      parts.add(
-        festivalExhaustGeometry(0.043, 0.16, detail === 0 ? 24 : 12),
-        sharedMaterials.exhaust(),
-        placed(x, y, z, 0, (-side * Math.PI) / 2),
-      );
-    }
+  addSideOutlets(parts,model,detail);
 }
 
 /** Conform the complete vent, including blade normals, to the actual bonnet.
@@ -986,7 +1144,8 @@ function bonnetRim(pocket: FestivalLampPocket, detail: Detail): Pt[] {
   for (let i = 0; i < pocket.outline.length; i++) {
     const [x, z] = pocket.outline[i],
       [bx, bz] = pocket.outline[(i + 1) % pocket.outline.length];
-    const steps = Math.ceil(Math.hypot(bx - x, bz - z) / (detail === 0 ? 0.032 : 0.045));
+    const chord=pocket.role?(detail===0?0.032:0.045):(detail===0?0.021:0.025);
+    const steps = Math.ceil(Math.hypot(bx - x, bz - z) / chord);
     for (let j = 0; j < steps; j++)
       rim.push([x + ((bx - x) * j) / steps, z + ((bz - z) * j) / steps]);
   }
@@ -997,12 +1156,12 @@ function bonnetPocketBand(outline: readonly Pt[], wall: boolean) {
     indices: number[] = [];
   for (const [x, z] of outline)
     positions.push(
-      x * (wall ? 1 : 1.04),
+      x * (wall ? 0.987 : 1.04),
       wall ? -0.001 : 0.0008,
-      z * (wall ? 1 : 1.04),
-      x * (wall ? 0.96 : 1),
+      z * (wall ? 0.987 : 1.04),
+      x * (wall ? 0.96 : 0.987),
       wall ? -0.036 : -0.001,
-      z * (wall ? 0.96 : 1),
+      z * (wall ? 0.96 : 0.987),
     );
   for (let i = 0; i < outline.length; i++) {
     const a = i * 2,
@@ -1032,7 +1191,7 @@ function addBonnetPocket(
     pocket.depth * 0.56 + 0.006,
   );
   const rim = bonnetRim(pocket, detail);
-  parts.add(bonnetSurface(bonnetPocketBand(rim, false), height, pocket), mats.paint);
+  parts.add(bonnetSurface(bonnetPocketBand(rim, false), height, pocket), pocket.role==='actuator'?sharedMaterials.trim():mats.paint);
   parts.add(bonnetSurface(bonnetPocketBand(rim, true), height, pocket), darkOptics);
   const positions = [0, -0.036, 0],
     indices: number[] = [];
@@ -1053,6 +1212,19 @@ function addBonnetPocket(
   floor.setIndex(indices);
   floor.computeVertexNormals();
   parts.add(bonnetSurface(floor, height, pocket), darkOptics);
+  if(pocket.role==='actuator') return;
+  if(pocket.role==='deck') {
+    const count=model.s.signature?5:7;
+    for(let k=0;k<count;k++){
+      const t=(k+0.5)/count;
+      const z = (t - 0.5) * pocket.depth * 0.898;
+      const width = pocket.width*(0.625+0.32*t);
+      const blade=aerofoil(0.043,0.139,0.0008,width,4,detail===0?6:4)
+        .rotateX(0.33).translate(0,-0.003,z+0.02);
+      parts.add(bonnetSurface(blade,height,pocket),sharedMaterials.carbonSatin());
+    }
+    return;
+  }
   const count = detail === 0 ? 6 : 4;
   for (let k = 0; k < count; k++) {
     const z = ((k + 0.5) / count - 0.5) * pocket.depth * 0.77;
@@ -1063,8 +1235,40 @@ function addBonnetPocket(
   }
 }
 
+/** Stamped shield on the exact bonnet profile. The electric emblem has
+ * three accelerating bars, the combustion car carries two folded wings. */
+function bonnetEmblem(parts:Parts,model:ClosedBodyModel){
+  const centre=model.zFront-0.171;
+  const height=deckInsertHeight(model,0,0.001,centre,0.054,0.047);
+  const die=(profile:Pt[],bottom:number,top:number,material:T.Material)=>{
+    const contour=profile.map(([x,z])=>new T.Vector2(x,-z));
+    const geometry=new T.ExtrudeGeometry(new T.Shape(contour),{
+      depth:top-bottom,bevelEnabled:true,bevelThickness:0.0004,bevelSize:0.00046,bevelSegments:1,
+    }).rotateX(-Math.PI/2);
+    const position=geometry.getAttribute('position');
+    for(let i=0;i<position.count;i++){
+      const x=position.getX(i),z=centre+position.getZ(i);
+      position.setXYZ(i,x,position.getY(i)+height(Math.abs(x),z)+bottom,z);
+    }
+    geometry.computeVertexNormals();
+    parts.add(geometry,material);
+  };
+  const crest:Pt[]=[[-0.044,-0.017],[-0.032,0.006],[0,0.032],[0.032,0.006],[0.044,-0.017],[0,-0.024]];
+  die(crest,-0.002,0.0027,sharedMaterials.chrome());
+  die(crest.map(([x,z])=>[x*0.88,z*0.86]),0.002,0.0035,darkOptics);
+  if(model.s.signature){
+    for(let k=0;k<3;k++){
+      const w=0.026-k*0.007,z=-0.012+k*0.009;
+      die([[-w,z],[w,z],[w-0.005,z+0.004],[-w,z+0.004]],0.0034,0.0046,sharedMaterials.steel());
+    }
+  } else for(const side of [-1,1])
+    die([[0.002*side,0.016],[0.002*side,0.004],[0.024*side,-0.012],[0.028*side,-0.012]],0.0034,0.0046,sharedMaterials.steel());
+}
+
 function addVents(parts: Parts, model: ClosedBodyModel, mats: CarMaterials, detail: Detail) {
   const { f, s } = model;
+  if((model.forwardCanopy || model.s.gtModel) && detail===0) bonnetEmblem(parts,model);
+  for(const pocket of festivalDeckPockets(model)) addBonnetPocket(parts,model,pocket,mats,detail);
   const pockets = festivalBonnetPockets(model);
   if (pockets.length)
     for (const pocket of pockets) addBonnetPocket(parts, model, pocket, mats, detail);
@@ -1127,15 +1331,20 @@ function addHardware(
   const classic = s.lamps.front === 'round' && s.numbers === 'none';
   const trim = classic ? sharedMaterials.chrome() : sharedMaterials.trim();
   const [ws, rf, rr, rw] = s.cabin;
+  const rail=greenhouse && s.windowForm ? greenhouse.rings(0) : null;
   for (const side of [-1, 1]) {
     addFestivalDoorHandles(parts, model, mats, side);
     const seal: [number, number, number][] = [];
-    for (let k = 0; k <= 18; k++) {
+    if(rail) for(const section of rail) {
+      const [x,y]=section.half[0];
+      seal.push([side*(x+0.002),y+0.002,section.depths?.[0]??section.z]);
+    }
+    else for (let k = 0; k <= 18; k++) {
       const z = f.z(ws + ((rw - ws) * k) / 18);
       seal.push([side * (model.halfWidth(z) * 0.8 - 0.01), model.topY(z) + 0.006, z]);
     }
-    parts.add(tubeGeometry(seal, classic ? 0.004 : 0.003, 22, 5), trim);
-    if (s.mirrors) {
+    parts.add(tubeGeometry(seal, classic ? 0.004 : 0.003, Math.max(22,seal.length), 5), trim);
+    if (s.mirrors && !s.mirrorForm) {
       const z = f.z(ws) - 0.14,
         y = model.topY(z) + 0.08;
       const x = side * (model.halfWidth(z) * 0.8 + 0.08);
@@ -1183,14 +1392,16 @@ function addHardware(
       return hit.point.addScaledVector(hit.normal ?? hit.face!.normal, offset);
     };
     const z = f.z(ws) - Math.max(0.055, (f.z(ws) - f.z(rf)) * 0.12);
-    // The sweep lies between the centre and shoulder of a wrapped screen.
-    // Flat race screens use the same projection with zero bow.
-    const bow = windscreenBow(s.windowForm) * 0.65;
+    // The blade parks along the bowed scuttle instead of spanning a chord
+    // well above it. Flat race screens use the same projection with zero bow.
+    const bow = windscreenBow(s.windowForm);
+    const sill = model.halfWidth(greenhouse.zWs) * 0.8 - 0.01;
     lod.wipers = FestivalWipers.fit(glazing, {
       baseZ: greenhouse.zWs + bow,
       topZ: greenhouse.zRF + bow,
       rise: greenhouse.roofY - greenhouse.base(greenhouse.zWs),
       halfWidth: model.halfWidth(z) * 0.8,
+      curvature: bow / (sill * sill),
     }, parts);
     if (lod.wipers) lod.group.add(lod.wipers.mesh);
     if (!lod.wipers)
@@ -1346,6 +1557,12 @@ export function addFestivalWingHardware(
         rodGeometry(start.clone().lerp(end, 0.34), start.clone().lerp(end, 0.49), 0.006, 6),
         sharedMaterials.steel(),
       );
+    }
+    if(model.s.gtModel){
+      // The side mark is read from outside each plate. Fit the numeral
+      // between the two retainer screws, directly over the pressure slot.
+      parts.add(cabinLegend(model.s.gtModel,0.022).rotateY(-side*Math.PI/2),
+        sharedMaterials.steel(), placed(side*(span/2+0.0127),y+0.025,z-w.chord*0.6));
     }
     for (const zz of [z - w.chord * 0.28, z - w.chord * 0.93])
       parts.add(

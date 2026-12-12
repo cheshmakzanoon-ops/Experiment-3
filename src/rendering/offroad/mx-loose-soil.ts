@@ -26,10 +26,10 @@ const CHUNK = 150;
 /** Share of the scatter that stays on Low and Medium. */
 const LOW_SHARE = 0.3;
 
-/** A broken, faceted clod: a displaced 80-triangle ball with its underside
- * darkened (contact occlusion) and metre UVs for the photographed soil. */
-export function looseClodGeometry(seed: number, angular: number, flat: number) {
-  const raw = new T.IcosahedronGeometry(1, 1);
+/** Broken, faceted clods with a dark underside. Rounded stones have a
+ * second division. Leave the smaller pieces of shattered sod angular. */
+export function looseClodGeometry(seed: number, angular: number, flat: number, detail: 0 | 1 = 1) {
+  const raw = new T.IcosahedronGeometry(1, detail);
   raw.deleteAttribute('uv');
   raw.deleteAttribute('normal');
   const g = mergeVertices(raw, 1e-4);
@@ -203,7 +203,7 @@ export class MxLooseSoil {
       const stretch = 0.78 + random.next() * 0.47;
       object.scale.set(radius * stretch, radius * (0.8 + random.next() * 0.35), radius / stretch);
       object.updateMatrix();
-      const c = new T.Color().setScalar(tone);
+      const c = new T.Color().setScalar(tone * (stone ? 0.72 : 0.53));
       // A drier crumb is paler; a freshly turned one is darker and redder.
       c.r *= 1 + (random.next() - 0.5) * 0.12;
       c.b *= 1 - (random.next() - 0.5) * 0.12;
@@ -237,7 +237,18 @@ export class MxLooseSoil {
             ? 0.011 + random.next() * random.next() * 0.03
             : 0.012 + Math.pow(random.next(), 3) * 0.048;
           const tone = (stone ? 0.9 : 0.78) + random.next() * 0.4;
-          place(stone ? stones[chunk] : clods[chunk], jitter, lateral, radius, stone, tone);
+          const landed = place(stone ? stones[chunk] : clods[chunk], jitter, lateral, radius, stone, tone);
+          // The larger throws break up on landing. The smaller, lighter
+          // pieces fan further out of the line and leave a scattered tail.
+          if (landed && !stone && radius > 0.026) {
+            const reach = radius * (3 + 4 * random.next());
+            for (let n = 0; n < 3; n++) {
+              const flight = reach * (0.33 + n * 0.41);
+              place(clods[chunk], jitter + flight * (1 + random.next()),
+                lateral + side * flight * (random.next() - 0.23),
+                radius * (0.66 - 0.13 * n), false, tone * (0.8 + random.next() * 0.62));
+            }
+          }
         }
         // 2. Berm lips keep the loose crumb the line's tyres threw up there.
         // A ridden berm's lip is a rough rim of thrown clods, up to fist size,
@@ -271,7 +282,7 @@ export class MxLooseSoil {
         }
       }
     }
-    const clodGeometry = looseClodGeometry(4711, 0.42, 0.62);
+    const clodGeometry = looseClodGeometry(4711, 0.59, 0.66, 0);
     const stoneGeometry = looseClodGeometry(8123, 0.3, 0.7);
     this.geometries.push(clodGeometry, stoneGeometry);
     for (let c = 0; c < chunks; c++) {

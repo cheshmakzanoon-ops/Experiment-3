@@ -80,6 +80,7 @@ function fixture() {
     contacts: disposable(),
     water: disposable(),
     markers: disposable(),
+    debris: disposable(),
     cars: disposable(),
     trails: disposable(),
     orbit: disposable(),
@@ -104,7 +105,7 @@ function fixture() {
   ) as FestivalRenderer;
   renderers.push({
     renderer,
-    owned: [state.sky.geometry, state.sky.material, state.sun.shadow, state.outputPass],
+    owned: [state.debris, state.sky.geometry, state.sky.material, state.sun.shadow, state.outputPass],
   });
   return { renderer, state };
 }

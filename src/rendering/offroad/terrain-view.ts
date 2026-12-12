@@ -24,6 +24,7 @@ import { MxTerrainNormalEdges } from './mx-terrain-normal-edges.ts';
 import { brakingBumpSample, sampleBrakingBumps } from '../../simulation/offroad/braking-bumps.ts';
 import { installMxBrakingBumps } from './mx-braking-bumps.ts';
 import { mxCourseWearSample, sampleMxCourseWear } from './mx-course-wear.ts';
+import { MxTrafficSweep } from './mx-traffic-sweep.ts';
 import { collectOffroadMaps, disposeOffroadResources } from './owned-resources.ts';
 
 /** Soil albedo per kind (sRGB; the soil detail map multiplies it). */
@@ -140,6 +141,7 @@ export class TerrainView {
       bank = this.motocross ? { bed: 0, lip: 0 } : undefined,
       section = relief(),
       wear = this.motocross ? mxCourseWearSample() : null,
+      sweep = this.motocross ? new MxTrafficSweep() : null,
       braking = this.motocross ? brakingBumpSample() : null,
       brakingSpans = t.course.spec.brakingBumps ?? [],
       brakingHeight = Math.max(0.001, ...brakingSpans.map((span) => span.height));
@@ -172,7 +174,7 @@ export class TerrainView {
       mxCourseWear = this.motocross ? new Float32Array(count * 4) : null,
       mxSoilMix = this.motocross ? new Float32Array(count * 4) : null,
       mxBrakingWork = this.motocross ? new Float32Array(count * 4) : null,
-      topoSize = this.supercross ? 1 : 3,
+      topoSize = this.supercross ? 2 : 4,
       mxSoilTopo = this.motocross ? new Float32Array(count * topoSize) : null,
       uv = new Float32Array(count * 2),
       base = new Float32Array(count),
@@ -182,7 +184,10 @@ export class TerrainView {
     for (let r = 0; r < vz; r++) {
       const s = Math.min(L, (first + r) * stepAlong);
       track.at(s, p);
-      if (wear) sampleMxCourseWear(t.course, s, p.curvature, wear);
+      if (wear && sweep) {
+        sampleMxCourseWear(t.course, s, p.curvature, wear);
+        sweep.prepare(t.course, s, p.curvature);
+      }
       // Inside a tight turn the band would fold over the centre of curvature.
       const inside = Math.abs(p.curvature) > 1e-4 ? 0.85 / Math.abs(p.curvature) : Infinity;
       for (let c = 0; c < vx; c++) {
@@ -193,11 +198,14 @@ export class TerrainView {
         const x = p.x + p.nx * lateral,
           z = p.z + p.nz * lateral,
           h = t.course.groundAt(s, lateral, p, section, bank);
-        if (mxSoilTopo && !this.supercross) {
+        if (mxSoilTopo && sweep) {
+          mxSoilTopo[k * topoSize + 1] = sweep.at(lateral);
           // Surveyed fill height and falling outward grade. A naturally
           // sloping hillside has neither, even on an inclined straight.
-          mxSoilTopo[k * topoSize + 1] = section.h;
-          mxSoilTopo[k * topoSize + 2] = -Math.sign(lateral) * section.dl;
+          if (!this.supercross) {
+            mxSoilTopo[k * topoSize + 2] = section.h;
+            mxSoilTopo[k * topoSize + 3] = -Math.sign(lateral) * section.dl;
+          }
         }
         base[k] = h;
         position[k * 3] = x;

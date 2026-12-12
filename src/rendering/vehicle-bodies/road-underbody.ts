@@ -3,6 +3,7 @@ import { clamp } from '../../core/math.ts';
 import type { ClosedBodyModel, Greenhouse } from './closed-body.ts';
 import type { WingSheet } from './body-sheet.ts';
 import type { CarMaterials } from './common.ts';
+import { pressing } from './loft.ts';
 import { sharedMaterials } from './materials.ts';
 import type { Parts } from './parts.ts';
 import type { Detail } from './wheel.ts';
@@ -14,99 +15,25 @@ function ease(t: number) {
   return a * a * (3 - 2 * a);
 }
 
-/** A closed pressing with a hard normal at each fold and a continuous normal
- * around the sweep. Metre coordinates keep the carbon weave continuous along a band. */
-function pressing(sections: T.Vector3[][]) {
-  const position: number[] = [],
-    uv: number[] = [],
-    index: number[] = [];
-  const last = sections.length - 1,
-    count = sections[0].length;
-  const mid = (ring: T.Vector3[]) =>
-    ring.reduce((a, b) => a.add(b), new T.Vector3()).divideScalar(ring.length);
-  const direction = mid(sections[last]).sub(mid(sections[0]));
-  const normal = new T.Vector3(),
-    cross = new T.Vector3();
-  const first = sections[0],
-    center = mid(first);
-  for (let j = 0; j < count; j++) {
-    const a = first[j].clone().sub(center),
-      b = first[(j + 1) % count].clone().sub(center);
-    normal.add(cross.crossVectors(a, b));
-  }
-  const positive = normal.dot(direction) > 0;
-  const triangle = (a: number, b: number, c: number) => {
-    if (positive) index.push(a, b, c);
-    else index.push(c, b, a);
-  };
-  const vertex = (p: T.Vector3, u: number, t: number) => {
-    const i = position.length / 3;
-    position.push(p.x, p.y, p.z);
-    uv.push(u, t);
-    return i;
-  };
-  for (let j = 0; j < count; j++) {
-    const k = (j + 1) % count;
-    let distance = 0;
-    for (let i = 0; i <= last; i++) {
-      const a = sections[i][j],
-        b = sections[i][k];
-      if (i > 0) distance += a.distanceTo(sections[i - 1][j]);
-      const l = vertex(a, distance, 0),
-        r = vertex(b, distance, a.distanceTo(b));
-      if (i > 0) {
-        triangle(l - 2, r - 2, l);
-        triangle(r - 2, r, l);
-      }
-    }
-  }
-  // Triangulate the real section, including a concave return underneath a lip.
-  const axes = [Math.abs(normal.x), Math.abs(normal.y), Math.abs(normal.z)];
-  const axis = axes.indexOf(Math.max(...axes));
-  const project = (p: T.Vector3) =>
-    axis === 0
-      ? new T.Vector2(p.y, p.z)
-      : axis === 1
-        ? new T.Vector2(p.z, p.x)
-        : new T.Vector2(p.x, p.y);
-  for (const i of [0, last]) {
-    const ring = sections[i],
-      path = ring.map(project),
-      offset = position.length / 3;
-    for (let j = 0; j < count; j++) vertex(ring[j], path[j].x, path[j].y);
-    for (const tri of T.ShapeUtils.triangulateShape(path, [])) {
-      const [a, b, c] = tri;
-      const outward =
-        ring[b].clone().sub(ring[a]).cross(ring[c].clone().sub(ring[a])).dot(direction) *
-        (i === 0 ? -1 : 1);
-      if (outward > 0) index.push(offset + a, offset + b, offset + c);
-      else index.push(offset + c, offset + b, offset + a);
-    }
-  }
-  const geometry = new T.BufferGeometry();
-  geometry.setAttribute('position', new T.Float32BufferAttribute(position, 3));
-  geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-  geometry.setIndex(index);
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
 export function roadSplitterStation(model: ClosedBodyModel, u: number) {
   const { f, s, zFront } = model,
     shoulder = ease((Math.abs(u) - 0.6) / 0.4);
-  const width = model.halfWidth(zFront - 0.24) * 0.95;
+  const width = model.halfWidth(zFront - 0.24) * (model.forwardCanopy ? 1.005 : 0.95);
   const x = width * u;
   const root = zFront - 0.022 - (0.21 + s.splitter * 0.35) * shoulder;
-  const lip = root + 0.028 + s.splitter * (0.94 - shoulder * 0.18);
+  const noseWing=model.forwardCanopy?0.035+0.042*Math.sin(Math.PI*u)**2:0;
+  const lip = root + 0.028 + s.splitter * (0.94 - shoulder * 0.18)+noseWing;
   const rear = root - 0.19 - 0.09 * shoulder;
-  const y = f.y(s.floor + 0.032 + 0.026 * shoulder);
+  const y = f.y(s.floor + 0.032 + (model.forwardCanopy?0.042:0.026) * shoulder);
   return {
     x,
     root,
     lip,
     rear,
     y,
-    attachment: model.control(root)[0][1] + 0.004 + 0.033 * shoulder,
+    // At the wheels the lower bumper turns down as the lip turns up.
+    // Leave enough depth for the back fold through that transition.
+    attachment: Math.max(y + 0.024, model.control(root)[0][1] + 0.004 + 0.033 * shoulder),
   };
 }
 
@@ -200,6 +127,7 @@ export function addRoadUndertray(parts: Parts, model: ClosedBodyModel, detail: D
   const touring = s.mirrorForm === 'touring';
   const chrome = s.mirrorForm === 'bullet';
   const truck = s.mirrorForm === 'work';
+  const sport = model.forwardCanopy || !!s.gtModel;
   const count = detail === 0 ? 16 : 8;
   function station(u: number, wrap: number) {
     const bend = ease(wrap),
@@ -210,11 +138,27 @@ export function addRoadUndertray(parts: Parts, model: ClosedBodyModel, detail: D
     const low = floor - 0.013 + 0.015 * a * a + bend * 0.012;
     const depth = truck ? 0.048 : chrome ? 0.077 : touring ? 0.137 : 0.105 + s.diffuser * 0.42;
     const high = low + depth + (truck || chrome ? 0 : 0.048 * ease((a - 0.5) / 0.47));
+    const tucked=sport?ease((wrap-0.48)/0.52):0;
     const face = (y: number, offset: number, inset = 0) => {
-      const x = model.sideX(z, Math.max(floor + 0.002, y)) - inset + offset * bend;
+      const x = model.sideX(z, Math.max(floor + 0.002, y)) - inset + offset * bend - tucked*0.043;
       return v(u * x, y, z - offset * (1 - bend));
     };
     const toe = Math.max(0.02, (high - low) * 0.21);
+    if(sport){
+      // Draw the diffuser out from beneath the bumper, then turn the blade
+      // up into the quarter. Preserve the side mount even at the tight return.
+      const sweep = ease((a-0.4)/0.48);
+      const top = low + 0.055 + 0.051*sweep - 0.04*bend;
+      return [
+        face(top-0.006,-0.008,0.006),
+        face(top,0.007),
+        face(top-0.007,0.021),
+        face(low+0.03,0.018+0.019*sweep),
+        face(low+0.014,0.009,0.002),
+        face(low,0.002,0.004),
+        face(low+0.008,-0.015,0.01),
+      ];
+    }
     return [
       face(high - 0.007, -0.004, 0.004),
       face(high, 0.009),
@@ -233,16 +177,43 @@ export function addRoadUndertray(parts: Parts, model: ClosedBodyModel, detail: D
     chrome ? sharedMaterials.chrome() : sharedMaterials.plastic(),
   );
   if (s.diffuser <= 0) return;
+  if(sport){
+    // The carrier for the aero channels has a machined leading fold,
+    // open throat and flared outboard return. Stepped depth keeps the
+    // two dark finishes readable from a high chase camera.
+    const rail = Array.from({length:count+1},(_,i)=>{
+      const t=2*i/count-1;
+      const x=t*span*0.985;
+      const end=ease((Math.abs(t)-0.51)/0.48);
+      const y=model.control(zRear)[0][1]+0.019+0.06*end;
+      const z=zRear-0.076+0.032*end;
+      return [
+        v(x,y+0.018,z+0.054),
+        v(x,y+0.009,z+0.005),
+        v(x,y,z),
+        v(x,y-0.009,z+0.003),
+        v(x,y-0.036-0.032*end,z+0.024),
+        v(x,y-0.026-0.032*end,z+0.066),
+      ];
+    });
+    parts.add(pressing(rail),sharedMaterials.carbon());
+    const folded=rail.map((section)=>{
+      const {x,y,z}=section[2];
+      return [v(x,y+0.003,z+0.004),v(x,y+0.002,z-0.001),v(x,y-0.002,z-0.001),v(x,y-0.003,z+0.004)];
+    });
+    parts.add(pressing(folded),sharedMaterials.trim());
+  }
   const length = clamp(s.overhang[1] - f.radius - 0.065, 0.22, performance ? 0.7 : 0.47);
-  const exit = zRear - 0.025,
+  const exit = zRear - (sport?0.071:0.025),
     throat = exit + length;
-  const ribs = performance ? 5 : 3;
-  const spanAt = (t: number) => span * (performance ? 0.8 : 0.66) * (0.8 + 0.2 * ease(t));
+  const ribs = performance || sport ? 5 : 3;
+  const spanAt = (t: number) => span * (performance ? 0.8 : sport ? 0.92 : 0.66) * (0.8 + 0.2 * ease(t));
   const ceiling = (u: number, t: number) => {
     const z = throat - length * t;
     const floor = model.control(Math.max(zRear, z))[0][1];
     const barrel = Math.sin((u + 1) * Math.PI * (ribs - 1) * 0.5) ** 2;
-    return floor - 0.012 - (0.007 + s.diffuser * 0.09) * barrel * (0.25 + 0.75 * t);
+    const outer = sport ? 0.041 * ease((Math.abs(u) - 0.63) / 0.37) * ease(t) : 0;
+    return floor + outer - 0.012 - (0.007 + s.diffuser * 0.09) * barrel * (0.25 + 0.75 * t);
   };
   // A finite-gauge panel. Station rings travel from the forward throat to
   // the outlet, with the visible channel roof on the underside.
@@ -273,18 +244,26 @@ export function addRoadUndertray(parts: Parts, model: ClosedBodyModel, detail: D
       const x = u * spanAt(t),
         mount = ceiling(u, t) + 0.004;
       const depth =
-        (performance ? 0.073 + s.diffuser * 0.19 : 0.026 + s.diffuser * 0.18) *
+        (performance ? 0.073 + s.diffuser * 0.19 : sport ? 0.079 + 0.056*u*u : 0.026 + s.diffuser * 0.18) *
         (0.11 + 0.89 * ease(t)) *
         (1 - 0.18 * u * u);
       const tip = Math.max(f.y(s.floor - 0.006), mount - depth);
+      const tipZ = sport ? z + 0.042 * ease(t) : z;
       return [
         v(x - 0.006, mount, z),
         v(x + 0.006, mount, z),
-        v(x + 0.003, tip + 0.003, z),
-        v(x, tip, z),
-        v(x - 0.003, tip + 0.003, z),
+        v(x + 0.003, tip + 0.003, tipZ),
+        v(x, tip, tipZ),
+        v(x - 0.003, tip + 0.003, tipZ),
       ];
     });
     parts.add(pressing(rings), composite);
+    if(sport) {
+      const toe = rings.map(section=>{
+        const {x,y,z}=section[3];
+        return [v(x-0.003,y,z),v(x+0.003,y,z),v(x+0.002,y-0.003,z),v(x-0.002,y-0.003,z)];
+      });
+      parts.add(pressing(toe),sharedMaterials.steel());
+    }
   }
 }

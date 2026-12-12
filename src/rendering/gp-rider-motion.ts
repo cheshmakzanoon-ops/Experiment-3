@@ -39,7 +39,11 @@ export function gpHeadFrame(pose: RiderPose, torso: T.Quaternion, target: T.Quat
     weight = T.MathUtils.clamp(finite(pose.sight?.weight), 0, 1),
     look = T.MathUtils.clamp(balanceLook * (1 - .32 * weight) + finite(pose.sight?.yaw) * .64 * weight, -.57, .57),
     pitch = .075 + tuck * .065 - braking * .025 - finite(pose.sight?.gradeChange) * .68 * weight;
-  sightAngles.set(pitch, look, -lean * 0.55, 'YXZ');
+  // Let the neck yield to a braking or bump impulse. During a flick
+  // the helmet levels independently of the yaw towards the next apex.
+  const yieldPitch = T.MathUtils.clamp(finite(pose.gpBody?.headPitch), -.05, .075);
+  const bankLag = T.MathUtils.clamp(finite(pose.gpBody?.cornerBank, lean) - lean, -.36, .36);
+  sightAngles.set(pitch + yieldPitch, look, -lean * .55 - .23 * bankLag, 'YXZ');
   sight.setFromEuler(sightAngles);
   suspension.setFromAxisAngle(X, -finite(pose.suspensionPitch));
   chassis.setFromAxisAngle(Z, lean);

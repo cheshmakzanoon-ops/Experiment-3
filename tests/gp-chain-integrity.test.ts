@@ -51,7 +51,7 @@ describe('GP chain real instance cost and mechanical continuity', () => {
       dispose(c);
     }
   });
-  it.each(['gpr1', 'gpr2'])(
+  it.each(['gpr1', 'gpr2', 'ss600', 'sbk1000', 'nr900', 'cr750'])(
     '%s retains the existing 110000-triangle model gate after expanding instances',
     (id) => {
       const m = new BikeMaterials(0),

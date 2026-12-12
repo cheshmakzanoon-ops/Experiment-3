@@ -1,4 +1,7 @@
 import {
+  D,
+  DEBRIS_BASE,
+  DEBRIS_STRIDE,
   BIKE_BASE,
   BIKE_STRIDE,
   K,
@@ -128,6 +131,14 @@ export class PresentedFrame {
         this.velocity,
         this.angularVelocity,
       );
+      // Match physical pieces across adjacent snapshots. An empty slot
+      // can be reused, so never blend a repair into a later detachment.
+      for (let slot = 0; slot < 4; ++slot) {
+        const p = o + DEBRIS_BASE + slot * DEBRIS_STRIDE;
+        if (!out[p + D.ACTIVE] || !b[p + D.ACTIVE] || a[p + D.KIND] !== b[p + D.KIND]) continue;
+        if (b[p + D.AGE] < a[p + D.AGE]) continue;
+        for (let field = D.X; field <= D.AGE; field++) this.blend(a, b, p + field, alpha);
+      }
       if (t === 0) {
         sanitizeMxMachinePose(out, o);
         continue;

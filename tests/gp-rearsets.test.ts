@@ -5,6 +5,7 @@ import {
   GP_PEDAL_RADIUS,
   GP_REARSET_PEG,
   GPRearsets,
+  RoadGearStroke,
   gpRearsetHanger,
   gpRearsetPeg,
 } from '../src/rendering/gp-rearsets.ts';
@@ -14,6 +15,7 @@ import {
   GP_FOOTPEG_RADIUS,
   gpBootFrame,
 } from '../src/rendering/gp-rider-contact.ts';
+import { F, H } from '../src/simulation/protocol.ts';
 import { VEHICLES } from '../src/simulation/vehicles.ts';
 import { meshColumnOverlap, meshColumnsFor } from './gp-mesh-clearance.ts';
 
@@ -244,6 +246,66 @@ describe('GP machined rearsets and independent rear-brake articulation', () => {
         model.dispose();
         materials.dispose();
       }
+    }
+  });
+});
+
+describe('Gear selection and left boot contact', () => {
+  function snapshot(time: number, gear: number) {
+    const frame = new Float32Array(100);
+    frame[H.TIME] = time;
+    frame[32 + F.GEAR] = gear;
+    return frame;
+  }
+
+  it.each([true, false])('shares the recorded stroke across holds and resets (%s race pattern)', race => {
+    const motion = new RoadGearStroke(race);
+    const first = snapshot(.2, 2), next = snapshot(.22, 3), peak = snapshot(.26, 3);
+    const settled = snapshot(.4, 3);
+    expect(motion.sample(first, first, 1, 32, true)).toBe(0);
+    const start = motion.sample(first, next, .7, 32, true);
+    expect(Math.sign(start)).toBe(race ? 1 : -1);
+    expect(motion.sample(first, next, .7, 32, true)).toBe(start);
+    const full = motion.sample(next, peak, 1, 32, true);
+    expect(Math.abs(full)).toBeGreaterThan(.12);
+    expect(Math.abs(full)).toBeGreaterThan(Math.abs(start));
+    expect(motion.sample(peak, settled, 1, 32, true)).toBe(0);
+    const lower = snapshot(.46, 2);
+    expect(motion.sample(settled, lower, 1, 32, true)).toBeCloseTo(-full, 8);
+    expect(motion.sample(first, first, 1, 32, true)).toBe(0);
+    expect(motion.sample(first, next, .7, 32, true)).toBe(start);
+    expect(motion.sample(first, next, .7, 32, false)).toBe(0);
+    expect(motion.sample(next, peak, 1, 32, true)).toBe(0);
+    expect(motion.sample(peak, snapshot(4, 2), 1, 32, true)).toBe(0);
+  });
+
+  it.each(['gpr1', 'gpr2', 'ss600'])('%s turns the lever and toe about the planted peg', id => {
+    const materials = new BikeMaterials(0);
+    const bike = new BikeModel(VEHICLES[id], 0, 'high', materials, true);
+    try {
+      const prefix = bike.rider.gp ? 'GP' : 'Road';
+      const pedal = bike.root.getObjectByName(prefix + ' gearshift toe lever')!;
+      const lever = pedal.getObjectByName('GP forged gearshift lever')!;
+      const foot = bike.rider.root.getObjectByName(bike.rider.gp ? 'GP left foot' : 'Road left boot')!;
+      const brake = bike.root.getObjectByName(prefix + ' rear-brake pedal pivot')!;
+      for (const angle of [0, .053, .13, -.12, 0]) {
+        bike.pose(pose(id, { shiftAngle: angle, speed: 42, rearBrake: .35 }));
+        bike.root.updateMatrixWorld(true);
+        expect(pedal.rotation.x).toBeCloseTo(angle, 10);
+        expect(brake.rotation.x).toBeCloseTo(.042, 10);
+        const toe = foot.localToWorld(new T.Vector3(...GP_BOOT_PEDAL));
+        const down = new T.Vector3(0, 1, 0).transformDirection(foot.matrixWorld);
+        const ray = new T.Raycaster(toe.clone().addScaledVector(down, -.015), down);
+        const hit = ray.intersectObject(lever)[0];
+        expect(hit?.point.distanceTo(toe)).toBeLessThan(.0005);
+        const planted = bike.sprung.worldToLocal(foot.localToWorld(new T.Vector3(...GP_BOOT_PEG)));
+        const peg = bike.rider.pegs[0].clone();
+        peg.y += GP_FOOTPEG_RADIUS;
+        expect(planted.distanceTo(peg)).toBeLessThan(1e-7);
+      }
+    } finally {
+      bike.dispose();
+      materials.dispose();
     }
   });
 });

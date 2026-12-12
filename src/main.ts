@@ -1097,6 +1097,12 @@ export class GameApp {
             // Driving input off while a festival menu is open (keyboard focus
             // reaches its buttons), as in the circuit pause.
             driving: startup.guard((on) => this.input.setEnabled(on && !this.pageSuspended)),
+            contactFeedback: startup.guard((frame) => {
+              if (!frame || this.pageSuspended || document.hidden) this.rumble.stop(null);
+              else this.rumble.update(
+                this.input.activePad(), rumbleFrom(frame, this.settings.rumble), performance.now(),
+              );
+            }),
             audio: {
               start: async () => {
                 if (startup.current() && !this.pageSuspended) await this.audio.start();
@@ -1231,6 +1237,7 @@ export class GameApp {
   }
   private exitFestival() {
     this.festivalOwner.cancel();
+    this.rumble.stop(null);
     this.endDemoClock();
     this.input.setEnabled(false);
     this.audio.stop();

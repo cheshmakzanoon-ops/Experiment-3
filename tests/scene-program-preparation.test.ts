@@ -162,3 +162,54 @@ it('rechecks cancellation if the preparation progress callback retires the owner
   h.geometry.dispose();
   h.target.dispose();
 });
+
+it('reduces repeated grid warmups with identical program keys for every material owner', async () => {
+  const h = fixture();
+  const tinted = h.geometry.clone();
+  const tangent = h.geometry.clone();
+  const coat = h.material.clone();
+  const normal = new T.Texture();
+  h.material.normalMap = normal;
+  h.material.vertexColors = true;
+  const length = h.geometry.getAttribute('position').count;
+  tinted.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(length * 4), 4));
+  tangent.setAttribute('tangent', new T.Float32BufferAttribute(new Float32Array(length * 4), 4));
+  const wheelRun = new T.Group();
+  wheelRun.visible = false;
+  for (let i = 0; i < 72; i++) {
+    const paint = new T.InstancedMesh(h.geometry, h.material, 4);
+    paint.setColorAt(0, new T.Color(0xbbbbaa));
+    wheelRun.add(
+      new T.Mesh(h.geometry, h.material),
+      new T.Mesh(tinted, h.material),
+      new T.Mesh(tangent, h.material),
+      new T.Mesh(h.geometry, coat),
+      new T.InstancedMesh(h.geometry, h.material, 4),
+      paint,
+    );
+  }
+  h.scene.add(wheelRun);
+  const original = [...wheelRun.children];
+  const inspections = vi.spyOn(h.cache, 'getParameters');
+  try {
+    await compileSceneTarget(h.renderer, h.scene, h.camera, h.target);
+    expect(inspections).toHaveBeenCalledTimes(7);
+    expect(h.owners.get(h.material)!.size).toBe(6);
+    expect(h.owners.get(coat)!.size).toBe(1);
+    expect(wheelRun.visible).toBe(false);
+    expect(wheelRun.children.every((child, i) => child === original[i] && child.parent === wheelRun)).toBe(true);
+    const keys = () => [...h.owners].map(([material, programs]) => [material.uuid, ...programs.keys()]);
+    const prepared = keys();
+    inspections.mockClear();
+    h.renderer.setRenderTarget(h.target);
+    h.renderer.compile(h.scene, h.camera);
+    expect(inspections).toHaveBeenCalledTimes(435);
+    expect(keys()).toEqual(prepared);
+  } finally {
+    inspections.mockRestore();
+    tinted.dispose();
+    tangent.dispose();
+    normal.dispose();
+    h.dispose();
+  }
+});

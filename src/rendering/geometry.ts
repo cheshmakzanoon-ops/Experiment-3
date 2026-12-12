@@ -207,10 +207,12 @@ export function batchScene(root: T.Group, preserve: Set<T.Object3D>) {
     for (const [material, cells] of groups)
       for (const { geometries, source } of cells.values()) {
         for (const geometry of geometries) {
-          // Retain the existing static-scene attribute contract. Animated and
-          // instanced roots remain outside this batching path.
+          // Garage lighting and wire fasteners are authored in local metres.
+          // Preserve those coordinates alongside the UVs after transforms.
+          // Animated and instanced roots remain outside this batching path.
           for (const key of Object.keys(geometry.attributes))
-            if (!['position', 'normal', 'uv'].includes(key)) geometry.deleteAttribute(key);
+            if (!['position', 'normal', 'uv', 'garageLocal', 'fencePanel'].includes(key))
+              geometry.deleteAttribute(key);
           if (!geometry.index) {
             const count = geometry.getAttribute('position').count;
             const index = count > 65535 ? new Uint32Array(count) : new Uint16Array(count);

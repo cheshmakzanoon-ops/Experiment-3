@@ -185,6 +185,44 @@ function sprocketGeometry() {
   return geometry;
 }
 
+/** Continuous closed drive at medium range. Sample wraps and tangents
+ * separately so that each axle and both sprocket radii coincide with the
+ * articulated drive at the LOD boundary. The link-sized detail is omitted. */
+export function compactChainLoop(arm: number) {
+  const loop = new ChainLoop(arm, REAR_RADIUS, FRONT_RADIUS, X);
+  const position: number[] = [], uv: number[] = [], index: number[] = [];
+  const stations: number[] = [];
+  function span(start: number, length: number, count: number) {
+    for (let i = 0; i < count; i++) stations.push(start + (length * i) / count);
+  }
+  const rearEnd = loop.straightLength + loop.rearArcLength;
+  const frontStart = rearEnd + loop.straightLength;
+  span(0, loop.straightLength, 6);
+  span(loop.straightLength, loop.rearArcLength, 14);
+  span(rearEnd, loop.straightLength, 6);
+  span(frontStart, loop.length - frontStart, 8);
+  const sag = gpChainSag(0, true);
+  const point = (s: number) => loop.sample(s, new T.Vector3(), sag, sag);
+  for (const [i, s] of stations.entries()) {
+    const p = point(s), direction = point(s + .0001).sub(point(s - .0001)).normalize();
+    for (const [k, [side, height]] of [[1,1],[-1,1],[-1,-1],[1,-1]].entries()) {
+      position.push(
+        p.x + side * .0115, p.y - direction.z * height * .0045, p.z + direction.y * height * .0045,
+      );
+      uv.push(k / 4, s / loop.length);
+      const a = 4 * i + k, c = 4 * i + (k + 1) % 4;
+      const b = (a + 4) % (4 * stations.length), d = (c + 4) % (4 * stations.length);
+      index.push(a, b, c, c, b, d);
+    }
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 export class GPChainDrive {
   readonly root = new T.Group();
   readonly sprocket: T.Mesh;

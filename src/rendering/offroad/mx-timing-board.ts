@@ -78,13 +78,16 @@ export class MxTimingBoard {
   private lap = -1;
   private seconds = -1;
 
-  constructor(centres: readonly T.Vector3[]) {
+  constructor(centres: readonly T.Vector3[], suspendedFaces: readonly T.Matrix4[] = []) {
     const positions: number[] = [],
       indices: number[] = [],
       uvs: number[] = [];
-    // Each end has fourteen non-overlapping tiles. All geometry faces the floor.
-    for (const [end, centre] of centres.entries()) {
-      const facing = end === 0 ? 1 : -1;
+    // One dynamic tile stream covers the fixed end walls and each face
+    // of the suspended centre display, including its downward cant.
+    const faces = centres.map((p, i) => new T.Matrix4().makeRotationY(i === 0 ? 0 : Math.PI)
+      .setPosition(p));
+    const point = new T.Vector3();
+    for (const transform of [...faces, ...suspendedFaces]) {
       const quad = (x: number, y: number, w: number, h: number) => {
         const first = positions.length / 3;
         for (const [s, t] of [
@@ -93,11 +96,8 @@ export class MxTimingBoard {
           [x, y],
           [x + w, y],
         ]) {
-          positions.push(
-            centre.x + facing * (s / 1024 - 0.5) * 20,
-            centre.y + (0.5 - t / 256) * 4.8,
-            centre.z,
-          );
+          point.set((s / 1024 - 0.5) * 20, (0.5 - t / 256) * 4.8, 0).applyMatrix4(transform);
+          positions.push(point.x, point.y, point.z);
           uvs.push(0, 0);
         }
         indices.push(first, first + 1, first + 2, first + 2, first + 1, first + 3);

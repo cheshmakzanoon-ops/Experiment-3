@@ -164,9 +164,11 @@ export class GpBrakeFingers {
     contacts?: readonly [T.Vector3, T.Vector3],
     grip?: T.Vector3,
     frame?: T.Quaternion,
+    anticipation = 0,
   ) {
     const input = Number.isFinite(braking) ? T.MathUtils.clamp(braking, 0, 1) : 0,
-      cover = contacts && grip && frame ? T.MathUtils.smoothstep(input, 0, 0.08) : 0;
+      lead = Number.isFinite(anticipation) ? T.MathUtils.clamp(anticipation, 0, 1) : 0,
+      cover = contacts && grip && frame ? Math.max(lead, T.MathUtils.smoothstep(input, 0, .08)) : 0;
     if (frame) this.inverseHand.copy(frame).invert();
     for (let finger = 0; finger < 2; finger++) {
       const [a, b, c] = LENGTHS[finger],
@@ -192,8 +194,20 @@ export class GpBrakeFingers {
           Number.isFinite(this.target.y) &&
           Number.isFinite(this.target.z)
         ) {
-          p3.lerp(this.target, cover);
-          this.tipDirection.lerp(this.target.set(0, -0.8, 0.6), cover).normalize();
+          // Travel around the rubber cylinder, clearing its surface on
+          // the way to the blade. Uncurl the distal phalanx at a uniform
+          // angular rate instead of normalising two almost opposed vectors.
+          const y = this.target.y - GP_GLOVE_GRIP[1],
+            z = this.target.z - GP_GLOVE_GRIP[2],
+            arc = T.MathUtils.lerp(angle, Math.atan2(z, y), cover),
+            reach = T.MathUtils.lerp(.0248, Math.hypot(y, z), cover) + .016 * cover * (1 - cover),
+            curl = T.MathUtils.lerp(angle, Math.atan2(.8, .6), cover);
+          p3.set(
+            T.MathUtils.lerp(ROOT_X[finger], this.target.x, cover),
+            GP_GLOVE_GRIP[1] + reach * Math.cos(arc),
+            GP_GLOVE_GRIP[2] + reach * Math.sin(arc),
+          );
+          this.tipDirection.set(0, -Math.sin(curl), Math.cos(curl));
         }
       }
       p2.copy(p3).addScaledVector(this.tipDirection, -c);

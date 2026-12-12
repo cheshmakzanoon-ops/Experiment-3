@@ -8,6 +8,7 @@ import {
   GP_GLOVE_GRIP,
   GP_GLOVE_WRIST,
 } from '../src/rendering/gp-rider-contact.ts';
+import { gpHelmetBinding } from '../src/rendering/gp-rider-helmet.ts';
 import { RIDER } from '../src/rendering/rider.ts';
 import { VEHICLES } from '../src/simulation/vehicles.ts';
 
@@ -235,6 +236,42 @@ describe('GP rider contact pose on the actual production machine', () => {
       }
       expect(inventory(bike.root)).toEqual(initial);
     } finally {
+      bike.dispose();
+      materials.dispose();
+    }
+  });
+
+  it.each(['gpr1', 'gpr2'])('%s keeps the chin binding above the actual fuel cover', id => {
+    const materials = new BikeMaterials(0);
+    const bike = new BikeModel(VEHICLES[id], 0, 'high', materials, true);
+    const tank = bike.root.getObjectByName('GP race shell / tank') as T.Mesh;
+    const shell = bike.rider.root.getObjectByName('Rider head and helmet')!;
+    const binding = gpHelmetBinding('high');
+    const edge = binding.getAttribute('position');
+    const ray = new T.Raycaster(), point = new T.Vector3();
+    try {
+      for (const lean of [-.48, 0, .48]) {
+        bike.pose(pose(id, {
+          tuck: 1, brake: 0, throttle: 1, gLong: .7, speed: 72,
+          riderOffset: lean * .24, chassisLean: lean,
+        }));
+        bike.root.updateMatrixWorld(true);
+        const up = new T.Vector3(0, 1, 0).transformDirection(bike.rider.root.matrixWorld);
+        ray.ray.direction.copy(up).negate();
+        let nearest = Infinity;
+        // Start well above the helmet so an actual penetration is recorded
+        // as a negative gap, including the rolled lower edge of the liner.
+        for (let i = 0; i < edge.count; i++) {
+          point.fromBufferAttribute(edge, i).applyMatrix4(shell.matrixWorld);
+          ray.ray.origin.copy(point).addScaledVector(up, .4);
+          const hit = ray.intersectObject(tank, false)[0];
+          if (hit) nearest = Math.min(nearest, hit.distance - .4);
+        }
+        expect(nearest).toBeGreaterThan(.004);
+        expect(nearest).toBeLessThan(.09);
+      }
+    } finally {
+      binding.dispose();
       bike.dispose();
       materials.dispose();
     }

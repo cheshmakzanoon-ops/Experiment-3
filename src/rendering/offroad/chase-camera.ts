@@ -6,13 +6,15 @@ import { surfaceSample, trackPoint, type Track } from '../../simulation/track.ts
  * occupies the lower centre, neighboring ruts remain visible, and a crest
  * does not rotate the camera into the sky. Values are metres and degrees. */
 export const MOTOCROSS_CHASE = Object.freeze({
-  distance: 5.4,
-  distancePerMS: 0.025,
-  height: 1.72,
+  // Set the boom against a standing rider's envelope, including the
+  // rear tyre on a downslope. Reserve the larger pullback for flight.
+  distance: 4.82,
+  distancePerMS: 0.016,
+  height: 1.46,
   lookAhead: 7,
   lookPerMS: 0.32,
-  fov: 56,
-  fovGain: 8,
+  fov: 53,
+  fovGain: 6,
   airDistance: 0.7,
   airHeight: 0.3,
   airFov: 1.5,

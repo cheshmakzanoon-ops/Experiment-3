@@ -16,6 +16,8 @@ export function motocrossRoostDeflector(detail: RiderDetail, accent: number, lig
   const webbing = new T.Color(0x353a40),
     foam = new T.Color(0x25292a);
   const keeper = new T.Color(accent).lerp(new T.Color(0x848a83), 0.22);
+  const edge = shell.clone().lerp(foam, 0.54);
+  const piping = keeper.clone().lerp(shell, 0.39);
   const insert = (p: T.Vector3, tone: T.Color) => {
     positions.push(p.x, p.y, p.z);
     colours.push(tone.r, tone.g, tone.b);
@@ -78,21 +80,32 @@ export function motocrossRoostDeflector(detail: RiderDetail, accent: number, lig
         return {
           angle: Math.PI / 2 - side * arc,
           y: 0.252 + 0.177 * v + 0.045 * u - 0.047 * u ** 3 - 0.008 * (1 - v) * (1 - u) ** 2,
-          relief: 0.014 + 0.009 * Math.sin(Math.PI * u) + 0.004 * Math.sin(2 * Math.PI * v) ** 2,
+          relief: 0.013 + 0.013 * Math.sin(Math.PI * u) + 0.005 * Math.sin(2 * Math.PI * v) ** 2,
+          colour: v === 0 || v === 1 || u === 1 ? edge : u === 0 ? piping : shell,
         };
       },
       (x, y) => !far && (y === 2 || y === 4) && x >= 2 && x <= 5,
     );
     for (const back of [false, true]) {
-      // Hardware terminates underneath the raised collar shelf at the top.
+      // The short front tab locks into the breastplate. The longer rear
+      // web fans around the number bib and under the elastic kidney belt.
+      // Keep the armhole clear, even where the strap rides over the ribs.
       const direction = back ? -side : side;
-      const strap = (u: number, v: number) => ({
-        angle: ((back ? -1 : 1) * Math.PI) / 2 - direction * (0.68 + 0.36 * u - 0.19 * v),
-        y: (back ? 0.37 : 0.425) + (back ? 0.135 : 0.08) * v - 0.012 * u,
-        relief: 0.0105 + 0.005 * Math.sin(Math.PI * u) + 0.0025 * v,
-        colour: u > 0 && u < 1 ? webbing : foam,
-      });
-      panel(2, detail === 'high' ? 4 : 2, direction, webbing, 0.003, strap);
+      const strap = (u: number, v: number) => {
+        const turn = T.MathUtils.smoothstep(v, 0.41, 1);
+        const arc = back ? 0.76 + 0.263 * u - 0.28 * turn : 0.68 + 0.36 * u - 0.19 * v;
+        const y = back ? 0.184 + 0.321 * v : 0.425 + 0.08 * v;
+        const seam = u === 0 || u === 1;
+        return {
+          angle: ((back ? -1 : 1) * Math.PI) / 2 - direction * arc,
+          y: y - (back ? 0.009 : 0.012) * u,
+          relief: (back ? 0.006 + 0.007 * turn : 0.0105) +
+            0.006 * Math.sin(Math.PI * u) + 0.0025 * v,
+          colour: back && v > 0.54 && u === 1 ? edge : seam ? foam : webbing,
+        };
+      };
+      panel(2, detail === 'high' ? (back ? 5 : 3) : !far && back ? 4 : 2,
+        direction, webbing, 0.003, strap);
       if (!far)
         panel(
           2,
@@ -101,9 +114,9 @@ export function motocrossRoostDeflector(detail: RiderDetail, accent: number, lig
           keeper,
           0.004,
           (u, v) => {
-            const q = strap(1.2 * u - 0.1, 0.38 + 0.2 * v);
-            q.relief += 0.005 + 0.0015 * Math.sin(Math.PI * v);
-            q.colour = keeper;
+            const q = strap(1.2 * u - 0.1, back ? 0.61 + 0.15 * v : 0.38 + 0.2 * v);
+            q.relief += 0.006 + 0.0015 * Math.sin(Math.PI * v);
+            q.colour = u === 0 ? edge : v === 1 ? piping : keeper;
             return q;
           },
           (x, y) => y === 1 && x === 0,

@@ -1,3 +1,4 @@
+import type { CrowdCluster } from '../crowd.ts';
 import * as T from 'three';
 import { FLAG_BEARER, flagGrip } from '../spectator-flag-grip.ts';
 import { chainShaderHook, injectAfter, injectDeclarations } from './shader-hooks.ts';
@@ -90,7 +91,11 @@ export function crowdColour(u: number, v: number) {
 /** A 0.9 × 0.6 m flag on its own pole, origin at the hand. */
 export function flagGeometry(gp = false) {
   const cloth = new T.PlaneGeometry(0.9, 0.6, gp ? 9 : 6, gp ? 4 : 2).translate(0.45, 1.3, 0);
-  const pole = new T.BoxGeometry(0.02, 1.62, 0.02).translate(0, 0.81, 0);
+  // Leave a short grip below the hand. Swinging through the wrist used
+  // to put the bottom cap just above the thumb in standing poses.
+  const pole = gp
+    ? new T.CylinderGeometry(0.009, 0.011, 1.71, 6).translate(0, 0.765, 0)
+    : new T.BoxGeometry(0.02, 1.62, 0.02).translate(0, 0.81, 0);
   // Pole vertices carry u = 0 (no wave); the cloth's u grows to the fly end.
   const parts = [pole, cloth];
   const position: number[] = [],
@@ -180,15 +185,14 @@ export function buildCrowdFlags(
   seed: number,
   material: T.Material,
   held = false,
-  /** The close sculpts share their immutable style stream across all levels.
-   * Reserve hands during assembly, before the first upload to the GPU. */
-  bearers?: readonly T.InstancedMesh[],
+  /** Reserve hands at every rank before the first upload to the GPU. */
+  bearers?: readonly CrowdCluster[],
 ) {
   const picks: number[] = [];
   for (let i = 0; i < spectators.length; i++)
     if ((i * 7 + seed) % FLAG_EVERY === 0) picks.push(i);
   if (!picks.length) return null;
-  if (held && bearers && bearers.reduce((sum, row) => sum + row.count, 0) !== spectators.length)
+  if (held && bearers && bearers.reduce((sum, row) => sum + row.seatCount, 0) !== spectators.length)
     throw new Error('Flag bearers must match the stand seating order');
   const mesh = new T.InstancedMesh(flagGeometry(held), material, picks.length);
   mesh.name = 'Spectator team flags';
@@ -205,13 +209,16 @@ export function buildCrowdFlags(
     const matrix = spectators[index];
     const h = (Math.imul(i + 1, 0x9e3779b1) ^ seed) >>> 0;
     if (grips && bearers) {
-      while (row < bearers.length && first + bearers[row].count <= index)
-        first += bearers[row++].count;
-      const sculpt = bearers[row].geometry,
-        seat = index - first;
+      while (row < bearers.length && first + bearers[row].seatCount <= index)
+        first += bearers[row++].seatCount;
+      const cluster = bearers[row],
+        sculpt = cluster.levels[0].geometry,
+        seat = cluster.seatIndex(0, index - first);
       const style = sculpt.getAttribute('spectatorStyle');
       const hold = flagGrip(matrix, style, seat, sculpt.getAttribute('spectatorPhase').getX(seat));
-      style.setW(seat, FLAG_BEARER);
+      cluster.levels.forEach((level, i) => {
+        level.geometry.getAttribute('spectatorStyle').setW(cluster.seatIndex(i, index - first), FLAG_BEARER);
+      });
       grips.set(hold.grip, 4 * i);
       mesh.setMatrixAt(i, hold.matrix);
     } else {

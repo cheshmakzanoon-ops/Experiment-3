@@ -26,7 +26,25 @@ export function valleyRidgeBackdrop(x: number, z: number) {
   const spur = valueNoise(along / 98 - 4.7, across / 130 + 6.9);
   const front = (145 + fold * 125 + spur * 28) * Math.exp(-((nearSpine / (240 + 80 * fold)) ** 2));
   const back = (180 + 160 * fold) * Math.exp(-((farSpine / 365) ** 2));
-  return smoothstep(320, 630, radius) * (Math.max(front, back) + 0.15 * Math.min(front, back));
+  // Looking east from the gate, the valley floor runs through the low
+  // saddle. A wooded spur in front and a broken high divide behind frame
+  // the opening. Each crest crosses the riders' sightline at a different
+  // angle so the layers separate on approach to the first hairpin.
+  const shoulder = x - 497 - 0.21 * z - 36 * Math.sin(z / 138);
+  const knoll = (36 + 41 * spur + 16 * fold) * Math.exp(-((shoulder / 118) ** 2)) *
+    (1 - smoothstep(350, 770, Math.abs(z)));
+  const east = x - 1610 + z * 0.31 - 123 * Math.sin(z / 203);
+  const south = z + 1320 + x * 0.22 + 105 * Math.sin(x / 284);
+  const distance = Math.min(Math.abs(east), Math.abs(south) * 1.18);
+  let divide = 0;
+  if (distance < 850) {
+    const ribs = ridgedNoise(x / 462 - 6.3, z / 509 + 13.1, 4);
+    const summit = 175 + 145 * fold + 118 * ribs + 28 * spur;
+    divide = summit * (1 - smoothstep(0, 850, distance)) ** 2;
+  }
+  const primary = Math.max(front, back) + 0.15 * Math.min(front, back);
+  return smoothstep(320, 630, radius) *
+    (Math.max(primary, divide) + 0.11 * Math.min(primary, divide) + knoll);
 }
 
 /** Landform for a catalogue venue: the ground follows the road (lowest road

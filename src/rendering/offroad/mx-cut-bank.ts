@@ -5,9 +5,9 @@ import { chainShaderHook, injectAfter, injectDeclarations } from '../studio/shad
  * and the grade falling away from the track. These select exposed fill on a
  * built jump or the back of a berm, independent of the venue's elevation. */
 export function installMxCutBank(material: T.MeshPhysicalMaterial) {
-  return chainShaderHook(material, 'mx-cut-bank-v1', shader => {
+  return chainShaderHook(material, 'mx-cut-bank-v2', shader => {
     injectDeclarations(shader, 'common', 'varying vec2 vMxFill;', 'vertex');
-    injectAfter(shader, 'begin_vertex', 'vMxFill = mxSoilTopo.yz;', 'vertex');
+    injectAfter(shader, 'begin_vertex', 'vMxFill = mxSoilTopo.zw;', 'vertex');
     injectDeclarations(shader, 'common',
       'varying vec2 vMxFill;\nfloat mxBankHeight = 0.;\nfloat mxBankPacking = 0.;', 'fragment');
     injectAfter(shader, 'color_fragment', /* glsl */ `{

@@ -2,12 +2,22 @@ import * as T from 'three';
 import { clamp, smooth } from '../core/math.ts';
 import { WHEEL_POSITIONS } from '../simulation/vehicle.ts';
 import type { PitRole } from './pit-role-performance.ts';
+import type { FeederStation } from './feeder-service.ts';
+
+// A wheel and its replacement need separate lanes. While each is off the
+// pilot the two carriers sidestep together, a little over one diameter apart.
+// The chassis renders the old tyre until the swap and the new one thereafter.
+// Its new rim is only pushed onto the pilot once the bores line up.
+const CARRY_SPACING = 0.78;
+export function pitWheelLead(phase: number, clock: number, load: number) {
+  return phase === 4 && load <= 50 ? CARRY_SPACING * (1 - smooth(2.2, 2.9, clock)) : 0;
+}
 
 export function pitWheelOffset(phase: number, clock: number, load: number) {
   if (![phase, clock, load].every(Number.isFinite)) throw new Error('Invalid pit presentation');
   if (load > 50) return 0;
   if (phase === 3) return smooth(1.35, 2.1, clock) * 0.48;
-  if (phase === 4) return (1 - smooth(2.2, 3.25, clock)) * 0.48;
+  if (phase === 4) return (1 - smooth(2.8, 3.25, clock)) * 0.48;
   return 0;
 }
 export const pitClearance = (phase: number, clock: number) =>
@@ -25,13 +35,20 @@ export const pitGunWithdrawal = (phase: number, clock: number) =>
         ? smooth(3.5, 3.9, clock)
         : 0;
 
+// Clearing the nut alone leaves the gun inside a fully extracted wheel.
+// Back up with the rim then approach the new nut as the wheel seats.
+export const pitGunTravel = (phase: number, clock: number, load: number) =>
+  0.28 * pitGunWithdrawal(phase, clock) + 0.68 * pitWheelOffset(phase, clock, load);
+
 /** One route supplies the real carried wheel, actor root and planted foot
  * anchors. Derive positions from recorded service state; no accumulated paths. */
 export class PitWheelTask {
+  stations?: readonly FeederStation[];
   readonly center = new T.Vector3();
   readonly root = new T.Vector3();
   engagement = 0;
   axialTravel = 0;
+  longitudinalTravel = 0;
   hasSpare = false;
   yaw = 0;
   set(
@@ -49,10 +66,12 @@ export class PitWheelTask {
       this.yaw = -Math.PI / 2;
       return this;
     }
-    const [x, , z] = WHEEL_POSITIONS[wheel],
+    const fit = this.stations?.[wheel];
+    const [x, , z] = fit?.hub ?? WHEEL_POSITIONS[wheel],
       side = Math.sign(x);
     if (role === 'gun') {
-      this.root.set(x + side * (0.87 + 0.28 * pitGunWithdrawal(phase, clock) + clear), floor, z);
+      const nut = fit ? fit.fit.axial - 0.19 : 0;
+      this.root.set(x + side * (0.87 + nut + pitGunTravel(phase, clock, load) + clear), floor, z);
       this.yaw = (-side * Math.PI) / 2;
       return this;
     }
@@ -71,15 +90,17 @@ export class PitWheelTask {
           : 1 - smooth(2.2, 2.9, clock);
     const off = pitWheelOffset(phase, clock, load);
     const transfer = (install && phase < 4) || (!install && phase >= 4) ? 0.48 : off;
+    const lead = install ? (phase < 4 ? CARRY_SPACING : pitWheelLead(phase, clock, load)) : 0;
     this.axialTravel = side * transfer * engagement;
+    this.longitudinalTravel = lead * engagement;
     this.center.set(x + side * (0.98 + clear), floor + 0.41, z + station * 0.8);
     this.center.x += (x + side * transfer - this.center.x) * engagement;
     this.center.y += (hubY - this.center.y) * engagement;
-    this.center.z += (z - this.center.z) * engagement;
+    this.center.z += (z + lead - this.center.z) * engagement;
     this.root.set(
-      this.center.x + side * (0.45 - 0.05 * engagement),
+      this.center.x + side * (0.45 - 0.05 * engagement + (fit?.widthDelta ?? 0)),
       floor,
-      this.center.z + station * (0.3 + 0.5 * engagement),
+      this.center.z + station * (0.3 + 0.5 * engagement + 0.26 * ((fit?.scale.y ?? 1) - 1)),
     );
     this.yaw = Math.atan2(this.center.x - this.root.x, this.center.z - this.root.z);
     this.engagement = engagement;

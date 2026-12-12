@@ -12,6 +12,19 @@ export interface Terrace {
   shade: number;
 }
 
+/** Location of the slatted seat cushion and heading toward the table.
+ * Furniture and character rig use this same chair frame. */
+export function terraceChair(terrace: Terrace, side: number) {
+  const angle = terrace.yaw + side * 0.12 + (side > 0 ? Math.PI : 0);
+  return {
+    x: terrace.x + Math.sin(angle) * 0.83,
+    y: terrace.y,
+    z: terrace.z + Math.cos(angle) * 0.83,
+    yaw: angle + Math.PI,
+    seat: 0.467 + 0.047 / 2,
+  };
+}
+
 /** Light café furniture confined to the broad, level returns of Port
  * Ilse shop blocks. Check every layer of the road including the footway,
  * and leave the recessed front doors and narrow service alleys clear. */
@@ -100,5 +113,32 @@ export function terraceParasol() {
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   g.setIndex(index);
   g.computeVertexNormals();
+  return g;
+}
+
+/** Stoneware, a shallow saucer and a coffee surface share one lathe. */
+export function coffeeService() {
+  const sections = [
+    [0, 0.002],
+    [0.069, 0.002],
+    [0.085, 0.014],
+    [0.038, 0.008],
+    [0.045, 0.019],
+    [0.051, 0.089],
+    [0.044, 0.089],
+    [0.043, 0.08],
+    [0, 0.08],
+  ];
+  const g = new T.LatheGeometry(
+    sections.map(([x, y]) => new T.Vector2(x, y)),
+    9,
+  );
+  const tint = new T.Color();
+  const colours: number[] = [];
+  for (let i = 0; i < g.getAttribute('position').count; i++) {
+    tint.setHex(i % sections.length >= 7 ? 0x3e2414 : 0xe4dbc7);
+    colours.push(tint.r, tint.g, tint.b);
+  }
+  g.setAttribute('color', new T.Float32BufferAttribute(colours, 3));
   return g;
 }

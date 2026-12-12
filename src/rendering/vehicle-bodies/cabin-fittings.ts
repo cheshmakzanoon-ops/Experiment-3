@@ -7,7 +7,7 @@ import { placed, type Parts } from './parts.ts';
 /** Stroke lettering for hard surfaces facing the seat. Local +X points
  * towards the driver's left. Square-cut ends overlap at stroke joints.
  * These tiny triangles share the existing metal batch and need no texture. */
-export function cabinLegend(text: string, height: number) {
+export function cabinLegend(text: string, height: number, depth=0) {
   const points: number[] = [],
     index: number[] = [];
   const tracking = 0.22,
@@ -34,6 +34,16 @@ export function cabinLegend(text: string, height: number) {
           points.push(px + b, py - a, 0, px - b, py + a, 0);
         }
         index.push(first, first + 1, first + 2, first + 2, first + 1, first + 3);
+        // Exterior die-cast emblems need return walls down to their painted
+        // panel. Interior engravings share the same glyphs with zero depth.
+        if(depth>0)for(const [i0,i1] of [[0,1],[1,3],[3,2],[2,0]]) {
+          const edge=points.length/3;
+          for(const id of [first+i0,first+i1]){
+            const x=points[id*3], y=points[id*3+1];
+            points.push(x,y,0,x,y,depth);
+          }
+          index.push(edge,edge+1,edge+2,edge+2,edge+1,edge+3);
+        }
       }
     }
     pen -= height * (glyph.a + tracking);

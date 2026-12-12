@@ -23,11 +23,47 @@ export function warmRoadGridColour(target: T.WebGLRenderTarget, draw: () => void
   }
 }
 
+/**
+ * Three r180 prepares a program for *each* object, even if another tyre,
+ * spectator block or barrier uses the same material instance and program.
+ * Coalesce ordinary surfaces on large grids. Keep the last representative
+ * so the material's currentProgram at the end of compileAsync is unchanged.
+ *
+ * Match the object-dependent inputs in WebGLPrograms.getParameters. Retain
+ * unusual meshes (batching, morph data, skins and material arrays) verbatim.
+ * Never share across material owners, even when shader source is identical.
+ */
+export function compactPreparationList(objects: T.Object3D[]) {
+  const seen = new Map<T.Material, number>();
+  let write = objects.length;
+  for (let i = objects.length - 1; i >= 0; --i) {
+    const object = objects[i];
+    if (object.constructor === T.Mesh || object.constructor === T.InstancedMesh) {
+      const mesh = object as T.Mesh;
+      const instances = mesh as T.InstancedMesh;
+      const { attributes, morphAttributes } = mesh.geometry;
+      const material = mesh.material;
+      if (material && !Array.isArray(material) && !instances.morphTexture &&
+        !morphAttributes.position && !morphAttributes.normal && !morphAttributes.color) {
+        const variant = (attributes.tangent ? 1 : 0) |
+          (material.vertexColors && attributes.color?.itemSize === 4 ? 2 : 0) |
+          (instances.isInstancedMesh ? instances.instanceColor ? 8 : 4 : 0);
+        const flag = 1 << variant;
+        const previous = seen.get(material) ?? 0;
+        if (previous & flag) continue;
+        seen.set(material, previous | flag);
+      }
+    }
+    objects[--write] = object;
+  }
+  if (write > 0) objects.splice(0, write);
+}
+
 /** Borrow renderables without reparenting them. Three's compilation traverses
  * invisible objects too, so keep inactive bike LODs and service parts. Only
  * explicitly supplied roots that are still hidden may omit their subtrees. */
-function compilationView(scene: T.Scene, hiddenRoots: readonly T.Object3D[]) {
-  const omitted = new Set(hiddenRoots.filter((root) => root.visible === false));
+function compilationView(scene: T.Scene, hiddenRoots?: readonly T.Object3D[]) {
+  const omitted = new Set(hiddenRoots?.filter((root) => !root.visible));
   const renderables: T.Object3D[] = [];
   const visit = (object: T.Object3D) => {
     if (omitted.has(object)) return;
@@ -41,6 +77,10 @@ function compilationView(scene: T.Scene, hiddenRoots: readonly T.Object3D[]) {
     for (const child of object.children) visit(child);
   };
   visit(scene);
+  // For small scenes a second pass costs more than a few cache lookups.
+  const count = renderables.length;
+  if (count >= 128) compactPreparationList(renderables);
+  if (!hiddenRoots && renderables.length === count) return scene;
   const view = new T.Object3D();
   view.traverse = (callback) => {
     for (const object of renderables) callback(object);
@@ -74,7 +114,7 @@ export function compileSceneTarget(
   const viewport = renderer.getViewport(new T.Vector4());
   const scissor = renderer.getScissor(new T.Vector4());
   const scissorTest = renderer.getScissorTest();
-  const view = hiddenRoots ? compilationView(scene, hiddenRoots) : scene;
+  const view = compilationView(scene, hiddenRoots);
   const materials = new Set<T.Material>();
   view.traverse((object) => {
     if (
@@ -90,7 +130,7 @@ export function compileSceneTarget(
   });
   try {
     renderer.setRenderTarget(target);
-    const compiling = hiddenRoots
+    const compiling = view !== scene
       ? renderer.compileAsync(view, camera, scene)
       : renderer.compileAsync(scene, camera);
     const programs = new Set<T.WebGLProgram>();

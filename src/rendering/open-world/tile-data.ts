@@ -1,5 +1,6 @@
 import { gridHeight } from '../../simulation/open-world/terrain-tiles.ts';
 import { streetTrees } from '../../simulation/open-world/street-trees.ts';
+import { roadCandidates } from '../../simulation/open-world/road-network.ts';
 import { smoothstep } from '../../simulation/open-world/noise.ts';
 import { treesForTile, TREE_SPECIES, TREE_STRIDE, type StructureGrid } from '../../simulation/open-world/placement.ts';
 import { TILE_SIZE } from '../../simulation/open-world/terrain-tiles.ts';
@@ -27,6 +28,7 @@ export function buildTileData(world: OpenWorld, structures: StructureGrid, req: 
   // One border vertex each side for normals.
   const carved = world.carver.build(x0, z0, step, res, 1),
     full = side + 2;
+  const shoulder = roadCandidates();
   const heights = new Float32Array(side * side),
     normals = new Float32Array(side * side * 3),
     splat = new Float32Array(side * side * 4),
@@ -70,14 +72,28 @@ export function buildTileData(world: OpenWorld, structures: StructureGrid, req: 
       const airfield = field.flatWeight('airfield', x, z);
       const farm = h < 150 ? smoothstep(0.42, 0.5, field.farmPattern(x, z)) * (1 - town) * (1 - airfield) : 0;
       // Soil: ploughed fields, bare verges and worn town ground.
-      const verge = road > 0 ? smoothstep(16, 2, roadDistance) * 0.7 : 0;
+      // The cut-and-fill envelope can run 20+ m up the hillside. Keep
+      // exposed soil close to traffic and allow grass to return on the
+      // banks. The town still uses the full apron for its setts.
+      let disturbed = smoothstep(10.8, 1.6, roadDistance);
+      // Distance to the road centre erases the entire margin of a wide
+      // carriageway. Resolve its actual outside edge in the contact grid,
+      // once per near-road vertex. Ignore elevated decks over the valley.
+      if (road>0 && roadDistance>2.5 && roadDistance<24 && urban<.8) {
+        const count=world.network.covering(x,z,NaN,4.85,shoulder);
+        for(let i=0;i<count;i++) {
+          if(shoulder.bridge[i]) continue;
+          disturbed=Math.max(disturbed,smoothstep(4.85,.17,shoulder.outside[i]));
+        }
+      }
+      const verge = road > 0 ? disturbed * 0.56 : 0;
       const soil = Math.min(1, farm * 0.55 + verge + town * 0.35) * (1 - rock) * (1 - sand);
       splat[v * 4] = rock;
       splat[v * 4 + 1] = soil;
       splat[v * 4 + 2] = sand;
       splat[v * 4 + 3] = snow;
       const forest = field.forestDensity(x, z);
-      shade[v * 4] = road;
+      shade[v * 4] = road * Math.max(urban, disturbed);
       shade[v * 4 + 1] = forest;
       shade[v * 4 + 2] = farm ? field.farmPattern(x, z) : 0;
       // Magnitude retains the maintained-ground mask. Its sign distinguishes

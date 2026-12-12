@@ -78,13 +78,13 @@ export interface CabinLayout {
  * behind pillars and want a little more, karts and trucks most. */
 export const CABIN_FOV: Readonly<Record<string, number>> = Object.freeze({
   'open-wheel': 54,
-  prototype: 54,
-  gt: 56,
-  supercar: 56,
-  roadster: 56,
-  'open-prototype': 55,
-  saloon: 58,
-  rally: 60,
+  prototype: 59,
+  gt: 61,
+  supercar: 61,
+  roadster: 61,
+  'open-prototype': 59,
+  saloon: 61,
+  rally: 62,
   truck: 62,
   buggy: 62,
   kart: 64,
@@ -426,11 +426,12 @@ function closedCabin(
     }),
     roof: roofed ? f.y(s.roof) - 0.03 : null,
     hoop: cage ? Math.max(rear + 0.04, seatZ - 0.42) : null,
-    // Gaze: the scuttle line about 0.08 rad below the view centre (a sports
-    // car looks nearly level; a truck's high seat looks down over its bonnet).
+    // Hold a small margin above the scuttle, especially at a crest. The wider
+    // lens and grip position keep the forearms in frame without aiming down
+    // at the dashboard in low-roofed cars.
     cockpit: {
       eye,
-      pitch: clamp(-Math.atan2(eyeH - s.cowl, Math.max(0.2, zWs - eye[2])) + 0.07, -0.09, -0.015),
+      pitch: clamp(-Math.atan2(eyeH - s.cowl, Math.max(0.2, zWs - eye[2])) + 0.063, -0.1, -0.022),
       fov: CABIN_FOV[fovKey],
     },
     mount,

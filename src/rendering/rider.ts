@@ -1,6 +1,8 @@
-import { gpElbowSlider, GpSliderPad, GP_KNEE_RADIUS } from './gp-slider-pad.ts';
+import { roadRiderFit, type RoadRiderFit } from './road-rider-fit.ts';
+import { installShoulderFinish, shoulderCup } from './gp-shoulder-cup.ts';
+import { gpElbowSlider, GpSliderPad, GP_KNEE_RADIUS, installSliderFinish } from './gp-slider-pad.ts';
 import { installGpOpticalRain, type GpOpticalRain } from './gp-optics-rain.ts';
-import { gpEyePortFace, gpEyePose, installGpHelmetFace, installGpVisorGlazing } from './gp-helmet-optics.ts';
+import { gpEyePortFace, gpEyePose, installGpHelmetFace, installGpShellFinish, installGpVisorGlazing } from './gp-helmet-optics.ts';
 import { paintDistantGpRider } from './gp-distant-rider.ts';
 import type { LiveryScheme } from './car-livery.ts';
 import * as T from 'three';
@@ -20,7 +22,7 @@ import { GpRiderGarment } from './gp-rider-garment.ts';
 import { gpEquipmentUv } from './gp-equipment-print.ts';
 import { addGpRacingGlove } from './gp-rider-glove.ts';
 import type { GpBrakeFingers } from './gp-brake-fingers.ts';
-import { gpHeadFrame, gpKneeOut } from './gp-rider-motion.ts';
+import { gpHeadFrame } from './gp-rider-motion.ts';
 import type { VehicleClass } from '../simulation/vehicles.ts';
 import {
   GP_HELMET_CENTRE,
@@ -60,6 +62,7 @@ import {
   motocrossGraphics,
 } from './offroad/motocross-detail.ts';
 import { mxNeckwear } from './offroad/mx-neckwear.ts';
+import { installMxBootFinish } from './offroad/mx-boot-finish.ts';
 import { motocrossTorsoProtection } from './offroad/mx-roost-deflector.ts';
 import type { MotocrossBootSkin } from './offroad/motocross-boot-skin.ts';
 import {
@@ -172,7 +175,7 @@ const Y = new T.Vector3(0, 1, 0);
 const GP_NECK_BASE = new T.Vector3(0, 0.495, 0.02);
 const GP_NECK_LENGTH = 0.075;
 /** A rounded upper back carries the neck base forward/down the chest. */
-const GP_NECK_HUNCH = new T.Vector3(0, -0.012, 0.04);
+const GP_NECK_HUNCH = new T.Vector3(0, 0.005, 0.034);
 /** Joint-centre clearances that leave the knee/elbow sliders (about 6 cm
  * outboard of the joint) skimming the road rather than inside it. */
 const GP_ELBOW_CLEARANCE = 0.07;
@@ -513,10 +516,13 @@ export class Rider {
     counterRoll: 0,
     torsoPitch: 0,
     elbowLift: 0,
+    elbowBias: 0,
+    kneeSqueeze: 0,
     gazePitch: 0,
   };
   private readonly gpGarments: GpRiderGarment[] = [];
   private readonly gpSpine?: GpRiderSpine;
+  private readonly roadFit?: RoadRiderFit;
   private readonly helmetEyes?: T.Vector3;
   private readonly gpSuitLoads?: T.Vector3;
   private readonly gpPosture = new GpRiderPosture();
@@ -564,15 +570,18 @@ export class Rider {
     readonly raceNumber = 2,
     readonly gp = false,
     private readonly sharedPrints?: GpRiderPrints,
-    private readonly roadClass?: VehicleClass,
+    roadClass?: VehicleClass,
     opticalRain?: GpOpticalRain,
   ) {
     const sides = detail === 'high' ? 20 : detail === 'mid' ? 12 : 6;
     const mx = kit === 'motocross';
-    const gpSuit = gp && !mx && detail !== 'far';
-    if (gpSuit) this.gpSuitLoads = new T.Vector3();
+    this.roadFit = mx || gp ? undefined : roadRiderFit(roadClass);
+    const fitted = !mx && (gp || !!this.roadFit);
+    const tailored = fitted && detail !== 'far';
+    const circuit = gp || this.roadFit?.shell === 'sport';
+    if (tailored) this.gpSuitLoads = new T.Vector3();
     const distantRoad = !mx && detail === 'far';
-    const distantGp = gp && distantRoad;
+    const distantFitted = fitted && distantRoad;
     // Textile kit: matte woven fabric with a soft sheen, no lacquer.
     const leather = new T.MeshPhysicalMaterial(
       mx
@@ -615,6 +624,7 @@ export class Rider {
       metalness: mx ? 0.02 : 0.08,
       name: mx ? 'Rider armour caps' : 'Rider moulded armour caps',
     });
+    if (tailored && circuit) installShoulderFinish(armour, colours.accent);
     const glove = new T.MeshStandardMaterial({ color: 0x1b1c1f, roughness: 0.62 });
     const slider = new T.MeshStandardMaterial({
       color: 0x454b51,
@@ -651,7 +661,7 @@ export class Rider {
       helmet.roughness = 0.29;
       helmet.clearcoat = 0.78;
       helmet.clearcoatRoughness = 0.18;
-      if (!gpSuit) {
+      if (!tailored) {
         const surface = bikeSurfaceMaps('leather');
         Object.assign(leather, surface);
         Object.assign(panel, surface);
@@ -665,7 +675,7 @@ export class Rider {
       leather.clearcoat = 0.035;
       panel.roughness = 0.75;
       panel.clearcoat = 0.025;
-      if (gpSuit) {
+      if (tailored) {
         leather.roughness = 0.63;
         leather.clearcoat = 0.055;
         leather.clearcoatRoughness = 0.43;
@@ -675,11 +685,24 @@ export class Rider {
         leather.sheenRoughness = 0.48;
         leather.sheenColor.setHex(0x9aa0a8);
         panel.roughness = 0.69;
+        if (this.roadFit?.shell === 'street') {
+          leather.roughness = .81;
+          leather.clearcoat = 0;
+          leather.sheen = .29;
+          leather.sheenRoughness = .72;
+          leather.name = 'Road abrasion textile';
+        } else if (this.roadFit?.shell === 'classic') {
+          leather.roughness = .56;
+          leather.clearcoat = .089;
+          leather.sheen = .14;
+          leather.name = 'Classic saddle leather';
+        }
       }
       Object.assign(glove, bikeSurfaceMaps('seat'));
       glove.normalScale.set(0.2, 0.2);
       slider.roughness = 0.79;
-      if (gp) {
+      if (tailored && circuit) installSliderFinish(slider, colours.accent);
+      if (fitted) {
         // REF_018/056: deep gloss lacquer over the shell paint, and a dark
         // iridium-coated visor that mirrors the sky with a thin-film tint.
         helmet.roughness = 0.3;
@@ -689,16 +712,14 @@ export class Rider {
         // gloss livery (GP_PAINT_FLAKE): a tinted broad highlight under the
         // sharp clear-coat one, instead of a solid moulded-plastic shell.
         helmet.metalness = 0.38;
-        visor.color.setHex(0x10161d);
-        visor.metalness = 0.62;
-        visor.roughness = 0.045;
-        visor.clearcoat = 1;
-        visor.clearcoatRoughness = 0.02;
-        visor.iridescence = 0.85;
-        visor.iridescenceIOR = 1.75;
-        visor.iridescenceThicknessRange = [260, 430];
-        visor.name = 'GP iridium visor';
-        installGpVisorGlazing(visor);
+        visor.name = gp ? 'GP iridium visor' : 'Road smoked visor';
+        installGpVisorGlazing(visor, raceNumber);
+        if (!circuit) {
+          helmet.metalness = .1;
+          helmet.clearcoatRoughness = .12;
+          visor.iridescence = .08;
+          visor.opacity = .59;
+        }
         if (opticalRain) installGpOpticalRain(visor, opticalRain, true);
       }
     }
@@ -836,6 +857,7 @@ export class Rider {
       glove.roughness = 0.78;
       Object.assign(mxBoot!, motocrossEquipmentGrain('boot'));
       mxBoot!.normalScale.set(0.15, 0.15);
+      installMxBootFinish(mxBoot!, colours.primary, colours.accent);
     }
     if (mx) {
       // Race number, upper chest, sleeve panels and helmet colour blocking
@@ -854,11 +876,12 @@ export class Rider {
       }
     }
     if (!mx && detail !== 'far') {
-      const prints = sharedPrints ?? (gpSuit ? gpRiderPrints(colours, raceNumber) : undefined);
-      if (gpSuit && prints) {
+      const prints = sharedPrints ?? (tailored
+        ? gpRiderPrints(colours, raceNumber, gp, undefined, roadClass) : undefined);
+      if (tailored && prints) {
         glove.color.setHex(0xffffff);
         glove.map = prints.limb;
-        glove.name = 'GP printed gloves and racing boots';
+        glove.name = gp ? 'GP printed gloves and racing boots' : 'Road boots and gauntlets';
         glove.roughness = 0.56;
         glove.normalScale.set(0.09, 0.09);
       }
@@ -881,12 +904,13 @@ export class Rider {
     this.materials.push(torsoLeather);
     if (!mx && detail !== 'far')
       for (const material of [leather, panel, torsoLeather]) {
-        if (gpSuit)
+        if (tailored)
           installGpSuitFinish(
             material,
-            material !== panel,
+            material !== panel && circuit,
             material === torsoLeather ? 'torso' : material === leather ? 'limb' : 'plain',
             this.gpSuitLoads,
+            this.roadFit?.shell,
           );
         else installGpLeatherFinish(material);
       }
@@ -901,7 +925,7 @@ export class Rider {
     this.root.name = 'Rider';
     this.torso.name = 'Rider torso';
     this.root.add(this.torso);
-    if (gp && !mx) this.gpSpine = new GpRiderSpine(this.root, this.torso, gpSuit);
+    if (fitted) this.gpSpine = new GpRiderSpine(this.root, this.torso, tailored);
     if (mx) this.motocrossSpine = new MotocrossRiderSpine(this.root, this.torso);
     const upperTorso = this.gpSpine?.chest ?? this.motocrossSpine?.chest ?? this.torso;
     // Torso: pelvis at the origin, spine along +Y, chest forward (+Z).
@@ -915,7 +939,7 @@ export class Rider {
           [0.5, 0.02, 0.17, 0.08, 0.08],
           [0.55, 0.03, 0.08, 0.05, 0.05],
         ]
-      : gpSuit
+      : tailored
         ? GP_TORSO_PROFILE
         : [
             [-0.06, 0, 0.15, 0.1, 0.09],
@@ -928,14 +952,14 @@ export class Rider {
           ];
     const torsoGeometry = mx
       ? motocrossGarmentGeometry('jersey', detail)
-      : gpSuit || distantGp
-        ? gpTorsoGeometry(detail)
+      : tailored || distantFitted
+        ? gpTorsoGeometry(detail, this.roadFit?.protector)
         : bodyLoft(torsoSections, sides);
-    if (gpSuit) shapeGpSuitGeometry(torsoGeometry, 'torso');
-    const torsoMount = distantGp ? this.gpSpine!.lumbar : this.torso;
+    if (tailored) shapeGpSuitGeometry(torsoGeometry, 'torso');
+    const torsoMount = distantFitted ? this.gpSpine!.lumbar : this.torso;
     const torsoMesh = part(
       torsoMount,
-      distantRoad ? paintDistantGpRider(torsoGeometry, colours, false, distantGp) : torsoGeometry,
+      distantRoad ? paintDistantGpRider(torsoGeometry, colours, false, distantFitted) : torsoGeometry,
       torsoLeather,
     );
     torsoMesh.name = mx ? 'Motocross sculpted textile torso' : 'Rider leather torso';
@@ -965,7 +989,7 @@ export class Rider {
       }
     }
     // Aero hump (spine protector and airbag housing) on the back.
-    if (!mx && !gp) {
+    if (!mx && !fitted) {
       const hump = bodyLoft(
         [
           [0.12, -0.075, 0.012, 0.016, 0.018],
@@ -993,9 +1017,11 @@ export class Rider {
         // capsule here used to protrude from the ribs like rigid body armour.
         // The cloth shoulder saddle is part of the same continuous surface.
         continue;
-      } else if (!gpSuit) {
-        // GP armholes and flex gussets are cut into the moving torso wrap.
-        // A rigid overlay would intersect the gathered waist under load.
+      } else if (tailored) {
+        // The impact shell rides the moving sleeve, including the seam
+        // around the edge. A torso-mounted cap would clip during bracing.
+        continue;
+      } else {
         const centreAngle = side > 0 ? 0 : Math.PI;
         const flank = part(
           this.torso,
@@ -1030,7 +1056,10 @@ export class Rider {
     if (detail !== 'far' && !mx) {
       // A turned leather collar closes the neck opening instead of leaving
       // the torso and helmet as two unrelated glossy forms.
-      const collar = part(this.torso, new T.TorusGeometry(0.062, 0.009, 6, 24), flex);
+      // Near leathers use one skinned trim draw for both collar rings and
+      // the zip. This leaves the left and right foot controls independent.
+      const trim = tailored ? panel : flex;
+      const collar = part(this.torso, new T.TorusGeometry(0.062, 0.009, 6, 24), trim);
       collar.rotation.x = Math.PI / 2;
       collar.position.set(0, 0.541, 0.03);
       collar.scale.y = 0.82;
@@ -1053,20 +1082,20 @@ export class Rider {
             4,
             false,
           ),
-          flex,
+          trim,
         );
         zip.name = 'Recessed front zip seam';
         const pull = part(
           this.torso,
           new RoundedBoxGeometry(0.008, 0.021, 0.004, 1, 0.002),
-          armour,
+          tailored ? panel : armour,
         );
         pull.position.set(0, 0.473, 0.116);
       }
     }
     // Head and helmet: neck pivot at the top of the spine. The GP head turns
     // about the atlas at the end of an articulated neck (rideGp).
-    const gpHelmet = gp && !mx;
+    const gpHelmet = fitted;
     this.head.name = 'Rider head and helmet';
     this.head.position.set(0, RIDER.spine + (mx ? 0.078 : 0.04), 0.03);
     if (gpHelmet) this.head.position.copy(GP_NECK_BASE).addScaledVector(Y, GP_NECK_LENGTH);
@@ -1079,7 +1108,7 @@ export class Rider {
       shellGeometry = gpHelmet ? gpHelmetShell(detail) : mx ? motocrossHelmetShell(detail) : helmetShell();
     }
     const shell = part(this.head, shellGeometry, helmet);
-    if (gpHelmet) shell.name = 'GP elongated race helmet shell';
+    if (gpHelmet) shell.name = gp ? 'GP elongated race helmet shell' : 'Road full-face helmet';
     else shell.position.set(0, 0.15, 0.02);
     if (!mx) {
       // The followed rider's helmet surrounds the onboard lens and is hidden
@@ -1098,7 +1127,7 @@ export class Rider {
       this.headShadow.visible = false;
       this.headShadow.position.copy(this.head.position);
       upperTorso.add(this.headShadow);
-      const silhouette = part(this.headShadow, new T.SphereGeometry(0.14, 18, 12), shadowOnly);
+      const silhouette = part(this.headShadow, new T.SphereGeometry(0.14, gpHelmet ? 14 : 18, gpHelmet ? 10 : 12), shadowOnly);
       silhouette.position.copy(shell.position);
       silhouette.scale.set(0.98, 1.02, 1.07);
       if (gpHelmet) {
@@ -1125,6 +1154,7 @@ export class Rider {
       if (detail !== 'far') {
         this.helmetEyes = new T.Vector3();
         installGpHelmetFace(helmet, this.helmetEyes);
+        installGpShellFinish(helmet);
         const face = gpEyePortFace(detail, raceNumber, helmet);
         face.position.fromArray(GP_HELMET_CENTRE);
         face.position.y += .006;
@@ -1135,7 +1165,7 @@ export class Rider {
           trim: armour,
           liner: flex,
           visor,
-        });
+        }, this.roadFit?.shell);
       }
     } else if (detail !== 'far') {
       const shield = part(this.head, visorGeometry(0.004), visor);
@@ -1165,7 +1195,7 @@ export class Rider {
       brow.position.copy(shell.position);
       for (const side of [-1, 1]) {
         const pivot = part(this.head, new T.CylinderGeometry(0.01, 0.01, 0.004, 12), glove);
-        if (gpSuit) gpEquipmentUv(pivot.geometry, 'plain');
+        if (tailored) gpEquipmentUv(pivot.geometry, 'plain');
         pivot.rotation.z = Math.PI / 2;
         pivot.position.set(side * 0.137, 0.153, 0.035);
         const vent = part(this.head, new RoundedBoxGeometry(0.061, 0.012, 0.006, 2, 0.003), flex);
@@ -1183,7 +1213,7 @@ export class Rider {
       const bone = new Bone(length, this.root);
       // GP leathers and MX textiles span the solved bones below. A second
       // capped volume here would poke through the continuous skin at a bend.
-      if (mx || gpSuit) return bone;
+      if (mx || tailored) return bone;
       const geometry =
         detail !== 'far'
           ? bodyLoft(roadLimbSections(shape, length), sides, 1)
@@ -1198,9 +1228,9 @@ export class Rider {
     this.shins = [0, 1].map(() => limb('shin', 0.05, 0.037, RIDER.shin, panel));
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? 1 : -1;
-      if (mx || gp) {
+      if (mx || fitted) {
         const label = i === 0 ? 'left' : 'right';
-        const family = mx ? 'Motocross' : 'GP';
+        const family = mx ? 'Motocross' : gp ? 'GP' : 'Road';
         this.upperArms[i].group.name = `${family} ${label} upper arm`;
         this.forearms[i].group.name = `${family} ${label} forearm`;
         this.thighs[i].group.name = `${family} ${label} thigh`;
@@ -1232,7 +1262,11 @@ export class Rider {
             garment.name = `Motocross continuous ${label} ${kind}`;
             this.motocrossGarments.push(garment);
           }
-        } else if (gpSuit) {
+        } else if (tailored) {
+          if (circuit) {
+            const cap = part(this.upperArms[i].group, shoulderCup(side, detail === 'high'), armour);
+            cap.name = `${family} ${label} shoulder skid plate`;
+          }
           for (const [upper, lower, kind, attachment] of [
             [
               this.upperArms[i],
@@ -1254,12 +1288,12 @@ export class Rider {
               detail,
               leather,
             );
-            garment.mesh.name = `GP continuous fitted ${label} ${kind}`;
+            garment.mesh.name = `${family} continuous fitted ${label} ${kind}`;
             this.gpGarments.push(garment);
           }
         }
       }
-      if (detail !== 'far' && !mx && !gpSuit) {
+      if (detail !== 'far' && !mx && !tailored) {
         const foldSides = detail === 'high' ? 12 : 8;
         const shoulderStretch = part(
           this.upperArms[i].group,
@@ -1324,7 +1358,7 @@ export class Rider {
       if (detail !== 'far' && !mx) {
         // The armour sits under shaped leather. Only the small replaceable
         // polymer pads are exposed; a metallic sphere would read as a hinge.
-        if (!gpSuit) {
+        if (!tailored) {
           const elbow = part(
             this.forearms[i].group,
             bodyLoft(
@@ -1344,13 +1378,13 @@ export class Rider {
         }
         const elbowPad = part(
           this.forearms[i].group,
-          gpSuit ? gpElbowSlider(detail) : new RoundedBoxGeometry(0.037, 0.053, 0.009, 2, 0.004),
+          tailored ? gpElbowSlider(detail) : new RoundedBoxGeometry(0.037, 0.053, 0.009, 2, 0.004),
           slider,
         );
-        if (gpSuit) elbowPad.position.set(-side * .006, .035, 0);
+        if (tailored) elbowPad.position.set(-side * .006, .035, 0);
         else elbowPad.position.set(side * 0.008, 0.035, -0.063);
         elbowPad.rotation.y = side * 0.12;
-        if (!gpSuit) {
+        if (!tailored) {
           const knee = part(
             this.shins[i].group,
             bodyLoft(
@@ -1369,7 +1403,7 @@ export class Rider {
           );
           knee.name = 'Leather-covered knee and shin protector';
         }
-        if (gpSuit) {
+        if (tailored) {
           this.kneePads.push(new GpSliderPad(side, detail, this.shins[i].group, glove, slider));
         } else {
           const backing = part(
@@ -1395,9 +1429,9 @@ export class Rider {
           hand,
           detail,
           side,
-          { leather: glove, panel, armour, printed: gpSuit ? glove : undefined },
+          { leather: glove, panel, armour, printed: tailored ? glove : undefined },
           detail === 'high' && i === 1,
-          gp && i === 0,
+          fitted && i === 0,
         );
         if (fingers && i === 1) this.brakeFingers = fingers;
         else if (fingers) this.clutchFingers = fingers;
@@ -1412,7 +1446,7 @@ export class Rider {
       this.hands.push(hand);
       const foot = new T.Group();
       if (mx) foot.name = `Motocross ${i === 0 ? 'left' : 'right'} boot`;
-      else if (this.roadClass && !gp) foot.name = `Road ${i === 0 ? 'left' : 'right'} boot`;
+      else if (this.roadFit) foot.name = `Road ${i === 0 ? 'left' : 'right'} boot`;
       else if (gp) foot.name = `GP ${i === 0 ? 'left' : 'right'} foot`;
       // The planted boot frame has +Y down, +Z forward and +X toward bike
       // right. Mirror its lateral buckles so they remain outside both legs.
@@ -1422,7 +1456,7 @@ export class Rider {
         );
       else
         foot.add(
-          gpRacingBoot(detail, side, { leather: glove, panel, sole: flex, armour, slider, printed: gpSuit ? glove : undefined }, gp || !!this.roadClass),
+          gpRacingBoot(detail, side, { leather: glove, panel, sole: flex, armour, slider, printed: tailored ? glove : undefined }, fitted),
         );
       this.shins[i].group.add(foot);
       foot.position.set(0, RIDER.shin + 0.02, 0);
@@ -1445,7 +1479,7 @@ export class Rider {
     if (mx) applyMxAssemblyOcclusion(`motocross/helmet/${detail}`, this.head, [], 0.004, 0.052);
   }
   helmetCentre(out: T.Vector3) {
-    return this.head.localToWorld(this.gp ? out.fromArray(GP_HELMET_CENTRE) : out.set(0, 0.15, 0.02));
+    return this.head.localToWorld(this.gpSpine ? out.fromArray(GP_HELMET_CENTRE) : out.set(0, 0.15, 0.02));
   }
   /** Helmet centre and sightline in the mounted MX rider's frame. The
    * first-person lens can follow the same chest and neck as the exterior. */
@@ -1577,7 +1611,7 @@ export class Rider {
   ride(pose: RiderPose) {
     this.riding = true;
     if (this.helmetEyes) gpEyePose(this.helmetEyes, this.raceNumber, pose.time, pose.sight);
-    if (this.gp && this.kit !== 'motocross') {
+    if (this.gpSpine) {
       this.rideGp(pose);
       return;
     }
@@ -1601,8 +1635,6 @@ export class Rider {
     pelvis.y -= tuck * 0.03;
     // Off-road: up on the pegs (knees flexed) and fore/aft over the bike.
     const mx = this.kit === 'motocross';
-    const roadPlant = this.roadClass && !pose.roadAirborne
-      ? 1 - T.MathUtils.smoothstep(Math.abs(pose.speed ?? 25), 0.45, 2.2) : 0;
     if (mx) this.motocrossThrottle = motocrossThrottleAngle(pose.throttle);
     const motion = mx
       ? sampleMotocrossRiderMotion(pose, this.motocrossMotion, this.raceNumber)
@@ -1628,13 +1660,7 @@ export class Rider {
     // Standing, the attack position folds the chest down over the bars
     // (about 45 degrees) with the hips back; seated stays upright.
     if (motion) pitch = 0.36 + braking * 0.12 + body * 0.16 + motion.chestStance * 0.36 + motion.torsoPitch;
-    else if (this.roadClass === 'road-bike') {
-      // The raised, swept roadster bar puts the shoulders above the saddle.
-      // Airflow brings the chest down at speed without folding it onto the tank.
-      pitch = T.MathUtils.lerp(0.43, 0.72, attack) + 0.31 * tuck * attack - 0.12 * braking;
-    } else if (this.roadClass === 'classic-bike') {
-      pitch = T.MathUtils.lerp(0.79, 1.04, attack) + 0.26 * tuck - 0.22 * braking;
-    } else pitch = T.MathUtils.lerp(pitch, 0.78 + body * 0.25, standing);
+    else pitch = T.MathUtils.lerp(pitch, 0.78 + body * 0.25, standing);
     const yaw = T.MathUtils.clamp(offset * 0.9, -0.3, 0.3) + pose.steer * 0.3 +
       (mx ? (pose.travelYaw ?? 0) * (0.22 + standing * 0.21) : 0);
     this.euler.set(pitch, yaw, -into, 'ZYX');
@@ -1647,7 +1673,6 @@ export class Rider {
     // Look through the turn independently of the torso and the suspension.
     if (mx)
       motocrossHeadFrame(pose, upperTorso.quaternion, motion!.gazePitch, this.head.quaternion);
-    else if (this.roadClass) gpHeadFrame(pose, upperTorso.quaternion, this.head.quaternion);
     else
       this.head.rotation.set(
         -pitch + 0.3 + tuck * 0.12 + (motion?.gazePitch ?? 0),
@@ -1676,7 +1701,8 @@ export class Rider {
             side * (mx ? 0.26 + attack * 0.055 : 0.35),
             mx
               ? -0.235 + attack * 0.075 + standing * 0.045 +
-                Math.max(0, body) * 0.035 + motion!.elbowLift * 0.7 - turn * 0.055
+                Math.max(0, body) * 0.035 + motion!.elbowLift * 0.7 -
+                turn * 0.055 - side * motion!.elbowBias
               : -0.3,
             // A rearward bend plane leaves elbow room when the wrist is
             // almost directly below the shoulder halfway up off the saddle.
@@ -1709,8 +1735,7 @@ export class Rider {
         .add(pelvis);
       // Feet on the pegs; the inside knee opens toward the road when hung off.
       if (!mx) {
-        const out = this.roadClass ? gpKneeOut(lean, offset, side)
-          : inside ? 0.35 + Math.abs(offset) * 1.4 : 0.25;
+        const out = inside ? 0.35 + Math.abs(offset) * 1.4 : 0.25;
         pole.copy(hip).add(target.set(side * out, 0.15, 0.55));
       }
       // A dabbed foot leaves its peg toward the ground ahead of it.
@@ -1730,7 +1755,7 @@ export class Rider {
             down, this.motocrossContact, this.q,
           );
         gpContactJoint(this.motocrossContact, this.q, MX_BOOT_PEG, MX_BOOT_ANKLE, target);
-        motocrossKneePole(hip, target, RIDER.thigh, side, turn, down, pole);
+        motocrossKneePole(hip, target, RIDER.thigh, side, turn, down, pole, motion!.kneeSqueeze);
         twoBone(this.thighs[i], this.shins[i], hip, target, pole, joint, true);
         gpAttachAtJoint(
           this.feet[i],
@@ -1740,24 +1765,12 @@ export class Rider {
           MX_BOOT_ANKLE,
         );
         this.motocrossBoots[i].updatePose();
-      } else if (this.roadClass) {
-        gpBootFrame(this.q, i === 1 ? pose.rearBraking : 0);
-        gpContactJoint(this.pegs[i], this.q, GP_BOOT_PEG, GP_BOOT_ANKLE, target);
-        target.y += GP_FOOTPEG_RADIUS;
-        if (roadPlant > 0) {
-          this.gpPlantedFoot(i, lean, this.gpPlantFrame, this.gpScratch[1], this.gpScratch[0]);
-          target.lerp(this.gpScratch[0], roadPlant);
-          this.q.slerp(this.gpPlantFrame, roadPlant);
-        }
-        twoBone(this.thighs[i], this.shins[i], hip, target, pole, joint);
-        gpAttachAtJoint(this.feet[i], this.shins[i].group.quaternion, RIDER.shin, this.q, GP_BOOT_ANKLE);
-        this.bootCuffs[i]?.quaternion.copy(this.feet[i].quaternion).invert();
       } else if (down > 0) {
         target.set(side * 0.34, -0.86, 0.32).add(this.pegs[i]);
         target.lerpVectors(this.pegs[i], target, down);
         twoBone(this.thighs[i], this.shins[i], hip, target, pole, joint);
       } else twoBone(this.thighs[i], this.shins[i], hip, this.pegs[i], pole, joint);
-      if (!mx && !this.roadClass) {
+      if (!mx) {
         this.feet[i].position.set(0, RIDER.shin + 0.02, 0);
         this.feet[i].rotation.set(-0.35, 0, 0);
         this.bootCuffs[i]?.quaternion.identity();
@@ -1769,13 +1782,13 @@ export class Rider {
       if (this.motocrossFirstPerson) this.onboardArms();
     }
   }
-  /** GP prototype riding pose. `GpRiderPosture` supplies the pelvis, spine,
+  /** GP and road riding pose. `GpRiderPosture` supplies the pelvis, spine,
    * neck and limb poles; this solver keeps every machine contact exact (glove
    * on the grip, forefoot on the peg or boot on the road at a stop) and folds
    * a knee or elbow back about its limb axis so its slider skims, but never
    * penetrates, the road at full lean. Pure in `pose`: no clock or history. */
   private rideGp(pose: RiderPose) {
-    const posture = this.gpPosture.solve(pose, this.seat),
+    const posture = this.gpPosture.solve(pose, this.seat, this.roadFit),
       braking = Number.isFinite(pose.braking) ? T.MathUtils.clamp(pose.braking, 0, 1) : 0,
       lean = T.MathUtils.clamp(Number.isFinite(pose.lean) ? pose.lean : 0, -1.3, 1.3),
       { height, crown } = this.ground,
@@ -1792,8 +1805,8 @@ export class Rider {
     );
     pelvis.copy(posture.pelvis);
     if (plant > 0) {
-      // A planted boot must reach the road: settle the hips into the seat
-      // (and onto the boots) by at most 7 cm before the IK would fall short.
+      // Slide forward off the broad part of the pad and reach down
+      // beside the narrow seat nose while taking the weight on the boots.
       let drop = 0;
       for (let i = 0; i < 2; i++) {
         this.gpPlantedFoot(i, lean, this.q, contact, plantedAnkle);
@@ -1803,7 +1816,7 @@ export class Rider {
           .add(pelvis);
         drop = Math.max(drop, hip.distanceTo(plantedAnkle) - (RIDER.thigh + RIDER.shin - 0.035));
       }
-      pelvis.y -= T.MathUtils.clamp(drop, 0, 0.07) * plant;
+      pelvis.y -= T.MathUtils.clamp(drop, 0, .16) * plant;
     }
     this.torso.position.copy(pelvis);
     if (this.gpSpine)
@@ -1821,7 +1834,7 @@ export class Rider {
     gpHeadFrame(pose, chest.quaternion, this.head.quaternion);
     this.headShadow.position.copy(this.head.position);
     this.headShadow.quaternion.copy(this.head.quaternion);
-    const relaxedReach = RIDER.upperArm + RIDER.forearm - 0.01;
+    const relaxedReach = RIDER.upperArm + RIDER.forearm - .006;
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? 1 : -1;
       shoulder
@@ -1863,14 +1876,16 @@ export class Rider {
         GP_GLOVE_WRIST,
       );
       if (i === 1)
-        this.brakeFingers?.update(braking, this.brakeFingerTargets, this.grips[i], this.q);
+        this.brakeFingers?.update(
+          braking, this.brakeFingerTargets, this.grips[i], this.q, pose.gpBody?.brakeCover,
+        );
       else this.clutchFingers?.update(pose.clutch, this.clutchFingerTargets, this.grips[i], this.q);
       hip
         .set(side * RIDER.hipWidth, 0, 0)
         .applyQuaternion(this.torso.quaternion)
         .add(pelvis);
       pole.copy(hip).add(posture.kneePoles[i]);
-      gpBootFrame(this.q, i === 1 ? pose.rearBraking : 0);
+      gpBootFrame(this.q, i === 1 ? pose.rearBraking : 0, i === 0 ? pose.shiftAngle : 0);
       gpContactJoint(this.pegs[i], this.q, GP_BOOT_PEG, GP_BOOT_ANKLE, target);
       target.y += GP_FOOTPEG_RADIUS;
       const release = posture.brakeLeg[i];
@@ -2061,7 +2076,7 @@ export class Rider {
     const groundBrace = this.motocrossSpine && floor && mxRise !== undefined && phase !== 2 && rise < 0.82
       ? (this.recoveryBrace ??= new MotocrossHandBrace()) : undefined;
     // The GP neck articulates while riding; recovery restores its rest length.
-    if (this.gp && this.kit !== 'motocross')
+    if (this.gpSpine)
       this.head.position.copy(GP_NECK_BASE).addScaledVector(Y, GP_NECK_LENGTH);
     this.headShadow.position.copy(this.head.position);
     this.headShadow.quaternion.copy(this.head.quaternion);
@@ -2158,7 +2173,7 @@ export class Rider {
         );
         this.motocrossBoots[i].updatePose();
       }
-      if ((this.gp || this.roadClass) && this.kit !== 'motocross') {
+      if (this.gpSpine) {
         // A held recovery frame must not inherit the last riding wrist/ankle
         // transforms, including after a replay jumps directly out of a turn.
         this.hands[i].position.set(0, RIDER.forearm + 0.02, 0);

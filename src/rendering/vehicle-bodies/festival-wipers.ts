@@ -6,12 +6,14 @@ import type { Parts } from './parts.ts';
 
 const POSES = 20,
   CYCLE = 1.24,
-  PARK = 0.035;
+  PARK = 0.012;
 interface Screen {
   baseZ: number;
   topZ: number;
   rise: number;
   halfWidth: number;
+  /** Plan curvature of the scuttle, metres of setback per x². */
+  curvature?: number;
 }
 /** Index actual upward-facing glass triangles along the screen. A rounded
  * roadster pane and a curved bonded windscreen use the same projection. */
@@ -90,6 +92,7 @@ export class FestivalWipers {
     indices: number[],
     footprint: T.Vector4,
     sweep: number,
+    curvature: number,
   ) {
     this.footprint = footprint;
     this.motion.y = sweep;
@@ -111,7 +114,7 @@ export class FestivalWipers {
     g.boundingSphere = box.getBoundingSphere(new T.Sphere());
     this.mesh = new T.Mesh(g, sharedMaterials.trim());
     this.mesh.name = 'Articulated windscreen wipers';
-    this.mesh.userData.sweptGlass = { footprint: this.footprint, motion: this.motion };
+    this.mesh.userData.sweptGlass = { footprint: this.footprint, motion: this.motion, curvature };
   }
   static fit(glass: T.BufferGeometry, screen: Screen, trim: Parts) {
     const sample = glassSampler(glass, screen),
@@ -119,13 +122,16 @@ export class FestivalWipers {
     const length = Math.hypot(dz, screen.rise),
       slope = dz / length;
     const pivot = 0.055,
+      curvature = screen.curvature ?? 0,
       reach = Math.min(0.65, screen.halfWidth * 0.84 - pivot);
-    // A deeply inset scuttle can occupy the first rows of a short race
-    // windscreen. Prefer full-width blades and slide both pivots up the pane
-    // before reducing reach. Keep the closest usable row for the parked arms.
-    for (let fit = 0; fit < 12; fit++) {
-      const base = screen.baseZ - dz * (0.075 + (fit % 3) * 0.045);
-      const radius = reach * 0.9 ** Math.floor(fit / 3);
+    // Test the scuttle rows first. A slight reduction in reach is preferable
+    // to parking a blade across the driver's direct view. Short inset panes
+    // can still use a higher motor mount provided the blade fits its sweep.
+    const rows = [0.016, 0.04, 0.071, 0.114, 0.165];
+    for (let fit = 0; fit < rows.length * 4; fit++) {
+      const row = Math.floor((fit % (rows.length * 2)) / 2);
+      const base = screen.baseZ - dz * rows[row] - curvature * pivot ** 2;
+      const radius = reach * 0.9 ** (fit % 2 + 2 * Math.floor(fit / (rows.length * 2)));
       const sweep = Math.min(1.34, Math.asin(Math.min(1, (length * 0.72) / radius)));
       const poses: Float32Array[] = [],
         normals: Float32Array[] = [],
@@ -152,12 +158,13 @@ export class FestivalWipers {
               const u = j / steps,
                 r = r0 + (r1 - r0) * u,
                 x = side * (pivot + r * Math.cos(angle)),
-                z = base - r * Math.sin(angle) * slope;
+                z = base - r * Math.sin(angle) * slope - curvature * (x*x - pivot*pivot);
               if (!sample(x, z, centre, normal)) {
                 valid = false;
                 return;
               }
-              tangent.set(side * Math.cos(angle), 0, -Math.sin(angle) * slope);
+              tangent.set(side * Math.cos(angle), 0,
+                -Math.sin(angle) * slope - 2 * curvature * x * side * Math.cos(angle));
               tangent.y = -(normal.x * tangent.x + normal.z * tangent.z) / Math.max(0.08, normal.y);
               cross.crossVectors(tangent, normal).normalize();
               for (const [across, above] of [
@@ -169,8 +176,10 @@ export class FestivalWipers {
                 // Fold the end of the metal arm into a saddle around the
                 // blade spine. Its lower flange overlaps the wiping strip.
                 const saddle = r0 === 0 && j === steps;
-                const a = width * (saddle ? 0.69 : 0.5) * across,
-                  h = lift + height * above - (saddle && !above ? 0.007 : 0);
+                const blade = r0 > 0;
+                const taper = blade ? 0.65 + 0.35 * Math.sin(Math.PI * u) : 1 - 0.27 * u;
+                const a = width * (saddle ? 0.69 : 0.5 * taper) * across,
+                  h = lift + height * above * taper - (saddle && !above ? 0.007 : 0);
                 points.push(
                   centre.x + cross.x * a + normal.x * h,
                   centre.y + cross.y * a + normal.y * h,
@@ -203,8 +212,8 @@ export class FestivalWipers {
             }
           };
           // The bowed steel arm stands above the flexible wiping edge.
-          profile(0, radius * 0.65, 4, 0.014, 0.008, 0.015);
-          profile(radius * 0.3, radius, 8, 0.012, 0.01, 0.0015);
+          profile(0, radius * 0.65, 4, 0.013, 0.006, 0.012);
+          profile(radius * 0.3, radius, 8, 0.01, 0.008, 0.0015);
         }
         if (!valid) break;
         const position = new Float32Array(points),
@@ -223,6 +232,7 @@ export class FestivalWipers {
           indices,
           new T.Vector4(pivot, base, slope, radius),
           sweep,
+          curvature,
         );
         // Run each motor linkage down the actual glass to the reveal,
         // including bowed and cab-forward screens. A solid boss meets the
@@ -232,13 +242,13 @@ export class FestivalWipers {
           const centre = new T.Vector3(),
             normal = new T.Vector3();
           sample(side * pivot, base, centre, normal);
-          const joint = centre.clone().addScaledVector(normal, 0.019);
+          const joint = centre.clone().addScaledVector(normal, 0.015);
           wipers.pivots.push(joint);
-          const shaft = new T.CylinderGeometry(0.012, 0.014, 0.027, 12);
+          const shaft = new T.CylinderGeometry(0.009, 0.012, 0.022, 12);
           shaft.applyQuaternion(
             new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), normal),
           );
-          shaft.translate(...centre.clone().addScaledVector(normal, 0.0135).toArray());
+          shaft.translate(...centre.clone().addScaledVector(normal, 0.011).toArray());
           trim.add(shaft, finish);
           const path = [joint.toArray()];
           const step = dz / 36;

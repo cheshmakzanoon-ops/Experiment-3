@@ -40,7 +40,7 @@ import {
 } from '../daylight.ts';
 import { PresentedFrame } from '../frame-state.ts';
 import { LensBloomPass } from '../lens-bloom.ts';
-import { applyCircuitLightPalette } from '../lighting-coherence.ts';
+import { applyCircuitLightPalette, applySurfaceBounce } from '../lighting-coherence.ts';
 import {
   bufferSize,
   detailTier,
@@ -104,6 +104,7 @@ import {
   tintLights,
   weatherAtmosphere,
 } from '../weather-atmosphere.ts';
+import { DebrisView } from '../debris.ts';
 import { FestivalAtmosphere } from './festival-atmosphere.ts';
 import { FestivalFramePipeline } from './festival-frame-pipeline.ts';
 import { FestivalShadows } from './festival-shadows.ts';
@@ -118,7 +119,9 @@ const NO_MIRRORS: readonly T.Mesh[] = [];
 const CAMERAS: readonly FestivalCamera[] = ['chase', 'far', 'hood', 'cockpit'];
 /** Chase rigs (m): distance behind, height, look-ahead, look lift, fov. */
 const RIGS = {
-  chase: { distance: 5.8, height: 1.85, perMs: 0.018, lookAhead: 9, lift: 0.82, fov: 57 },
+  // Let the widening lens supply most of the speed cue. Extending the
+  // boom by a second full metre made fast cars shrink into the road.
+  chase: { distance: 5.6, height: 1.76, perMs: 0.0055, lookAhead: 9, lift: 0.47, fov: 55 },
   far: { distance: 11, height: 3.6, perMs: 0.03, lookAhead: 10, lift: 1.1, fov: 58 },
 } as const;
 
@@ -162,6 +165,8 @@ export class FestivalRenderer {
   readonly water: Water;
   readonly markers: EventMarkers;
   readonly cars = new FestivalCars();
+  readonly debris: DebrisView;
+  private importedAero = false;
   readonly effects = new Effects();
   private readonly effectPlayback = new EffectPlayback(this.effects);
   readonly guidance = new HorizonGuidance();
@@ -185,7 +190,9 @@ export class FestivalRenderer {
   private readonly sky = new Sky();
   private readonly environment: SkyEnvironment;
   /** Photographed CC0 sky of the region (assets/photo-sky.ts). */
-  readonly photoSky = new PhotoSky(FESTIVAL_PALETTE, true);
+  // Use the same sky-derived haze over the water and behind the physical
+  // outer ranges in the dome and the PMREM. Avoid a second land horizon.
+  readonly photoSky = new PhotoSky(FESTIVAL_PALETTE, true, 11);
   private readonly composer: EffectComposer;
   private readonly scenePass: SceneAmbientPass;
   private readonly imagePipeline: FestivalFramePipeline;
@@ -235,6 +242,21 @@ export class FestivalRenderer {
     tileWorker: Worker,
   ) {
     const scene = this.scene;
+    this.debris = new DebrisView(
+      (id, kind) => this.importedAero && id === 0 && kind === 2
+        ? this.details?.aero.children.filter(node => node.visible)
+        : this.cars.detachableFor(id, kind),
+      (x, y, z, normal) => {
+        // Query the road layer at the recorded height, including overpasses.
+        const spread = 0.18;
+        const dx = this.groundHeight(x - spread, z, y) - this.groundHeight(x + spread, z, y);
+        const dz = this.groundHeight(x, z - spread, y) - this.groundHeight(x, z + spread, y);
+        normal.set(dx, 2 * spread, dz).normalize();
+        // A height discontinuity at a bridge edge is not a vertical road.
+        if (normal.y < 0.65) normal.set(0, 1, 0);
+        return this.groundHeight(x, z, y);
+      },
+    );
     this.cameraClearance = new FestivalCameraClearance(structures);
     this.events = new Map(events.map((event) => [event.spec.id, event]));
     this.orbit = new OrbitControls(this.camera, canvas);
@@ -248,6 +270,7 @@ export class FestivalRenderer {
     this.reflection.probeFacesPerFrame = 1;
     this.reflection.probeExclusions = [
       this.cars.root,
+      this.debris.mesh,
       this.effects.group,
       this.guidance.root,
       this.trails.root,
@@ -841,17 +864,20 @@ export class FestivalRenderer {
           lateral: localLateral,
           yawRate: presented[o + F.WY],
           longitudinalG: presented[o + F.G_LONG],
+          lateralG: presented[o + F.G_LAT],
+          grounded,
         },
         cut ? 0 : elapsed,
         cut,
       );
+      const amount = this.reducedMotion ? 0 : Math.sqrt(clamp(this.shake, 0, 1));
       const yaw = bodyYaw + motion.yaw;
       this.basis.setFromEuler(this.euler.set(-pitch, yaw + this.lookX, 0, 'YXZ'));
       this.desired
         .set(
-          0,
-          rig.height + Math.min(0.6, Math.abs(speed) * 0.005) + motion.height,
-          -rig.distance - Math.abs(speed) * rig.perMs - motion.distance,
+          motion.shoulder * amount,
+          rig.height + Math.min(0.42, Math.abs(speed) * 0.004) + motion.height * amount,
+          -rig.distance - Math.min(100, Math.abs(speed)) * rig.perMs - motion.distance * amount,
         )
         .applyQuaternion(this.basis)
         .add(this.target);
@@ -866,8 +892,9 @@ export class FestivalRenderer {
         .applyQuaternion(this.basis);
       this.gaze.copy(this.target).addScaledVector(this.temp, rig.lookAhead + motion.lookAhead);
       this.gaze.y += rig.lift;
-      const fov = rig.fov + motion.fov;
-      this.camera.fov += (fov - this.camera.fov) * (cut ? 1 : -Math.expm1(-elapsed * 4));
+      // The cue itself is time filtered. A second filter here lagged brake
+      // application and left the lens creeping after the vehicle settled.
+      this.camera.fov = rig.fov + (this.reducedMotion ? 0 : motion.fov * .7);
       if (cut) {
         this.camera.position.copy(this.desired);
         this.velocity.set(0, 0, 0);
@@ -906,6 +933,8 @@ export class FestivalRenderer {
     this.camera.up.set(0, 1, 0);
     if (onboard && subject && !this.photo) this.camera.up.applyQuaternion(subject.quaternion);
     this.camera.lookAt(this.gaze);
+    if (!onboard && !this.photo && !this.reducedMotion)
+      this.camera.rotateZ(this.chaseDynamics.cues.roll * Math.sqrt(clamp(this.shake, 0, 1)));
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
     // --- World streaming and dressing -------------------------------------
@@ -939,7 +968,15 @@ export class FestivalRenderer {
     this.trails.update(presented, this.heightAt);
     this.roads.setNight(night, this.camera.position, this.preset);
     this.buildings.setNight(night, time, this.camera.position);
-    this.dressing.update(time, night, this.camera, this.preset, this.graphics.vegetationDensity);
+    this.dressing.update(
+      time,
+      night,
+      this.camera,
+      this.preset,
+      this.graphics.vegetationDensity,
+      subject?.position ?? null,
+      this.reducedMotion,
+    );
     this.details?.update(
       time,
       night,
@@ -955,8 +992,9 @@ export class FestivalRenderer {
     this.contacts.update(presented, this.camera, this.preset, this.heightAt);
     this.streetLights.update(this.camera, night, this.preset, dt);
     this.practicalLights.update(this.camera, night, this.preset, dt);
-    if (this.details?.poseAero(presented, subject ?? null, dt, this.camera))
-      this.cars.bodies.hideRearWing(0);
+    this.importedAero = this.details?.poseAero(presented, subject ?? null, dt, this.camera) ?? false;
+    if (this.importedAero) this.cars.bodies.hideRearWing(0);
+    this.debris.update(presented);
     // --- Lighting -----------------------------------------------------------
     const mode = this.lighting,
       daylight = circuitLightState(presented[H.CLOUD], presented[H.RAIN], mode);
@@ -992,6 +1030,10 @@ export class FestivalRenderer {
     tintLights(this.sun, this.hemisphere, air);
     this.sun.intensity = daylight.sun;
     this.hemisphere.intensity = daylight.fill;
+    if (mode !== 'night')
+      applySurfaceBounce(
+        this.hemisphere, this.sun, lightingDirection(mode), 'street', presented[H.WATER], daylight.environment,
+      );
     this.scene.environmentIntensity = daylight.environment;
     // Festival may follow any circuit lighting state in the shared renderer.
     // Set its own sky energy every frame instead of inheriting that state.
@@ -1252,6 +1294,7 @@ export class FestivalRenderer {
     release(() => this.water.dispose());
     release(() => this.markers.dispose());
     release(() => this.reflection.dispose());
+    release(() => this.debris.dispose());
     release(() => this.cars.dispose());
     release(() => this.trails.dispose());
     release(() => this.guidance.dispose());

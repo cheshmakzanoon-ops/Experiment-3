@@ -27,6 +27,7 @@ import { TrackTerrainSurface } from '../../simulation/offroad/course-terrain.ts'
 import { Track, trackPoint } from '../../simulation/track.ts';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MxDustMaterial } from './mx-dust-material.ts';
+import { MxTyreWake } from './mx-tyre-wake.ts';
 import { markItems } from '../attribute-ranges.ts';
 import { chainShaderHook, injectAfter, injectDeclarations } from '../studio/shader-hooks.ts';
 
@@ -263,6 +264,8 @@ export class Roost {
   private readonly bornOpacity = new Float32Array(ROOST_CAPACITY);
   private readonly dust = new Uint8Array(ROOST_CAPACITY);
   private readonly emission = new Float64Array(64 * 4);
+  /** Fractional fines carried by each loaded wheel between tread strikes. */
+  private readonly fines = new Float32Array(64 * 4);
   private readonly wasAirborne = new Uint8Array(64);
   private readonly lastEmitter = new Float32Array(128 * 3);
   private readonly lastMachine = new Uint16Array(128);
@@ -294,6 +297,7 @@ export class Roost {
   private readonly terrain: TrackTerrainSurface | null;
   private readonly motocross: boolean;
   private readonly windExposed: boolean;
+  private readonly wake: MxTyreWake | null;
   private cursor = 0;
   private collisionCursor = 0;
   enabled = true;
@@ -302,6 +306,7 @@ export class Roost {
     const surface = track ? Track.offroadOf(track) : null;
     this.terrain = surface instanceof TrackTerrainSurface ? surface : null;
     this.motocross = surface?.kind === 'motocross' || surface?.kind === 'supercross';
+    this.wake = this.motocross ? new MxTyreWake(ROOST_CAPACITY) : null;
     this.windExposed = this.motocross && !this.terrain?.course.spec.indoor;
     const g = new T.BufferGeometry();
     g.setAttribute(
@@ -414,12 +419,15 @@ export class Roost {
   ) {
     const i = this.cursor;
     this.cursor = (this.cursor + 1) % ROOST_CAPACITY;
+    this.wake?.release(i);
     const r = this.random;
     this.positions.set([x, y, z], i * 3);
     this.velocities.set([vx, vy, vz], i * 3);
     const tone = 0.85 + 0.3 * r.next();
     // Linear albedo: dry loam dust to wet clay.
-    const dry = dust ? [0.42, 0.35, 0.27] : [0.3, 0.23, 0.16],
+    const dry = this.motocross
+      ? dust ? [0.62, 0.417, 0.237] : [0.172, 0.086, 0.044]
+      : dust ? [0.42, 0.35, 0.27] : [0.3, 0.23, 0.16],
       mud = [0.075, 0.055, 0.038];
     for (let c = 0; c < 3; c++) this.colours[i * 3 + c] = (dry[c] + (mud[c] - dry[c]) * wet) * tone;
     this.maxLife[i] = this.life[i] = dust ? 1.2 + r.next() : 0.6 + 0.6 * r.next();
@@ -439,8 +447,8 @@ export class Roost {
     this.shapes[i * 2 + 1] = (i * 0.61803398875) % 1;
     this.bornSize[i] = this.sizes[i] = this.motocross
       ? dust
-        ? 0.34 + r.next() * 0.36
-        : 0.035 + r.next() * 0.065
+        ? 0.38 + r.next() * 0.42
+        : (0.026 + r.next() ** 1.45 * 0.062) * (1 + 0.19 * wet)
       : 1;
     this.bornOpacity[i] = this.opacity[i] = dust ? 0.24 * (1 - wet * 0.7) : 0.95;
     // Dry fines hang behind a pack as a visible trail (references 023/036/
@@ -448,8 +456,8 @@ export class Roost {
     // translucent and suppressed further by moisture. The first frame keeps
     // its faint birth; the update's fade-in carries it to bornOpacity.
     if (this.motocross && dust) {
-      this.bornOpacity[i] = 0.34 * (1 - wet * 0.8);
-      this.opacity[i] = this.bornOpacity[i] * 0.3;
+      this.bornOpacity[i] = 0.48 * (1 - wet * 0.87);
+      this.opacity[i] = this.bornOpacity[i] * 0.42;
     }
     if (this.motocross)
       this.maxLife[i] = this.life[i] = dust ? 2.1 + r.next() * 1.5 : 0.55 + r.next() * 0.5;
@@ -466,10 +474,16 @@ export class Roost {
   }
   private ageAppearance(i: number) {
     const remaining = clamp(this.life[i] / this.maxLife[i], 0, 1);
-    this.sizes[i] = this.bornSize[i] * (this.dust[i] ? 1 + (1 - remaining) * 5 : 1);
-    this.opacity[i] = this.dust[i]
-      ? this.bornOpacity[i] * remaining * Math.min(1, (1 - remaining) * 12 + 0.3)
-      : this.bornOpacity[i] * Math.min(1, remaining * 4);
+    if (this.dust[i]) {
+      // Rapid entrainment for the first few metres behind the wheel, then
+      // slower dilution. The oldest, broadest puffs are also the faintest.
+      const age = this.age[i], entrained = age / (age + 0.095);
+      this.sizes[i] = this.bornSize[i] * (1 + 1.24 * entrained + 3.02 * (1 - remaining));
+      this.opacity[i] = this.bornOpacity[i] * remaining * Math.min(1, age * 6.7 + 0.42);
+    } else {
+      this.sizes[i] = this.bornSize[i];
+      this.opacity[i] = this.bornOpacity[i] * Math.min(1, remaining * 4);
+    }
   }
   /** The course mesh can supply the actual face at the time displayed.
    * Intersect the world vertical through the contact with that face. The
@@ -650,13 +664,21 @@ export class Roost {
     const along = velocity.dot(forward), across = clamp(velocity.dot(side), -12, 12);
     // Older/sparse frames without radius still carry a rear wheel-slip estimate.
     const mismatch = radius > 0 ? treadSpeed - along : rear ? Math.abs(frame[p + W.SLIP]) * speed : 0;
-    const drive = rear ? clamp(mismatch - 0.6, 0, 24) : 0;
+    // A biting tyre can eject clods under power even when its deep lugs
+    // hold the slip speed down. Use the actual drawbar force and support,
+    // so freewheeling, unloaded or sparse recordings invent no extra dirt.
+    const force = frame[p + W.FX];
+    const traction = Number.isFinite(force)
+      ? clamp(force / Math.max(120, frame[p + W.LOAD]) - 0.14, 0, 0.92)
+      : 0;
+    const bite = traction * clamp((speed - 2) / 9, 0, 1);
+    const drive = rear ? clamp(Math.max(mismatch - 0.6, 3.6 * bite), 0, 24) : 0;
     const plough = clamp(-mismatch - 0.8, 0, 22);
     const scrub = clamp(Math.abs(across) - 0.55, 0, 10);
     const shear = clamp((drive + 0.63 * plough + 0.7 * scrub) / 3, 0, 1.5);
     const pressure = clamp(frame[p + W.LOAD] / 650, 0.15, 1.4);
     const rate = pressure * this.density * (shear * (48 + 5 * speed) +
-      (1 - wet) * speed * (rear ? 1.32 : 0.4));
+      (1 - wet) * speed * (rear ? 1.92 : 0.53));
     const carry = this.emission[slot], quota = rate * step;
     const births = Math.floor(carry + quota);
     this.emission[slot] = carry + quota - births;
@@ -666,25 +688,40 @@ export class Roost {
     // A seek, remount or replacement rider cannot lay a bridge of particles.
     const contiguous = this.lastMachine[end] === machine &&
       dx * dx + dy * dy + dz * dz <= (0.35 + 1.8 * speed * step) ** 2;
+    // Stratify fines along the travelled path. Independent coin flips gave
+    // dry tyres alternating solid-only patches and detached smoke rings.
+    // A coarse or damp rut still throws proportionally more heavy fragments.
+    if (!contiguous) this.fines[slot] = 0;
+    const fineFraction = shear < 0.12 ? 1 : (1 - wet) * (0.46 + 0.13 * Math.min(1, scrub));
     const rng = this.random;
     for (let b = 0; b < Math.min(40, births); b++) {
       const t = contiguous ? clamp((b + 1 - carry) / quota, 0, 1) : 1;
-      const dust = shear < 0.12 || rng.next() < (1 - wet) * (0.31 + 0.14 * Math.min(1, scrub));
-      const sweep = across * (dust ? 0.18 : 0.48) + (rng.next() - 0.5) * (1.2 + 0.13 * plough);
-      const fling = (0.09 * along + 0.28 * plough - 0.85 * drive) * (0.7 + 0.5 * rng.next());
-      const lift = (dust ? 0.48 + shear * 0.7 : 1.2 + 0.23 * drive + 0.08 * plough + 0.16 * scrub) *
-        (0.7 + 0.65 * rng.next());
+      const fine = this.fines[slot] + fineFraction;
+      const dust = fine >= 1;
+      this.fines[slot] = fine - Number(dust);
+      const sweep = across * (dust ? 0.18 : 0.48) + (rng.next() - 0.5) *
+        (1.2 + 0.13 * plough + (dust ? 0.035 : 0.18) * drive);
+      // The centre lugs tear straight back. Outside rows peel a fan off
+      // the edge of the footprint. Dry fines lose the tread's velocity to
+      // air faster than the heavy chips, which follow ballistic arcs.
+      const fling = (0.09 * along + 0.28 * plough - (dust ? 0.36 : 0.85) * drive) *
+        (0.7 + 0.5 * rng.next());
+      const lift = (dust ? 0.65 + shear * 0.95 : 1.28 + 0.29 * drive + 0.08 * plough + 0.16 * scrub) *
+        (0.63 + 0.78 * rng.next());
       const particle = this.spawn(
         x - (1 - t) * dx, y - (1 - t) * dy + 0.045, z - (1 - t) * dz,
         forward.x * fling + side.x * sweep + normal.x * lift,
         forward.y * fling + side.y * sweep + normal.y * lift,
         forward.z * fling + side.z * sweep + normal.z * lift, wet, dust,
       );
+      if (dust) this.wake!.entrain(particle, side, rear, speed, drive, sweep, wet,
+        this.shapes[2 * particle + 1]);
       // Births are distributed along the swept patch. Integrate the rest
       // of their own sub-frame interval before the camera sees the cloud.
       const age = (1 - t) * step;
       if (age > 0) {
         this.fly(particle, this.birthStep.set(age, dust), windX, windZ);
+        if (dust) this.wake!.move(particle, age, this.positions, this.groundNormal);
         this.age[particle] = this.groundAge[particle] = age;
         this.life[particle] -= age;
         this.ageAppearance(particle);
@@ -806,6 +843,7 @@ export class Roost {
       if (!this.settled[i]) {
         if (this.motocross) {
           this.fly(i, this.dust[i] ? this.dustStep : this.clodStep, windX, windZ);
+          if (this.dust[i]) this.wake!.move(i, this.age[i], this.positions, this.groundNormal);
         } else {
           const drag = Math.exp(-this.drag[i] * step);
           const couple = this.dust[i] ? 0.65 * (1 - drag) : 0;
@@ -979,19 +1017,26 @@ export class Roost {
           this.pendingImpact[id] &= ~impactBit;
           const impact = this.impactSpeed[id];
           const count = loose && impact > 1.2 ? Math.round((4 + impact * 1.5) * this.density) : 0;
+          const tangent = patch?.forward ?? this.back;
+          const normal = this.contactNormal;
+          const side = this.side.crossVectors(normal, tangent);
           for (let b = 0; b < count; b++) {
             const angle = r.next() * Math.PI * 2,
               outward = 0.7 + r.next() * impact * 0.45;
-            this.spawn(
-              x,
-              y,
-              z,
-              Math.cos(angle) * outward,
-              0.4 + r.next() * impact * 0.23,
-              Math.sin(angle) * outward,
-              wet,
-              wet < 0.6 && b % 3 !== 0,
+            // A compressed tyre squeezes soil sideways. Resolve that
+            // impulse in the wheel's own landing plane, including banking.
+            const sweep = Math.cos(angle) * outward * 1.34;
+            const lift = 0.46 + r.next() * impact * 0.26;
+            const along = Math.sin(angle) * outward * 0.69 - 0.04 * speed;
+            const dust = wet < 0.6 && b % 3 !== 0;
+            const particle = this.spawn(
+              x, y, z,
+              side.x * sweep + tangent.x * along + normal.x * lift,
+              side.y * sweep + tangent.y * along + normal.y * lift,
+              side.z * sweep + tangent.z * along + normal.z * lift, wet, dust,
             );
+            if (dust) this.wake!.entrain(particle, side, wheel === 2, speed, 0, sweep, wet,
+              this.shapes[2 * particle + 1]);
           }
         }
         if (this.motocross && bike) {
@@ -1048,6 +1093,7 @@ export class Roost {
     this.life.fill(0);
     for (let i = 0; i < ROOST_CAPACITY; i++) this.positions[i * 3 + 1] = -1e4;
     this.emission.fill(0);
+    this.fines.fill(0);
     this.lastMachine.fill(0);
     this.opacity.fill(0);
     this.wasAirborne.fill(0);

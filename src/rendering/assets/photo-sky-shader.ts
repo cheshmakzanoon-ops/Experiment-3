@@ -32,6 +32,7 @@ uniform float photoWeight;
 uniform float photoAmount;
 uniform float photoCaptureClamp;
 uniform float photoCaptureSaturation;
+uniform vec4 photoHorizon;
 `;
 export const PHOTO_SKY_SAMPLE = `
 vec3 photoSkyDecode(vec4 base, float gain, vec4 photo) {
@@ -53,6 +54,23 @@ vec3 photoSkySample(sampler2D base, sampler2D gain, vec4 photo, vec3 direction) 
   if (abs(ay) < abs(dy.x)) dy.x = ay;
   vec2 uv = vec2(u, v);
   vec3 radiance = photoSkyDecode(textureGrad(base, uv, dx, dy), textureGrad(gain, uv, dx, dy).r, photo);
+  // Where the open world supplies its own skyline, extend the colour of
+  // unobstructed air down to the measured horizon. A constant-width sample
+  // keeps this gradient in sky coordinates while the driver crests a hill.
+  // Retain bright cloud edges and the low photographed sun in the blend.
+  if (photoHorizon.w > 0.) {
+    float top = photo.w + photoHorizon.w;
+    if (elevation >= top) return radiance * photo.z;
+    float lod = log2(float(textureSize(base, 0).x) / 192.);
+    vec2 h = vec2(u, .5 - (photo.w + 1.84*DEGREE)/PI);
+    vec3 air = photoSkyDecode(textureLod(base,h,lod),textureLod(gain,h,lod-1.).r,photo);
+    float gradient = smoothstep(-1.3*DEGREE,top,elevation);
+    vec3 low = mix(air*photo.z, photoHorizon.rgb, .62*(1.-gradient));
+    float bright = smoothstep(1.14,1.78,length(radiance)/max(length(air),.00001));
+    float light = bright*smoothstep(photo.w-DEGREE,photo.w+.39*DEGREE,elevation);
+    float sky = smoothstep(photo.w-.76*DEGREE,top,elevation);
+    return mix(low,radiance*photo.z,mix(sky,1.,light));
+  }
   // Under the skyline (photo.w) the photographer's land is replaced by the
   // sky just above it, blurred across azimuth: a haze band the venue's own
   // terrain and aerial perspective stand in front of.
@@ -86,6 +104,7 @@ export interface PhotoSkyUniforms {
   photoAmount: { value: number };
   photoCaptureClamp: { value: number };
   photoCaptureSaturation: { value: number };
+  photoHorizon: { value: T.Vector4 };
 }
 export const PHOTO_SKY_UNIFORM_NAMES = Object.freeze([
   'photoBaseA',
@@ -98,6 +117,7 @@ export const PHOTO_SKY_UNIFORM_NAMES = Object.freeze([
   'photoAmount',
   'photoCaptureClamp',
   'photoCaptureSaturation',
+  'photoHorizon',
 ] as const);
 /** Unbound: the procedural sky only. */
 export function createPhotoSkyUniforms(): PhotoSkyUniforms {
@@ -112,5 +132,6 @@ export function createPhotoSkyUniforms(): PhotoSkyUniforms {
     photoAmount: { value: 0 },
     photoCaptureClamp: { value: 65504 },
     photoCaptureSaturation: { value: 1 },
+    photoHorizon: { value: new T.Vector4(0, 0, 0, 0) },
   };
 }

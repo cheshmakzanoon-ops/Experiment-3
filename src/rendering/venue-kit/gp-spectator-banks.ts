@@ -162,9 +162,7 @@ export function buildGpSpectatorBank(
   );
   fans.add(cluster.root);
   clusters.push(cluster);
-  const flags = buildCrowdFlags(peopleMatrices, seed, crowdFlagMaterial(true), true, [
-    cluster.levels[0],
-  ]);
+  const flags = buildCrowdFlags(peopleMatrices, seed, crowdFlagMaterial(true), true, [cluster]);
   if (flags) fans.add(flags);
   // Low crowd rail along the front aisle. Metal posts and spans in one draw.
   const bars: T.Matrix4[] = [],

@@ -224,6 +224,7 @@ const rendererOwners = [
   'water',
   'markers',
   'reflection',
+  'debris',
   'cars',
   'trails',
   'guidance',

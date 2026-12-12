@@ -1,4 +1,6 @@
 import * as T from 'three';
+import { REAR_SURFACES, wingSurfacePoint } from './car-architecture.ts';
+import { camberRearFlap, rearFlapRise, rearFlapSetback } from './formula-aero-trim.ts';
 import { clamp } from '../core/math.ts';
 import { mergeStatic, mesh, rod } from './geometry.ts';
 import { sculptedLoft, type BodySection } from './bodywork.ts';
@@ -81,16 +83,29 @@ export class FormulaRearFlap {
   /** Fixed hydraulic cover and two flap-side pickup ears share the existing
    * carbon and alloy batches. The telescoping rod stays independent. */
   buildDrive(wing: T.Group, carbon: T.Material, alloy: T.Material, detail: 'high' | 'mid' | 'far') {
+    camberRearFlap(this.skin);
     mesh(wing, sculptedLoft(DRIVE_COVER, 0, 0.32, [], detail === 'high' ? 'mid' : 'far'), carbon);
     if (detail === 'far') return;
     const segments = detail === 'high' ? 12 : 8;
     for (const x of [-0.009, 0.009]) {
+      const [z, y] = wingSurfacePoint(REAR_SURFACES[1], x, 0.25, 1);
       rod(
         this.skin,
         carbon,
-        new T.Vector3(x, 0.589, -2.106),
+        new T.Vector3(x, y + rearFlapRise(x, z) - 0.004, z - rearFlapSetback(x, z)),
         new T.Vector3(x, FLAP_PIN.y, FLAP_PIN.z),
         0.0056,
+      );
+    }
+    // Moving side ears seat the unloaded tips on the stationary journals.
+    for (const x of [-0.813, 0.813]) {
+      const [z, y] = wingSurfacePoint(REAR_SURFACES[1], x, 0.84, -1);
+      rod(
+        this.skin,
+        carbon,
+        new T.Vector3(x, HINGE_Y, HINGE_Z),
+        new T.Vector3(x, y + rearFlapRise(x, z) + 0.003, z),
+        0.0085,
       );
     }
     const pin = new T.CylinderGeometry(0.0055, 0.0055, 0.033, segments);

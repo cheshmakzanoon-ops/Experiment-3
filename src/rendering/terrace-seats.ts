@@ -1,11 +1,12 @@
 import * as T from 'three';
 
-/** The outdoor seat-to-seat handoff is ranked by the phase baked into each
+/** The grandstand seat-to-seat handoff is ranked by the phase baked into each
  * fan. Store the two expensive sculpts in descending rank and the distant
  * sculpts in ascending rank. Three can then issue a prefix of the very same
  * seats, including their original pose, garment, phase and skin. */
-export class MxTerraceSeats {
+export class TerraceSeats {
   private readonly ranks: Float32Array;
+  private readonly rankBySeat: Uint32Array;
 
   constructor(levels: readonly T.InstancedMesh[]) {
     const source = levels[0];
@@ -15,6 +16,8 @@ export class MxTerraceSeats {
     const ids = Array.from({ length: phase.count }, (_, i) => i)
       .sort((a, b) => phase.getX(a) - phase.getX(b));
     this.ranks = Float32Array.from(ids, id => Math.min(0.9999999, phase.getX(id) / (2 * Math.PI)));
+    this.rankBySeat = new Uint32Array(ids.length);
+    ids.forEach((id, i) => (this.rankBySeat[id] = i));
     const transforms = source.instanceMatrix, tints = source.instanceColor!;
     for (const first of [0, 2]) {
       const order = first === 0 ? [...ids].reverse() : ids;
@@ -31,6 +34,12 @@ export class MxTerraceSeats {
         for (let i = 0; i < attributes.length; i++) mesh.geometry.setAttribute(attributes[i], sorted[2 + i]);
       }
     }
+  }
+
+  /** Matrix, garment and gesture indices all follow this permutation. */
+  index(level: number, seat: number) {
+    const rank = this.rankBySeat[seat];
+    return level < 2 ? this.rankBySeat.length - 1 - rank : rank;
   }
 
   count(level: number, range: T.Vector2) {

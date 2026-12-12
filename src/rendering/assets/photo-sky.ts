@@ -46,6 +46,7 @@ interface Entry {
 
 /** Procedural sky only, no texture left on the samplers. */
 function unbind(u: PhotoSkyUniforms) {
+  u.photoHorizon?.value.set(0, 0, 0, 0);
   u.photoAmount.value = 0;
   u.photoWeight.value = 0;
   u.photoBaseA.value = u.photoGainA.value = u.photoBaseB.value = u.photoGainB.value = null;
@@ -86,6 +87,9 @@ export class PhotoSky implements PhotoSkyBinding {
   constructor(
     public palette: SkyPalette,
     private readonly balanceCaptures = false,
+    /** Degrees of elevation occupied by the venue's own horizon geometry.
+     * The default preserves every existing sky's individual horizon cut. */
+    private readonly minimumSkyline = -90,
   ) {}
 
   /** Free an entry's textures and unbind them from every dome first. */
@@ -260,7 +264,11 @@ export class PhotoSky implements PhotoSkyBinding {
       sun = skyLightDirection(mode),
       gain = (id: string) => stops.find((s) => s.id === id)?.gain ?? 1,
       skyline = (entry: Entry) =>
-        ((stops.find((s) => s.id === entry.id)?.skyline ?? entry.info.skyline ?? 0) * Math.PI) /
+        (Math.max(
+          this.minimumSkyline,
+          stops.find((s) => s.id === entry.id)?.skyline ?? entry.info.skyline ?? 0,
+        ) *
+          Math.PI) /
         180;
     u.photoBaseA!.value = a.textures.base;
     u.photoGainA!.value = a.textures.gain;
@@ -279,6 +287,19 @@ export class PhotoSky implements PhotoSkyBinding {
       skyline(b),
     );
     u.photoWeight!.value = a === b ? 0 : blend.weight;
+    if (u.photoHorizon) {
+      const w = u.photoWeight!.value;
+      const lo = a.info.horizonMean,
+        hi = b.info.horizonMean;
+      const k = (1 - w) * u.photoA!.value.z,
+        l = w * u.photoB!.value.z;
+      u.photoHorizon.value.set(
+        lo[0] * k + hi[0] * l,
+        lo[1] * k + hi[1] * l,
+        lo[2] * k + hi[2] * l,
+        this.minimumSkyline > 0 ? (4.7 * Math.PI) / 180 : 0,
+      );
+    }
     u.photoAmount!.value = 1;
     u.photoCaptureClamp!.value = PHOTO_CAPTURE_CLAMP * scale * Math.max(gain(a.id), gain(b.id));
     if (u.photoCaptureSaturation)
@@ -307,8 +328,25 @@ export class PhotoSky implements PhotoSkyBinding {
         number,
         number,
       ];
+    const antiSun = mix((i) => i.horizonAntiSun);
+    if (this.minimumSkyline > 0 && mode === 'day') {
+      // The clear coastal HDRI includes a sunlit ochre mountain on the
+      // anti-solar horizon. Where the regional terrain replaces that land,
+      // use the air above it for extinction. Preserve overcast, night and
+      // golden-hour palettes, and the normal horizon of enclosed venues.
+      const land = Math.min(
+        1,
+        Math.max(0, (3 * (antiSun[0] - antiSun[2])) / Math.max(0.00001, antiSun[0])),
+      );
+      if (land > 0) {
+        const atmosphere = mix((i) => i.domeMean);
+        const horizon = mix((i) => i.horizonMean);
+        for (let c = 0; c < 3; c++)
+          antiSun[c] += land * 0.88 * (0.36 * atmosphere[c] + 0.64 * horizon[c] - antiSun[c]);
+      }
+    }
     return {
-      antiSun: mix((i) => i.horizonAntiSun),
+      antiSun,
       sunSide: mix((i) => i.horizonSunSide),
       overcast: mix((i) => i.horizonMean),
     };

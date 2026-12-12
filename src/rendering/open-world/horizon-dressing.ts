@@ -1,13 +1,36 @@
 import * as T from 'three';
 import { hash01 } from '../../simulation/open-world/noise.ts';
-import type { Structure } from '../../simulation/open-world/placement.ts';
+import { frontageBays, type Structure } from '../../simulation/open-world/placement.ts';
 import { carvedGroundHeight } from '../../simulation/open-world/ground-height.ts';
 import type { OpenWorld } from '../../simulation/open-world/world.ts';
 import { trackPoint } from '../../simulation/track.ts';
 import type { QualityPreset } from '../options.ts';
 import { installMeadowMotion, MeadowFloor } from './meadow-floor.ts';
+import { studioUniforms } from '../studio/studio-frame.ts';
+import { CoastalSloops, sailingCourses } from './coastal-sloops.ts';
+import { CoastalFlight, gullRoutes } from './coastal-flight.ts';
+import { Waysides } from './waysides.ts';
+import { outerRange } from './outer-range.ts';
 import { guidePostPlan, GuidePosts } from './guide-posts.ts';
-import { portTerraces, terraceParasol } from './port-terraces.ts';
+import {
+  portTerraces,
+  coffeeService,
+  terraceChair,
+  terraceParasol,
+  type Terrace,
+} from './port-terraces.ts';
+import { portGardens, portFlowers, galleryRail, type PortGarden } from './port-gardens.ts';
+import { courtFootprints, courtGeometry, courtShade } from './port-contacts.ts';
+import { portLifePlan } from './port-life-plan.ts';
+import { PortLife } from './port-life.ts';
+import {
+  lintelType,
+  portReturns,
+  shopCanopy,
+  shopTints,
+  windowArch,
+  type PortReturn,
+} from './port-canopies.ts';
 import type { TerrainStreamer } from './terrain.ts';
 import { bindHarbourCloth, harbourPennant } from './harbour-pennants.ts';
 import { TrackGrass, type GrassClump } from '../vegetation/grass.ts';
@@ -53,13 +76,16 @@ class GeometryBatch {
       let u = uvs?.getX(i) ?? 0,
         v = uvs?.getY(i) ?? 0;
       if (tile !== undefined) {
-        // Frontage panels occupy the upper 384 rows. Sixteen narrow blade
-        // signs share the bottom strip, all inside the original 1024x512 atlas.
-        const blade = tile >= SHOP_NAMES.length;
-        const x = blade ? (tile - SHOP_NAMES.length) * 64 : (tile % 4) * 256;
-        const y = blade ? 384 : Math.floor(tile / 4) * 96;
-        u = (x + 2 + u * ((blade ? 64 : 256) - 4)) / 1024;
-        v = 1 - (y + 2 + (1 - v) * ((blade ? 128 : 96) - 4)) / 512;
+        // Three different aspect ratios share the 1024×512 atlas. Leave
+        // two pixels of colour bleed around each rectangle for filtering.
+        const plaque = tile >= 32,
+          blade = tile >= 16 && !plaque;
+        const width = plaque ? 128 : blade ? 64 : 256;
+        const height = plaque ? 64 : blade ? 128 : 80;
+        const x = (tile % (1024 / width)) * width;
+        const y = plaque ? 448 : blade ? 320 : Math.floor(tile / 4) * 80;
+        u = (x + 2 + u * (width - 4)) / 1024;
+        v = 1 - (y + 2 + (1 - v) * (height - 4)) / 512;
       }
       this.uv.push(u, v);
       this.color.push(
@@ -132,7 +158,7 @@ const SHOP_LIGHT_COLORS = [
 
 /** One small atlas, authored at runtime: no individual sign textures and no
  * remote image dependency. The fallback allows geometry inspection in Node. */
-function signAtlas() {
+function signAtlas(streets: readonly { name: string }[]) {
   if (typeof document === 'undefined') {
     const t = new T.DataTexture(new Uint8Array([52, 82, 88, 255]), 1, 1);
     t.needsUpdate = true;
@@ -153,35 +179,45 @@ function signAtlas() {
     '#e4ded0',
     '#274f60',
   ];
-  ctx.save();
-  ctx.scale(1, 0.75);
   SHOP_NAMES.forEach(([name, sub], i) => {
     const x = (i % 4) * 256,
-      y = Math.floor(i / 4) * 128;
+      y = Math.floor(i / 4) * 80;
     const pale = i % 8 === 1 || i % 8 === 6;
     ctx.fillStyle = colors[i % colors.length];
-    ctx.fillRect(x, y, 256, 128);
+    ctx.fillRect(x, y, 256, 80);
     ctx.strokeStyle = pale ? '#4d655b' : '#dccca7';
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(x + 7, y + 9, 242, 110);
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 5, y + 6, 246, 68);
     ctx.fillStyle = pale ? '#1e3937' : '#f5efdc';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    let font = 25;
-    do {
-      ctx.font = `700 ${font--}px sans-serif`;
-    } while (ctx.measureText(name).width > 231 && font > 10);
-    ctx.fillText(name, x + 128, y + 51);
-    ctx.globalAlpha = 0.83;
-    ctx.font = '500 10px sans-serif';
-    ctx.fillText(sub, x + 128, y + 83);
-    ctx.globalAlpha = 1;
-    ctx.fillRect(x + 107, y + 100, 42, 2);
+    // Anamorphic layout: the painted board is much wider than its tile.
+    ctx.save();
+    ctx.translate(x + 128, y);
+    ctx.scale(0.38, 1);
+    ctx.font =
+      i % 3 === 0
+        ? 'bold 40px serif'
+        : i % 3 === 1
+          ? 'italic bold 40px serif'
+          : 'bold 34px sans-serif';
+    ctx.fillText(name, 0, 33, 490);
+    ctx.font = '600 12px sans-serif';
+    ctx.fillText(sub, 0, 60, 410);
+    for (const sign of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(sign * 271, 39, 12, 0, Math.PI * 2);
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(sign * 271, 39, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   });
-  ctx.restore();
   SHOP_BLADES.forEach((word, i) => {
     const x = i * 64,
-      y = 384;
+      y = 320;
     ctx.fillStyle = colors[i % colors.length];
     ctx.fillRect(x, y, 64, 128);
     ctx.strokeStyle = ctx.fillStyle = i % 8 === 1 || i % 8 === 6 ? '#233e39' : '#fff1c9';
@@ -193,6 +229,24 @@ function signAtlas() {
     for (let j = 0; j < word.length; j++)
       ctx.fillText(word[j], x + 32, y + 15 + (j + 0.5) * spacing);
     ctx.fillRect(x + 24, y + 111, 16, 2);
+  });
+  streets.forEach(({ name }, i) => {
+    const x = i * 128;
+    ctx.fillStyle = '#123f57';
+    ctx.fillRect(x, 448, 128, 64);
+    ctx.strokeStyle = ctx.fillStyle = '#f6efdd';
+    ctx.lineWidth = 1.65;
+    ctx.strokeRect(x + 5, 453, 118, 54);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillText('PORT ILSE', x + 64, 465);
+    ctx.font = 'bold 24px serif';
+    ctx.fillText(name.toUpperCase(), x + 64, 488, 105);
+    for (const dx of [11, 114]) {
+      ctx.fillStyle = '#b5aa8b';
+      ctx.fillRect(x + dx, 462, 3, 4);
+    }
   });
   const texture = new T.CanvasTexture(canvas);
   texture.name = 'Original Solvane commercial sign atlas';
@@ -267,12 +321,19 @@ export class HorizonDressing {
     meadowPlanMs: 0,
     planters: 0,
     terraceTables: 0,
+    streetPlaques: 0,
+    canopies: 0,
+    galleries: 0,
+    courtyardGardens: 0,
     boats: 0,
     lanterns: 0,
   };
-  private readonly atlas = signAtlas();
+  private readonly atlas: T.Texture;
   private readonly materials: Record<BatchKind, T.MeshStandardMaterial>;
-  private readonly clothDepth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, side: T.DoubleSide });
+  private readonly clothDepth = new T.MeshDepthMaterial({
+    depthPacking: T.RGBADepthPacking,
+    side: T.DoubleSide,
+  });
   private readonly clothDistance = new T.MeshDistanceMaterial({ side: T.DoubleSide });
   private batchScope = '';
   private authoredBoats = false;
@@ -303,6 +364,13 @@ export class HorizonDressing {
   });
   private readonly groundCover?: MeadowFloor;
   private readonly guides: GuidePosts;
+  private readonly gulls?: CoastalFlight;
+  private readonly sloops?: CoastalSloops;
+  private readonly waysides?: Waysides;
+  private readonly watershed?: ReturnType<typeof outerRange>;
+  private readonly residents: PortLife;
+  private readonly court = courtShade();
+  private readonly gardens: PortGarden[];
   private readonly meadowRange = { value: 110 };
   private readonly clumps: GrassClump[] = [];
   private photoGrass: TrackGrass | null = null;
@@ -320,8 +388,14 @@ export class HorizonDressing {
     terrain?: TerrainStreamer,
   ) {
     this.root.name = 'Solvane Horizon reference art pass';
+    const port = portReturns(world, structures);
+    this.atlas = signAtlas(port.streets);
     this.materials = {
-      cloth: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, side: T.DoubleSide }),
+      cloth: new T.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.93,
+        side: T.DoubleSide,
+      }),
       stone: new T.MeshStandardMaterial({
         color: 0xffffff,
         vertexColors: true,
@@ -360,8 +434,30 @@ export class HorizonDressing {
     bindHarbourCloth(this.materials.cloth, true);
     bindHarbourCloth(this.clothDepth, false);
     bindHarbourCloth(this.clothDistance, false);
-    this.shopfronts();
-    this.terraces();
+    const arches = [windowArch(false), windowArch(true)];
+    this.shopfronts(arches);
+    const terraces = portTerraces(world, structures);
+    const people = portLifePlan(world, structures, terraces);
+    this.residents = new PortLife(people, terrain);
+    this.gardens = portGardens(world, structures, port.faces, terraces);
+    const flowers = portFlowers();
+    this.sideStreets(port.faces, flowers, arches);
+    for (const arch of arches) arch.dispose();
+    this.courtGardens(flowers);
+    flowers.dispose();
+    this.terraces(terraces, people);
+    const contacts = courtFootprints(terraces, this.gardens, port.faces, this.pocketPlants);
+    if (contacts.length) {
+      const geometry = courtGeometry(world.carver, contacts);
+      const contact = new T.Mesh(geometry, this.court);
+      contact.name = this.court.name;
+      contact.matrixAutoUpdate = false;
+      contact.userData.horizonDetailKind = 'contact';
+      this.stats.triangles += geometry.index!.count / 3;
+      this.staticMeshes.push(contact);
+      this.root.add(contact);
+    }
+    this.root.add(this.residents.root);
     this.harbourStrings();
     this.batchScope = 'legacy-boats ';
     this.coastalBoats();
@@ -393,6 +489,16 @@ export class HorizonDressing {
     this.guides = new GuidePosts(guidePostPlan(world, structures));
     this.root.add(this.guides.mesh);
     if (terrain) {
+      if (world.region.id === 'solvane') {
+        this.sloops = new CoastalSloops(sailingCourses(world));
+        this.root.add(this.sloops.root);
+        this.gulls = new CoastalFlight(gullRoutes(world));
+        this.root.add(this.gulls.mesh);
+        this.waysides = new Waysides(world, structures, terrain);
+        this.root.add(this.waysides.root);
+        this.watershed = outerRange(world);
+        this.root.add(this.watershed);
+      }
       this.groundCover = new MeadowFloor(world, structures, terrain);
       this.root.add(this.groundCover.mesh);
     }
@@ -450,7 +556,7 @@ export class HorizonDressing {
     this.batch(kind, a.x, a.z).add(this.primitives.cylinder, this.transform, color);
   }
 
-  private shopfronts() {
+  private shopfronts(arches: T.BufferGeometry[]) {
     const p = trackPoint();
     for (const s of this.structures) {
       if (s.kind !== 'shop' && s.kind !== 'block' && s.kind !== 'terminal') continue;
@@ -462,9 +568,32 @@ export class HorizonDressing {
         new T.Vector3(s.x + lx * c - lz * n, y, s.z + lx * n + lz * c);
       const frontage = Math.min(s.hx * 1.62, 9.2),
         front = side * (s.hz + 0.105);
-      const signY = s.base + 2.7,
+      const signY = s.base + 2.83,
         sign = at(0, signY, front);
       const yaw = -s.heading + (side < 0 ? Math.PI : 0);
+      const lintel = lintelType(s);
+      if (lintel >= 0) {
+        const bays = frontageBays(s.hx * 2);
+        for (let i = 0; i < bays; i++) {
+          const centre = at(
+            s.hx * (((i + 0.5) * 2) / bays - 1),
+            s.base + (1.84 * (s.height - 0.6)) / s.floors + 0.035,
+            side * s.hz,
+          );
+          this.part(
+            'stone',
+            arches[lintel],
+            centre.x,
+            centre.y,
+            centre.z,
+            2.145,
+            1,
+            1,
+            lintel === 1 ? 0xe0cdb2 : 0xcaad86,
+            yaw,
+          );
+        }
+      }
       this.part(
         'sign',
         this.primitives.plane,
@@ -472,7 +601,7 @@ export class HorizonDressing {
         sign.y,
         sign.z,
         frontage,
-        0.84,
+        0.63,
         1,
         0xffffff,
         yaw,
@@ -529,7 +658,7 @@ export class HorizonDressing {
       // the destination uses the same carved ground as the visible forecourt.
       const outward = new T.Vector3(-n * side, 0, c * side);
       const source = sign.clone().addScaledVector(outward, 0.015);
-      source.y += 0.3;
+      source.y += 0.17;
       const target = sign.clone().addScaledVector(outward, 4.8);
       target.y = carvedGroundHeight(this.world.carver, target.x, target.z) + 0.08;
       this.lightSockets.push({
@@ -539,23 +668,22 @@ export class HorizonDressing {
         kind: 'storefront',
         group: this.nextLightGroup++,
       });
-      // A shallow projecting canopy and its valance make the shopfront
-      // cast an actual shadow. Projection remains below 0.45 m.
-      const awning = at(0, s.base + 2.21, side * (s.hz + 0.22));
-      const shade = [0x2c514e, 0x7b493e, 0x53636a, 0x937b51][(s.style >>> 4) % 4];
-      this.box('stone', awning.x, awning.y, awning.z, frontage + 0.3, 0.1, 0.43, shade, -s.heading);
-      const valance = at(0, s.base + 2.1, side * (s.hz + 0.435));
+      // A timber backboard and copper drip edge sit above the doors.
+      // Leave the projecting fabric hood to the street furniture kit.
+      const backing = at(0, signY, side * (s.hz + 0.042));
       this.box(
         'stone',
-        valance.x,
-        valance.y,
-        valance.z,
-        frontage + 0.3,
-        0.16,
-        0.06,
-        shade,
+        backing.x,
+        backing.y,
+        backing.z,
+        frontage + 0.1,
+        0.72,
+        0.113,
+        0x433d34,
         -s.heading,
       );
+      const lip = at(0, signY + 0.34, side * (s.hz + 0.099));
+      this.box('metal', lip.x, lip.y, lip.z, frontage + 0.16, 0.048, 0.187, 0x766e5a, -s.heading);
       // Sill-side wall lamps and service boxes are all on the collision-
       // backed facade rather than placed in the usable road/shoulder.
       for (const sideX of [-1, 1]) {
@@ -636,10 +764,173 @@ export class HorizonDressing {
     }
   }
 
-  private terraces() {
+  private sideStreets(
+    faces: readonly PortReturn[],
+    flowers: T.BufferGeometry,
+    arches: T.BufferGeometry[],
+  ) {
+    const gallery = galleryRail();
+    const canvas = shopTints.map((colour, i) => shopCanopy(colour, i % 4 !== 3));
+    for (const { building: s, centre, yaw, bays, street, nearEnd, tint } of faces) {
+      const c = Math.cos(yaw),
+        n = Math.sin(yaw);
+      const at = (u: number, v: number, w: number) =>
+        new T.Vector3(centre.x + c * u + n * w, centre.y + v, centre.z - n * u + c * w);
+      const plaque = at(nearEnd * (s.hz - 1.15), 3.618, 0.044);
+      this.part(
+        'sign',
+        this.primitives.plane,
+        plaque.x,
+        plaque.y,
+        plaque.z,
+        1.43,
+        0.47,
+        1,
+        0xffffff,
+        yaw,
+        32 + street,
+      );
+      const casing = at(nearEnd * (s.hz - 1.15), 3.618, 0.016);
+      this.box('stone', casing.x, casing.y, casing.z, 1.49, 0.519, 0.049, 0xd8cdb3, yaw);
+      this.stats.streetPlaques++;
+      const span = (s.hz * 2) / bays;
+      const lintel = lintelType(s);
+      if ((s.style >>> 9) % 4 === 0) {
+        // Copper rainwater head and downpipe run outboard of the corner
+        // pier. Keep the lowest elbow behind the pavement line.
+        const u = -nearEnd * (s.hz - 0.167);
+        const top = at(u, s.height - 0.36, 0.163),
+          end = at(u, 0.22, 0.163);
+        end.y = carvedGroundHeight(this.world.carver, end.x, end.z) + 0.186;
+        this.beam('metal', end, top, 0.053, 0x63776c);
+        const drain = at(u, 0, 0.258);
+        drain.y = end.y - 0.185;
+        this.beam('metal', end, drain, 0.061, 0x483f36);
+        this.box('metal', top.x, top.y, top.z, 0.24, 0.291, 0.21, 0x75675b, yaw);
+        for (let k = 1; k < s.floors; k++) {
+          const collar = at(u, k * 3.2 + 0.331, 0.104);
+          this.box('metal', collar.x, collar.y, collar.z, 0.162, 0.062, 0.24, 0x6e695d, yaw);
+        }
+      }
+      for (let i = 0; i < bays; i++) {
+        const u = (i - (bays - 1) * 0.5) * span;
+        if (lintel >= 0) {
+          const head = at(u, (1.84 * (s.height - 0.6)) / s.floors + 0.035, 0);
+          this.part(
+            'stone',
+            arches[lintel],
+            head.x,
+            head.y,
+            head.z,
+            2.145,
+            1,
+            1,
+            lintel === 1 ? 0xe0cdb2 : 0xcaad86,
+            yaw,
+          );
+        }
+        // Keep the room over the street name clear, then stagger the
+        // flowering balconies without cutting through the open shutters.
+        if (s.floors > 1 && i !== (nearEnd === 1 ? bays - 1 : 0) && (s.style + i) % 3 !== 0) {
+          const floor = s.floors >= 3 && (i + s.style) % 2 ? 2 : 1;
+          const level = (floor * (s.height - 0.6)) / s.floors + 0.598;
+          const deck = at(u, level, 0.013);
+          const width = Math.min(2.68, span - 0.53);
+          this.part('stone', gallery, deck.x, deck.y, deck.z, width, 1, 0.812, 0xffffff, yaw);
+          this.stats.galleries++;
+          if ((i + s.style) % 5 === 1) {
+            const box = at(u, level + 0.706, 0.877);
+            this.box('stone', box.x, box.y, box.z, 1.19, 0.258, 0.245, 0x986247, yaw);
+            for (const offset of [-0.31, 0.26]) {
+              const flower = at(u + offset, level + 0.802, 0.865);
+              this.part(
+                'stone',
+                flowers,
+                flower.x,
+                flower.y,
+                flower.z,
+                0.88,
+                0.98,
+                0.61,
+                0xffffff,
+                yaw,
+              );
+            }
+          }
+        }
+        if ((s.style >>> 12) % 7 === 0 || ((s.style >>> 7) % 3 === 0 && i % 2)) continue;
+        const bay = at(u, 3.055, 0.012);
+        this.part('cloth', canvas[tint], bay.x, bay.y, bay.z, span - 0.204, 1, 1.13, 0xffffff, yaw);
+        const bar = at(u, 2.797, 1.112);
+        this.box('metal', bar.x, bar.y, bar.z, span - 0.173, 0.036, 0.037, 0x4e524e, yaw);
+        this.stats.canopies++;
+      }
+    }
+    gallery.dispose();
+    for (const g of canvas) g.dispose();
+  }
+
+  private courtGardens(flowers: T.BufferGeometry) {
+    for (const { x, y, z, yaw, seed } of this.gardens) {
+      const c = Math.cos(yaw),
+        n = Math.sin(yaw);
+      const part = (
+        u: number,
+        v: number,
+        w: number,
+        width: number,
+        height: number,
+        depth: number,
+        tint: number,
+      ) =>
+        this.box(
+          'stone',
+          x + c * u + n * w,
+          y + v,
+          z - n * u + c * w,
+          width,
+          height,
+          depth,
+          tint,
+          yaw,
+        );
+      const pale = seed > 0.5 ? 0xbab099 : 0xaba494;
+      // Low limestone planter with a timber bench facing the café.
+      part(0, 0.108, 0, 3.13, 0.46, 1.39, pale);
+      part(0, 0.346, 0, 3.25, 0.122, 1.49, 0xd6c8ae);
+      part(0, 0.403, 0, 2.98, 0.031, 1.21, 0x4d392b);
+      for (const side of [-1, 1]) {
+        part(side * 0.818, 0.165, -0.957, 0.064, 0.516, 0.424, 0x344039);
+        part(side * 0.818, 0.622, -0.752, 0.056, 0.615, 0.057, 0x3d4741);
+        part(0, 0.463, -0.967 + side * 0.107, 2.01, 0.065, 0.197, 0x9d7451);
+        part(0, 0.78 + side * 0.087, -0.796, 2.01, 0.11, 0.052, 0xb4895d);
+        for (let i = 0; i < 2; i++) {
+          const u = side * (0.573 + 0.617 * i);
+          const v = (seed - 0.5) * 0.44 * side;
+          this.part(
+            'stone',
+            flowers,
+            x + c * u + n * v,
+            y + 0.412,
+            z - n * u + c * v,
+            1.14,
+            1.16,
+            1.26,
+            0xffffff,
+            yaw + side * i,
+          );
+        }
+      }
+      this.stats.courtyardGardens++;
+    }
+  }
+
+  private terraces(tables: readonly Terrace[], people: ReturnType<typeof portLifePlan>) {
+    const cup = coffeeService();
     const canvas = terraceParasol();
     const iron = 0x454e4c;
-    for (const { x, y, z, yaw, shade } of portTerraces(this.world, this.structures)) {
+    for (const table of tables) {
+      const { x, y, z, yaw, shade } = table;
       this.stats.terraceTables++;
       // The decorative furniture shares the shop batches and their range
       // limits. Caps and chairs retain their silhouette in the sun pass.
@@ -653,9 +944,24 @@ export class HorizonDressing {
       // A shallow rain cap forms the ventilating gap at the crown.
       pole(2.897, 0.31, 0.102, 0xe5d6ac);
       for (const side of [-1, 1]) {
-        const angle = yaw + side * 0.12 + (side > 0 ? Math.PI : 0);
+        const chair = terraceChair(table, side);
+        const angle = chair.yaw - Math.PI;
         const c = Math.cos(angle),
           s = Math.sin(angle);
+        if (people.some((p) => p.kind === 'guest' && p.x === chair.x && p.z === chair.z)) {
+          this.part(
+            'stone',
+            cup,
+            x + c * 0.292 + s * 0.134,
+            y + 0.804,
+            z - s * 0.292 + c * 0.134,
+            1,
+            1,
+            1,
+            0xffffff,
+            angle,
+          );
+        }
         const slat = (
           u: number,
           v: number,
@@ -667,9 +973,9 @@ export class HorizonDressing {
         ) =>
           this.box(
             'stone',
-            x + c * u + s * w,
+            chair.x + c * u + s * w,
             y + v,
-            z - s * u + c * w,
+            chair.z - s * u + c * w,
             width,
             height,
             depth,
@@ -677,13 +983,14 @@ export class HorizonDressing {
             angle,
           );
         for (const hand of [-1, 1]) {
-          slat(hand * 0.19, 0.201, 0.64, 0.042, 0.54, 0.044, iron);
-          slat(hand * 0.19, 0.41, 1.02, 0.042, 0.95, 0.044, iron);
-          slat(0, 0.467, 0.83 + hand * 0.106, 0.49, 0.047, 0.202, 0x936644);
-          slat(0, 0.77 + hand * 0.061, 1.02, 0.49, 0.107, 0.049, 0xac8058);
+          slat(hand * 0.19, 0.201, -0.19, 0.042, 0.54, 0.044, iron);
+          slat(hand * 0.19, 0.41, 0.19, 0.042, 0.95, 0.044, iron);
+          slat(0, 0.467, hand * 0.106, 0.49, 0.047, 0.202, 0x936644);
+          slat(0, 0.77 + hand * 0.061, 0.19, 0.49, 0.107, 0.049, 0xac8058);
         }
       }
     }
+    cup.dispose();
     canvas.dispose();
   }
 
@@ -736,9 +1043,9 @@ export class HorizonDressing {
               });
             }
           } else if (k > 0 && k < 20) {
-            const spacing = 2 * half / 20;
+            const spacing = (2 * half) / 20;
             const riseAt = (station: number) =>
-              (p.y + 9.2 - 1.15 * Math.sin(station * Math.PI / 20) - y) * 0.32 / spacing;
+              ((p.y + 9.2 - 1.15 * Math.sin((station * Math.PI) / 20) - y) * 0.32) / spacing;
             const triangle = harbourPennant(riseAt(k - 1), riseAt(k + 1));
             const colors = [0xd7c497, 0x3d7374, 0xad5c44, 0xd0d5c3];
             this.part(
@@ -944,6 +1251,7 @@ export class HorizonDressing {
    * high/ultra vegetation library is available; procedural blades remain a
    * complete, independently working fallback. The library owns textures. */
   usePhotoVegetation(library: VegetationLibrary) {
+    this.waysides?.setLibrary(library);
     const shrub = library.get(SPECIES.shrub);
     if (shrub && !this.photoPocket) {
       this.photoPocket = new PhotoForest(library);
@@ -958,6 +1266,25 @@ export class HorizonDressing {
         shadows: false,
         chunk: CHUNK,
       });
+      const rowan = library.get(SPECIES.rowan) ?? library.get(SPECIES.linden);
+      if (rowan) {
+        const courtyard: PhotoPlant[] = this.gardens.map((g) => ({
+          species: rowan.id,
+          x: g.x,
+          y: g.y + 0.32,
+          z: g.z,
+          scale: g.treeHeight / rowan.info.height,
+          spread: 0.87 + 0.32 * g.seed,
+          lean: (g.seed - 0.5) * 0.12,
+          yaw: g.yaw + g.seed * 5.26,
+          tint: [1.52, 1.78, 1.33],
+        }));
+        this.photoPocket.add(courtyard, {
+          label: 'Port Ilse courtyard rowans',
+          shadows: true,
+          chunk: 128,
+        });
+      }
       this.root.add(this.photoPocket.root);
     }
     const species = library.get(SPECIES.grass);
@@ -1022,7 +1349,15 @@ if (diffuseColor.a < 0.01) discard;`,
     this.stats.lanterns = positions.length / 3;
   }
 
-  update(time: number, night: number, camera: T.Camera, preset: QualityPreset, density = 1) {
+  update(
+    time: number,
+    night: number,
+    camera: T.Camera,
+    preset: QualityPreset,
+    density = 1,
+    car: T.Vector3 | null = null,
+    reducedMotion = false,
+  ) {
     this.lanternTime.value = time;
     this.materials.sign.emissiveIntensity = 0.015 + night * 0.78;
     this.materials.bulb.emissiveIntensity = 0.04 + night * 4.5;
@@ -1032,7 +1367,18 @@ if (diffuseColor.a < 0.01) discard;`,
     }
     camera.getWorldPosition(this.eye);
     this.groundCover?.update(this.eye, preset, density);
+    this.waysides?.update(this.eye, preset, density);
+    const wind = studioUniforms.studioWind.value;
+    this.sloops?.update(
+      this.eye,
+      reducedMotion ? 0 : time,
+      preset,
+      reducedMotion ? 0 : wind.x,
+      reducedMotion ? 0 : wind.y,
+    );
+    this.gulls?.update(this.eye, reducedMotion ? 0 : time, preset);
     this.guides?.update(this.eye, preset, night);
+    this.residents?.update(camera, preset, reducedMotion ? 0 : time, car);
     // Small storefront hardware has no silhouette value kilometres away.
     // Cull by chunk bounds as well as the camera frustum; the collision-
     // backed building shells and their skyline remain in Buildings.
@@ -1041,7 +1387,11 @@ if (diffuseColor.a < 0.01) discard;`,
     for (const mesh of this.staticMeshes) {
       const sphere = mesh.geometry.boundingSphere!;
       const reach =
-        mesh.userData.horizonDetailKind === 'sign' ? detailDistance * 1.18 : detailDistance;
+        mesh.userData.horizonDetailKind === 'contact'
+          ? 102
+          : mesh.userData.horizonDetailKind === 'sign'
+            ? detailDistance * 1.18
+            : detailDistance;
       mesh.visible =
         !(this.authoredBoats && mesh.userData.legacyBoat) &&
         this.eye.distanceTo(sphere.center) - sphere.radius < reach;
@@ -1068,6 +1418,13 @@ if (diffuseColor.a < 0.01) discard;`,
   dispose() {
     this.groundCover?.dispose();
     this.guides.dispose();
+    this.gulls?.dispose();
+    this.sloops?.dispose();
+    this.waysides?.dispose();
+    this.watershed?.geometry.dispose();
+    this.watershed?.material.dispose();
+    this.residents.dispose();
+    this.court.dispose();
     this.photoGrass?.dispose();
     this.photoGrass = null;
     this.photoPocket?.dispose();

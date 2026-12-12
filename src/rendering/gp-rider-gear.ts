@@ -120,8 +120,8 @@ const CUFF: readonly Section[] = [
 
 /** REF018/071: a blunt reinforced toe, thin nearly straight sole, and a raised
  * instep that enters the tapered shaft. These are authored metre dimensions,
- * not measurements from the photographs. Only the GP contact-pose kit uses
- * this profile; the other road boots retain their existing construction. */
+ * not measurements from the photographs. All articulated road kits use
+ * this profile with the same physical pedal and heel landmarks. */
 const GP_FOOT: readonly Section[] = [
   [-0.094, -0.013, 0.025, 0.036, 0.038],
   [-0.076, -0.017, 0.034, 0.041, 0.047],
@@ -132,7 +132,20 @@ const GP_FOOT: readonly Section[] = [
   [0.178, 0.003, 0.039, 0.022, 0.025],
   [0.198, 0.005, 0.025, 0.019, 0.019],
 ];
-const GP_CUFF: readonly Section[] = [...CUFF.slice(0, -1), [-0.014, -0.018, 0.033, 0.047, 0.034]];
+// Reinforced tibial guards sit over the leg. The last two stations
+// roll back into the shoe at the malleolus. Keep the opening inside
+// the forefoot even when the inner leg rolls across the peg.
+const GP_CUFF: readonly Section[] = [
+  [-.225, -.029, .049, .045, .06],
+  [-.209, -.029, .057, .055, .063],
+  [-.18, -.03, .054, .054, .06],
+  [-.153, -.029, .051, .052, .056],
+  [-.119, -.027, .045, .048, .049],
+  [-.088, -.024, .043, .048, .043],
+  [-.056, -.022, .041, .051, .041],
+  [-.034, -.02, .039, .044, .037],
+  [-.014, -.018, .029, .036, .028],
+];
 const GP_BOOT_ROUNDNESS = 0.72;
 
 export const GP_BOOT_ENVELOPE = Object.freeze({ width: 0.116, length: 0.3, height: 0.27 });
@@ -301,7 +314,12 @@ export function gpRacingBoot(
         'Moulded instep flex rib',
       );
     }
-    const seam = new T.CatmullRomCurve3([
+    const seam = new T.CatmullRomCurve3(contactPose ? [
+      new T.Vector3(-side * .057, -.207, -.032),
+      new T.Vector3(-side * .051, -.15, -.03),
+      new T.Vector3(-side * .043, -.085, -.024),
+      new T.Vector3(-side * .04, -.04, -.021),
+    ] : [
       new T.Vector3(-side * 0.039, -0.207, -0.035),
       new T.Vector3(-side * 0.044, -0.15, -0.035),
       new T.Vector3(-side * 0.038, -0.085, -0.03),

@@ -4,6 +4,7 @@ import manifest from './a33-spare-wheel-set.manifest.json' with { type: 'json' }
 import { detailDistance } from './view-detail.ts';
 
 export const A33 = Object.freeze(manifest);
+export const A33_TYRE_RADIUS = source.radius;
 export type A33Level = 0 | 1 | 2;
 export type A33State = keyof typeof source.states;
 export type A33Socket = keyof typeof source.sockets.front;
@@ -218,11 +219,12 @@ export class A33WheelBatches {
     car: T.Matrix4,
     level: A33Level,
     alignment?: T.Quaternion,
+    size = UNIT,
   ) {
     a33HalfWidth(wheel);
     this.rotation.setFromAxisAngle(Y, wheel % 2 === 0 ? Math.PI : 0);
     if (alignment) this.rotation.premultiply(alignment);
-    this.local.compose(center, this.rotation, UNIT);
+    this.local.compose(center, this.rotation, size);
     this.world.multiplyMatrices(car, this.local);
     this.put(wheel, this.world, level);
   }

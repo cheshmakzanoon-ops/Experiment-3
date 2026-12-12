@@ -2,7 +2,8 @@ import * as T from 'three';
 import { clamp } from '../../core/math.ts';
 import type { WingSheet } from './body-sheet.ts';
 import type { ClosedBodyModel } from './closed-body.ts';
-import type { Pt } from './loft.ts';
+import { pressing, type Pt } from './loft.ts';
+import { festivalRearZ } from './festival-rear.ts';
 import type { Detail } from './wheel.ts';
 
 /** Continuous moulding over the skin of the boot. The first and last rows
@@ -57,11 +58,43 @@ export function deckSpoiler(model: ClosedBodyModel, w: WingSheet, detail: Detail
   return g;
 }
 
+/** Race foil, resolved along the chord. Its nose, fixed mainplane and
+ * smaller flap share a watertight radiused section with a sharp trailing
+ * edge. Matching normals preserve the broad reflected stripe across a wing. */
+export function gtFoil(chord:number,span:number,detail:Detail,flap=false) {
+  const count=[20,12,6][detail];
+  const section=(x:number)=>{
+    const ring:T.Vector3[]=[];
+    const edge=(i:number,side:number)=>{
+      const t=(1-Math.cos(Math.PI*i/count))/2;
+      const depth=chord*5*(flap?0.11:0.12)*(0.2969*Math.sqrt(t)-0.126*t-0.3516*t*t+0.2843*t**3-0.1036*t**4);
+      const camber=4*(flap?0.009:0.044)*t*(1-t);
+      return new T.Vector3(x,camber+side*(depth+0.0008*t),-t*chord);
+    };
+    for(let i=0;i<=count;i++) ring.push(edge(i,1));
+    for(let i=count;i>0;i--) ring.push(edge(i,-1));
+    return ring;
+  };
+  const corners=Array.from({length:2*count+1},(_,i)=>i).filter(i=>i!==count&&i!==count+1);
+  return pressing([section(-span/2),section(span/2)],corners);
+}
+
 /** Cut and radius a laminate in side elevation. Local X is distance aft
  * of the wing leading edge. All positions stay in the detachable group. */
-function plate(outline: Pt[], thickness: number, detail: Detail) {
+function plate(outline: Pt[], thickness: number, detail: Detail, relief?:number) {
   const bevel = detail === 0 ? 0.0016 : 0;
   const shape = new T.Shape(outline.map(([aft, h]) => new T.Vector2(aft, h)));
+  if (relief && detail===0) {
+    const slot = new T.Path();
+    slot.moveTo(relief*0.48,-0.026);
+    slot.lineTo(relief*0.52,-0.018);
+    slot.lineTo(relief*0.85,-0.018);
+    slot.lineTo(relief*0.91,-0.027);
+    slot.lineTo(relief*0.85,-0.035);
+    slot.lineTo(relief*0.54,-0.035);
+    slot.closePath();
+    shape.holes.push(slot);
+  }
   return new T.ExtrudeGeometry(shape, {
     depth: thickness - bevel * 2,
     bevelEnabled: bevel > 0,
@@ -73,7 +106,7 @@ function plate(outline: Pt[], thickness: number, detail: Detail) {
     .rotateY(Math.PI / 2);
 }
 
-export function wingEndplate(w: WingSheet, detail: Detail) {
+export function wingEndplate(w: WingSheet, detail: Detail, race=false) {
   const c = w.chord,
     upper = w.flap ? 0.139 : 0.102,
     rear = (w.flap ? 1.38 : 1.15) * c;
@@ -94,6 +127,7 @@ export function wingEndplate(w: WingSheet, detail: Detail) {
     ],
     0.012,
     detail,
+    race?c:undefined,
   );
 }
 
@@ -146,5 +180,6 @@ export function uprightSeat(model: ClosedBodyModel, w: WingSheet) {
     model.zRear + 0.087,
     model.f.z(w.at) + (w.kind === 'swan-neck' ? 0.071 : -w.chord * 0.4),
   );
-  return { x, z, y: model.surfaceY(z, x) };
+  const y=model.surfaceY(z,x);
+  return { x, z:model.s.gtModel?festivalRearZ(model,x,z,y):z, y };
 }

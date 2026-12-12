@@ -1,3 +1,4 @@
+import { CircuitChaseClearance } from './circuit-chase-clearance.ts';
 import { FORMULA_CHASE, FormulaChaseSightline, formulaBoomLoad } from './formula-chase.ts';
 import { isGpCourse } from '../simulation/gp-corner-shape.ts';
 import { loadLazyData } from '../core/lazy-data.ts';
@@ -68,7 +69,7 @@ import { focusOnSubject, subjectLens, type SubjectLens } from './studio/subject-
 import { reflectInWetRoad } from './wet-reflection.ts';
 import { ghostPose, type GhostPose } from '../core/ghost-lap.ts';
 import { WeatherPresentation, sceneryCover } from './weather-presentation.ts';
-import { applyCircuitLightPalette } from './lighting-coherence.ts';
+import { applyCircuitLightPalette, applySurfaceBounce } from './lighting-coherence.ts';
 import { iblUniforms, installSpecularIBL, setIblEnergy } from './studio/ibl-energy.ts';
 import { PEOPLE_ASSET } from './people-asset.ts';
 import { loadDriverAsset, type DriverAsset } from './driver-asset.ts';
@@ -203,7 +204,7 @@ import { PresentedFrame } from './frame-state.ts';
 import { StudioFrame, studioUniforms } from './studio/studio-frame.ts';
 import { EffectPlayback } from './effect-playback.ts';
 import { AudioViewTracker } from '../audio/spatial.ts';
-import { Track, trackPoint } from '../simulation/track.ts';
+import { Track, trackPoint, surfaceSample } from '../simulation/track.ts';
 import {
   CAR_STRIDE,
   B,
@@ -370,7 +371,20 @@ export class RacingRenderer {
   private safetyCarActive = false;
   private readonly wetPlanePoint = trackPoint();
   readonly effectPlayback = new EffectPlayback(this.effects);
-  readonly debris = new DebrisView();
+  private readonly fragmentSurface = surfaceSample();
+  readonly debris = new DebrisView(
+    (id, kind) => {
+      const catalogue = this.vehicleBodies.detachableFor(id, kind);
+      if (catalogue) return catalogue;
+      const car = this.cars[id];
+      if (car instanceof FormulaCar) return kind === 1 ? car.frontWing : car.rearWing;
+    },
+    (x, y, z, normal) => {
+      this.circuit.track.sample(x, z, this.fragmentSurface, y);
+      normal.copy(this.fragmentSurface.normal);
+      return this.fragmentSurface.height;
+    },
+  );
   readonly pitCrew = new PitCrewView();
   readonly gridPreparation = new GridPreparationView();
   readonly gridPerformance = new GridPresentationView();
@@ -507,6 +521,7 @@ export class RacingRenderer {
   private gpuTimer: GpuTimer;
   private gpuFrames: GpuFrameLease;
   private readonly previousBoom = new T.Vector3();
+  private readonly ribbonClearance = new CircuitChaseClearance();
   private previousAnchor = new T.Vector3();
   private temporary = new T.Vector3();
   private chaseBasis = new T.Quaternion();
@@ -2051,6 +2066,11 @@ export class RacingRenderer {
     if (gpLook) tintGpSun(this.sun.color, gpLook);
     this.sun.intensity = daylight.sun;
     this.hemisphere.intensity = daylight.fill;
+    if (!studio && illumination !== 'night')
+      applySurfaceBounce(
+        this.hemisphere, this.sun, lightingDirection(illumination),
+        this.circuit.offroad ? 'earth' : 'asphalt', presented[H.WATER], daylight.environment,
+      );
     this.scene.environmentIntensity = daylight.environment;
     // Sky fallback and already-lit local radiance have different gains.
     const specularIBL = setIblEnergy(daylight.environment, illumination, undefined, !studio);
@@ -2423,6 +2443,7 @@ export class RacingRenderer {
                   : chase.fov + Math.min(chase.fovGain, Math.abs(speed) * 0.06)
                 : tcamFov(speed);
     }
+    this.ribbonClearance.restore(this.camera.position);
     if (!this.initialized || cameraMode !== 'chase' || menu || this.photo || pregame) {
       this.camera.position.copy(this.desired);
       this.velocity.set(0, 0, 0);
@@ -2476,6 +2497,16 @@ export class RacingRenderer {
             .normalize();
       } else if (cameraMode === 'cockpit' || cameraMode === 'pod')
         this.camera.up.copy(this.bikeViewUp);
+    }
+    if (
+      cameraMode === 'chase' && !this.circuit.track.circuit.offroad &&
+      !menu && !pregame && !this.photo && !presented[o + F.IN_PIT] &&
+      !this.lookX && !this.lookY
+    ) {
+      this.ribbonClearance.constrain(
+        this.circuit.track, presented[o + F.S], this.target,
+        this.camera.position, this.gaze, this.camera.up,
+      );
     }
     this.camera.lookAt(this.gaze);
     if (this.photo) this.camera.rotateZ((this.photo.roll * Math.PI) / 180);
@@ -2618,7 +2649,7 @@ export class RacingRenderer {
     // motion use the same continuous chassis time as the visible motorcycles.
     this.circuit.update(b, presented);
     this.circuit.offroad?.stadium?.audience.update(this.camera);
-    this.circuit.startFinish.update(presented, this.camera, this.night);
+    this.circuit.startFinish.update(presented, this.camera, this.night, this.scenePass.target.height);
     this.atmosphere.update(presented, this.graphics.localFog && !studio);
     this.weatherPresentation.update(presented, !studio, this.circuit.meanFrozen);
     this.circuit.staff.update(
@@ -2644,7 +2675,7 @@ export class RacingRenderer {
     this.circuit.gpSlipMarks?.show(presented[H.TIME], !menu && !studio);
     this.effectPlayback.update(presented, !menu, !replay);
     this.effects.setSignalLights(presented, !studio);
-    this.debris.update(b);
+    this.debris.update(presented);
     this.pitCrew.update(
       presented,
       this.camera.position,
@@ -2811,7 +2842,7 @@ export class RacingRenderer {
           )
         : 0;
       this.motionBlur.prepareFrame(presented, this.camera, this.follow, cameraMode, replay);
-      if (this.scenePass.heatHaze && !studio && !menu)
+      if (this.scenePass.heatHaze && !this.reducedMotion && !studio && !menu)
         this.heatHaze.update(
           presented,
           this.camera,
@@ -3051,6 +3082,7 @@ export class RacingRenderer {
    * mirror pass shows a rival at the detail its size in that feed calls for,
    * never more than the main view's, and the main view's LOD is restored. */
   private showMirrorDetail(camera: T.PerspectiveCamera, height: number) {
+    this.circuit.startFinish.showFeedDetail(camera, height);
     for (const car of this.cars) {
       if (car instanceof RoadBikeHost || car.suppliedPlayer || !car.root.visible) continue;
       const distance = feedDetailDistance(
@@ -3085,6 +3117,7 @@ export class RacingRenderer {
     );
   }
   private restoreMirrorDetail() {
+    this.circuit.startFinish.restoreFeedDetail();
     for (const car of this.mirrorDetailShown) car.showDetail(car.lodLevel);
     this.mirrorDetailShown.length = 0;
     this.vehicleBodies?.restoreFeedDetail();
@@ -3574,6 +3607,7 @@ export class RacingRenderer {
     release(() => this.ultra.dispose());
     const geometries = new Set<T.BufferGeometry>(),
       textures = new Set<T.Texture>();
+    release(() => this.debris.dispose());
     let materials = new Set<T.Material>();
     release(() => {
       materials = this.circuit.disposalMaterials();

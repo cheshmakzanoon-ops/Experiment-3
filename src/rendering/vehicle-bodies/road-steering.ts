@@ -229,6 +229,16 @@ export function roadSteeringWheel(layout: CabinLayout) {
       satin,
     );
     add(new T.BoxGeometry(0.003, 0.016, 0.0015).translate(0, 0.007, -0.033), marking);
+    // Engraved balance encoder. The index sits above the rolled grip and
+    // the scale stays legible with hands high on the steering rim.
+    for(let i=0;i<=10;i++) {
+      const a=2.42*(i/5-1);
+      const r=i===5?0.023:0.021;
+      add(new T.BoxGeometry(0.0009,i%5?0.002:0.004,0.0005)
+        .translate(0,r,-0.0202).rotateZ(a),marking);
+    }
+    add(cabinLegend('BIAS',0.0045).translate(0,-0.024,-0.0203),marking);
+    const functions=[['RAD','PIT','FLS'],['ACK','WIP','LIM']];
     for (const side of [-1, 1]) {
       add(
         roundedBox(0.057, 0.072, 0.016, 0.009, 2).translate(side * r * 0.58, 0.005, -0.006),
@@ -237,6 +247,8 @@ export function roadSteeringWheel(layout: CabinLayout) {
       for (const row of [-1, 0, 1]) {
         const x = side * (0.081 + 0.016 * (1 - row * row)),
           y = 0.005 + row * 0.022;
+        add(cabinLegend(functions[side>0?0:1][row+1],0.0042)
+          .translate(x+side*(row===0?-0.019:0.018),y,-0.0143),marking);
         add(
           new T.CylinderGeometry(0.009, 0.01, 0.005, 14)
             .rotateX(Math.PI / 2)

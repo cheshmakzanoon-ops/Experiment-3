@@ -20,7 +20,15 @@ import type { Detail } from './wheel.ts';
 import type { CabinLayout } from './cabin.ts';
 import { buildFrameCabin, buildOpenWheelCabin } from './interior.ts';
 import { buildFormulaFrontWing } from './formula-front-wing.ts';
-import { addFormulaCoverNumbers, addFormulaInlets, addFormulaNoseNumber } from './formula-sidepod.ts';
+import { buildFormulaTail } from './formula-tail.ts';
+import { buildFormulaFloor, buildFormulaOutlet } from './formula-floor.ts';
+import { buildFormulaArms } from './formula-upright.ts';
+import { mountLiftPads } from './formula-service.ts';
+import {
+  addFormulaCoverNumbers,
+  addFormulaInlets,
+  addFormulaNoseNumber,
+} from './formula-sidepod.ts';
 import type { VehicleDefinition } from '../../simulation/vehicles.ts';
 
 /** Open-wheel single-seaters (modern feeder formula with halo, sidepods and
@@ -373,7 +381,7 @@ export function buildOpenWheel(
       yw = y(0.1),
       span = s.frontWingSpan ?? 1.75;
     const front = new Parts();
-    if (cabin?.def.drs) {
+    if (cabin?.def.drs || cabin?.def.id === 'fe4') {
       buildFormulaFrontWing(front, mats, cabin.def.id, span, yw, y(s.noseHeight) - yw, zw, detail);
     } else {
       front.add(
@@ -413,46 +421,8 @@ export function buildOpenWheel(
     lod.front.push(g);
   }
   if (modern && s.rearWing) {
-    const zw = f.rearAxle - (s.rearWingAt?.behind ?? 0.42),
-      yw = y(s.rearWingAt?.height ?? 0.92),
-      span = s.rearWingAt?.span ?? 1.0;
     const rear = new Parts();
-    rear.add(
-      aerofoil(s.rearWingAt?.chord ?? 0.36, 0.12, 0.07, span, detail === 0 ? 14 : 6),
-      carbon,
-      placed(0, yw, zw, 0.15),
-    );
-    const adjustable = cabin?.def.drs === true;
-    if (adjustable) {
-      // The authored section begins at its leading edge. Bake the closed
-      // incidence about a journal 88% of the way back along the chord.
-      const pivot = new T.Vector3(0, 0, -0.176).applyEuler(new T.Euler(0.55, 0, 0));
-      const skin = aerofoil(0.2, 0.1, 0.05, span * 0.98, detail === 0 ? 12 : 5);
-      skin.rotateX(0.55).translate(0, -pivot.y, -pivot.z);
-      const flap = new T.Mesh(skin, carbon);
-      flap.name = 'Drag reduction upper element';
-      flap.position.set(0, yw + 0.09 + pivot.y, zw - 0.3 + pivot.z);
-      flap.castShadow = flap.receiveShadow = true;
-      lod.flap = flap;
-    } else if (detail < 2) {
-      rear.add(aerofoil(0.2, 0.1, 0.05, span * 0.98, 8), carbon, placed(0, yw + 0.09, zw - 0.3, 0.55));
-    }
-    if (detail < 2 || adjustable) {
-      for (const side of [-1, 1])
-        rear.add(
-          roundedBox(0.012, 0.62, 0.62, 0.006, 1),
-          carbon,
-          placed(side * (span / 2 + 0.006), yw - 0.18, zw - 0.2),
-        );
-    }
-    if (detail < 2) {
-      rear.add(aerofoil(0.2, 0.1, 0.04, span * 0.9, 8), carbon, placed(0, y(0.42), zw + 0.05, 0.1));
-      rear.add(
-        roundedBox(0.03, yw - y(0.48), 0.1, 0.01, 1),
-        carbon,
-        placed(0, (yw + y(0.48)) / 2, zw - 0.05),
-      );
-    }
+    buildFormulaTail(rear, lod, f, s, mats, cabin?.def.id ?? '', cabin?.def.drs === true, detail);
     const g = new T.Group();
     g.name = 'Rear wing (detachable)';
     rear.build(g, detail === 0);
@@ -460,8 +430,13 @@ export function buildOpenWheel(
     lod.group.add(g);
     lod.rear.push(g);
   }
-  if ((modern || eighties) && detail < 2) {
-    // Floor plate with edges, and the diffuser.
+  if (modern && detail < 2) {
+    const model = cabin?.def.id ?? '';
+    buildFormulaFloor(parts, f, s, model, bottom, zTail, detail === 0);
+    buildFormulaOutlet(parts, f, mats, model, zTail, detail === 0);
+    mountLiftPads(parts, f, s);
+  }
+  if (eighties && detail < 2) {
     const len = f.frontAxle - f.rearAxle - 0.6;
     parts.add(
       roundedBox(1.36, 0.012, len, 0.004, 1),
@@ -474,6 +449,9 @@ export function buildOpenWheel(
         satin,
         placed(k * 0.16, y(0.12), f.rearAxle - 0.35, -0.3),
       );
+    parts.add(roundedBox(0.18, 0.05, 0.03, 0.01, 1), mats.tail, placed(0, y(0.32), zTail - 0.02));
+  }
+  if ((modern || eighties) && detail < 2) {
     for (const side of [-1, 1]) {
       // Mirrors on stalks from the pods.
       const xm = side * 0.5,
@@ -489,7 +467,6 @@ export function buildOpenWheel(
         carbon,
       );
     }
-    parts.add(roundedBox(0.18, 0.05, 0.03, 0.01, 1), mats.tail, placed(0, y(0.32), zTail - 0.02));
   }
   if (eighties && detail < 2)
     // Turbo era: the engine hides under its cover; one wastegate pipe and a
@@ -547,35 +524,13 @@ export function buildOpenWheel(
       );
     }
   }
+  const links = detail < 2 ? buildFormulaArms(parts, f, s, ring, detail === 0) : [];
   parts.build(lod.group, detail === 0);
   if (lod.cabin)
     lod.group.traverse((o) => {
       if (o instanceof T.Mesh && !Array.isArray(o.material) && o.material.userData.vehicleGlass)
         lod.cabin!.glass.push(o);
     });
-  // Suspension links: wishbone legs and push rods from tub to hubs.
-  const links: Link[] = [];
-  if (detail < 2)
-    for (let w = 0; w < 4; w++) {
-      const front = w < 2,
-        side = w % 2 === 0 ? -1 : 1,
-        za = front ? f.frontAxle : f.rearAxle,
-        inner = (front ? width.at(za) : Math.max(0.16, width.at(za))) * side;
-      for (const dz of [0.2, -0.2])
-        for (const [dy, oy] of [
-          [0.04, 0.09],
-          [0.2, -0.07],
-        ] as const)
-          links.push({
-            inboard: new T.Vector3(
-              inner,
-              (front ? f.hubFront : f.hubRear) + dy * (front ? 1 : 0.8),
-              za + dz,
-            ),
-            wheel: w,
-            offset: new T.Vector3(-side * 0.08, oy, 0),
-          });
-    }
   return links;
 }
 /** A moulded plastic panel from a plan-view outline (x across, z along, metres) with rounded

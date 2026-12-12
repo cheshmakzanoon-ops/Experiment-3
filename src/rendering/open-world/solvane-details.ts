@@ -10,6 +10,8 @@ import type { Structure } from '../../simulation/open-world/placement.ts';
 import type { OpenWorld } from '../../simulation/open-world/world.ts';
 import { trackPoint } from '../../simulation/track.ts';
 import { bodyFrame } from '../vehicle-bodies/frame.ts';
+import { bodySheetFor } from '../vehicle-bodies/body-sheet.ts';
+import { ActiveTail, activeTailSeat } from '../vehicle-bodies/active-tail.ts';
 import { vehicleAt, VEHICLES } from '../../simulation/vehicles.ts';
 import { F, R, RACE_BASE, carBase } from '../../simulation/protocol.ts';
 
@@ -91,10 +93,7 @@ export class SolvaneDetails {
     far: T.Object3D;
     mooring: LaunchMooring;
   }[] = [];
-  private readonly flap: T.Object3D;
-  private readonly main: T.Object3D;
-  private readonly support: T.Object3D;
-  private readonly farWing: T.Object3D;
+  private readonly activeTail: ActiveTail;
   private readonly eye = new T.Vector3();
   private readonly mooringHardware = new MooringHardware();
   private readonly frustum = new T.Frustum();
@@ -108,9 +107,7 @@ export class SolvaneDetails {
     darkening: number;
     wetRoughness: number;
   }[] = [];
-  private readonly frame = bodyFrame(VEHICLES.eh3);
   private disposed = false;
-  private flapAngle = 0;
 
   static async load(world: OpenWorld, structures: readonly Structure[], cancelled: () => boolean) {
     const aborted = () => new DOMException('Festival detail load cancelled', 'AbortError');
@@ -172,17 +169,9 @@ export class SolvaneDetails {
         this.makeBatch(`${kind}_${level}`, level === 'near' ? 48 : 160);
     this.planFacades(world, structures);
     this.planBoats(world);
-    this.main = this.clone('aero_main');
-    this.flap = this.clone('aero_flap');
-    this.support = this.clone('aero_support');
-    this.farWing = this.clone('aero_flap_far');
-    this.main.position.set(0, this.frame.y(1.035), this.frame.z(1.24));
-    this.support.position.copy(this.main.position);
-    // +Z is the nose: flap trails the main element in the negative direction.
-    this.flap.position.set(0, this.frame.y(1.055), this.frame.z(1.24) - 0.31);
-    this.farWing.position.copy(this.main.position);
-    this.main.rotation.y = this.flap.rotation.y = this.farWing.rotation.y = Math.PI;
-    this.aero.add(this.main, this.flap, this.support, this.farWing);
+    const sheet=bodySheetFor(VEHICLES.eh3);
+    if(sheet?.kind!=='closed')throw new Error('Missing EH-3 deck dimensions');
+    this.activeTail=new ActiveTail(this.aero,activeTailSeat(bodyFrame(VEHICLES.eh3),sheet),name=>this.clone(name));
     this.aero.visible = false;
     this.root.add(this.aero);
   }
@@ -355,23 +344,19 @@ export class SolvaneDetails {
       subject !== null && vehicleAt(Math.round(frame[o + RACE_BASE + R.VEHICLE])).id === 'eh3';
     this.aero.visible = compatible && frame[o + F.REAR_HEALTH] > 0.08;
     if (!compatible || !subject) {
-      this.flapAngle = 0;
+      this.activeTail.reset();
       return false;
     }
     this.aero.position.copy(subject.position);
     this.aero.quaternion.copy(subject.quaternion);
     const close = subject.position.distanceTo(camera.position) < 55;
-    this.main.visible = this.flap.visible = this.support.visible = close;
-    this.farWing.visible = !close;
-    const target = frame[o + F.BRAKE] > 0.35 && Math.abs(frame[o + F.SPEED]) > 12 ? 0.46 : 0.025;
-    this.flapAngle +=
-      (target - this.flapAngle) * (1 - Math.exp(-Math.max(0, Math.min(dt, 0.08)) * 7));
-    this.flap.rotation.x = -this.flapAngle;
+    this.activeTail.update(frame,dt,close);
     return true;
   }
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.activeTail.dispose();
     for (const boat of this.boats) boat.mooring.dispose();
     this.mooringHardware.dispose();
     for (const batch of this.batches.values()) for (const mesh of batch.meshes) mesh.dispose();

@@ -49,19 +49,19 @@ void main() {
   #include <project_vertex>
   vMxDustAlpha = mxParticleAlpha * mxParticleShape.x;
   vMxDustSeed = mxParticleShape.y;
-  // Analytic ground contact: height of the puff's centre over the soil it was
-  // thrown from and the sprite's world half-size (point size / projection).
+  // Size is the physical diameter in metres. Match the same lens as the
+  // motorcycle so a dolly-in or telephoto lens does not shrink its plume.
   vMxDustHeight = ( modelMatrix * vec4( position, 1.0 ) ).y - mxParticleFloor;
-  vMxDustRadius = 0.5 * mxParticleSize / max( projectionMatrix[ 1 ][ 1 ], 1e-3 );
+  vMxDustRadius = 0.5 * mxParticleSize;
   vMxDustAmbient = vec3( 0.0 );
   vMxDustSun = vec3( 0.0 );
   vMxDustSunDir = vec3( 0.0 );
-  gl_PointSize = size * mxParticleSize;
+  gl_PointSize = size * scale * projectionMatrix[ 1 ][ 1 ] * mxParticleSize;
   if ( isPerspectiveMatrix( projectionMatrix ) ) {
-    gl_PointSize *= scale / max( -mvPosition.z, 0.01 );
+    gl_PointSize /= max( -mvPosition.z, 0.01 );
     // A puff that reaches the lens is a screen-filling flat sprite; real
     // fines thin out around the camera instead of popping through it.
-    vMxDustAlpha *= smoothstep( 0.35, 1.6, -mvPosition.z );
+    vMxDustAlpha *= smoothstep( 0.41 + vMxDustRadius, 1.71 + vMxDustRadius, -mvPosition.z );
   }
 
   // Park inactive/solid slots before doing any light work. Solids still use
@@ -207,8 +207,10 @@ void main() {
   shade = mix( 1.0, shade, coherence ) + limb * coherence * 0.55;
   shade *= 0.8 + 0.4 * lumps;
   // The crown of a cloud sees more sky than its underside.
-  float skyView = 0.9 + 0.16 * puffNormal.y;
-  vec3 light = vMxDustAmbient * skyView * ( 0.86 + 0.28 * lumps ) + vMxDustSun * shade;
+  float skyView = 0.87 + 0.29 * puffNormal.y;
+  float exposed = smoothstep( 0.0, 0.69, vMxDustHeight - p.y * vMxDustRadius );
+  vec3 light = vMxDustAmbient * skyView * ( 0.69 + 0.36 * lumps + 0.43 * exposed )
+    + vMxDustSun * shade * ( 0.91 + 0.73 * exposed );
   vec4 diffuseColor = vec4( 1.0, 1.0, 1.0, opacity );
   #include <color_fragment>
   vec3 outgoingLight = diffuseColor.rgb * max( light, vec3( 0.0 ) );
@@ -247,8 +249,7 @@ export class MxDustMaterial extends T.ShaderMaterial {
     gateMxDetail(this);
   }
 
-  /** Match Three's PointsMaterial size/attenuation contract, including DPR
-   * and resizing. The fixed vector is reused by every draw and paused frame. */
+  /** Physical half-height of the output in pixels, including DPR. */
   updateViewport(renderer: T.WebGLRenderer) {
     renderer.getSize(this.viewport);
     this.uniforms.size.value = renderer.getPixelRatio();

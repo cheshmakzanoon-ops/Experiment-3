@@ -1,6 +1,11 @@
 import { Vector3, type MeshPhysicalMaterial } from 'three';
 import { chainShaderHook, injectAfter, injectDeclarations } from './studio/shader-hooks.ts';
-const observations = new WeakMap<MeshPhysicalMaterial, { value: Vector3 }>();
+type PaintVector = { value: Vector3 };
+const observations = new WeakMap<
+  MeshPhysicalMaterial,
+  { observation: PaintVector; flow: PaintVector }
+>();
+const unit = (v: number) => Math.max(0, Math.min(1, v));
 
 /** Snapshot projection, not a second body-water simulation. All inputs come
  * from current rain, loaded wheel contacts and recorded component health. */
@@ -9,16 +14,24 @@ export function setPaintObservation(
   wet: number,
   frontHealth: number,
   rearHealth: number,
+  seconds = 0,
+  speed = 0,
+  spray = 0,
 ) {
-  if (![wet, frontHealth, rearHealth].every(Number.isFinite))
+  if (
+    !Number.isFinite(wet) ||
+    !Number.isFinite(frontHealth) ||
+    !Number.isFinite(rearHealth) ||
+    !Number.isFinite(seconds) ||
+    !Number.isFinite(speed) ||
+    !Number.isFinite(spray)
+  )
     throw new Error('Invalid paint observation');
-  observations
-    .get(material)
-    ?.value.set(
-      Math.max(0, Math.min(1, wet)),
-      1 - Math.max(0, Math.min(1, frontHealth)),
-      1 - Math.max(0, Math.min(1, rearHealth)),
-    );
+  const pair = observations.get(material);
+  if (!pair) return;
+  pair.observation.value.set(unit(wet), 1 - unit(frontHealth), 1 - unit(rearHealth));
+  const cycles = seconds / 8;
+  pair.flow.value.set(cycles - Math.floor(cycles), speed / Math.hypot(21, speed), unit(spray));
 }
 
 /** A deterministic object-space pigment finish. Unresolved flecks fade to their
@@ -54,40 +67,143 @@ export function installPaintFinish(material: MeshPhysicalMaterial) {
   return material;
 }
 
-/** Explicit dynamic layer. Static pigment-only callers retain their zero-uniform
- * contract; production vehicle materials opt in once at construction. */
+/**
+ * Pinned beads and larger deposits on a clear coat. Each site fills and drains
+ * on its own cadence. The path is projected onto the panel, so a flat wing
+ * cannot miss the water by falling between layers of a 3-D scatter field.
+ */
+const COAT_RELIEF = /* glsl */ `
+vec2 apexBeadSlope(vec2 uv, vec2 gravity, float seed, float phase, float pixel) {
+  // Stretch only in the flow direction. Pinned sites never slide as the
+  // vehicle accelerates. Mobile sites have room within the cell for the
+  // head to travel, with a thinner trail uphill from it.
+  vec2 slope = vec2(0.);
+  for (int layer = 0; layer < 2; layer++) {
+    bool mobile = layer == 1;
+    vec2 rate = mobile ? vec2(58., 34.) : vec2(176.);
+    vec2 pos = uv * rate;
+    vec3 rnd = apexPaintRandom(vec3(floor(pos), seed + float(layer)));
+    vec2 d = fract(pos) - .5;
+    float size = mix(.13, .235, rnd.y);
+    float fade = 1. - smoothstep(.00052, .0019, pixel);
+    if (mobile) {
+      float charge = fract(rnd.z + phase * (rnd.x > .5 ? 5. : 3.));
+      float descent = smoothstep(.18, .92, charge);
+      fade = smoothstep(.0, .19, charge) * (1. - smoothstep(.8, 1., charge));
+      d -= (rnd.xy - .5) * vec2(.26, .10) + (.5 - descent) * gravity * vec2(.3, .43);
+      // The front is round, and the rear narrows along the sheared film.
+      float trail = smoothstep(.0, .24, dot(d, gravity));
+      d += gravity * (.065 * trail);
+      size *= 1. - .2 * trail;
+    } else d -= (rnd.xz - .5) * .5;
+    vec2 local = d / size;
+    float cap = max(0., 1. - dot(local, local));
+    slope += local * (cap * fade) * vec2(1., mobile ? .68 : 1.);
+  }
+  return slope;
+}`;
+
+const WATER_COAT = /* glsl */ `
+#ifdef USE_CLEARCOAT
+  if (max(paintObservation.x, paintFlow.z) > 0.001) {
+    vec3 dx = dFdx(vPaintPosition), dy = dFdy(vPaintPosition);
+    vec3 vx = dFdx(-vViewPosition), vy = dFdy(-vViewPosition);
+    float footprint = max(length(dx), length(dy));
+    // Mip out the relief, keeping the broad wet reflection at race distances.
+    float relief = 1. - smoothstep(.0011, .0055, footprint);
+    if (paintWater > 0. && relief > 0.) {
+      vec3 weight = abs(normalize(cross(dx, dy) + vec3(1.e-20)));
+      weight *= weight;
+      weight *= weight;
+      weight /= max(.00001, weight.x + weight.y + weight.z);
+      vec3 grad = vec3(0.);
+      vec2 flow = vec2(1., paintFlow.y);
+      if (weight.x > .01)
+        grad.yz += weight.x * apexBeadSlope(vPaintPosition.yz, flow, 17., paintFlow.x, footprint);
+      if (weight.y > .01)
+        grad.xz += weight.y * apexBeadSlope(vPaintPosition.xz, vec2(0., flow.y), 21., paintFlow.x, footprint);
+      if (weight.z > .01)
+        grad.xy += weight.z * apexBeadSlope(vPaintPosition.xy, vec2(0., 1.), 27., paintFlow.x, footprint);
+      vec3 tilt = apexObjectToView(grad, dx, dy, vx, vy);
+      tilt -= clearcoatNormal * dot(clearcoatNormal, tilt);
+      clearcoatNormal = normalize(clearcoatNormal + tilt * (1.04 * paintWater * relief));
+    }
+  }
+#endif`;
+
+const PANEL_CONDITION = /* glsl */ `
+  float paintWater = 0., paintScuff = 0.;
+  if (max(paintObservation.x, paintFlow.z) > .001) {
+    // The loaded tyre wake strikes the lower panels, leaving the top of
+    // the monocoque dry when the driver runs through standing water.
+    float wake = (1. - smoothstep(-.17, .23, vPaintPosition.y)) *
+      smoothstep(.16, .54, abs(vPaintPosition.x));
+    paintWater = max(paintObservation.x, paintFlow.z * wake);
+    diffuseColor.rgb *= 1. - .038 * paintWater;
+  }
+  if (max(paintObservation.y, paintObservation.z) > .001) {
+    vec3 pos = vPaintPosition;
+    float panel = max(paintObservation.y * smoothstep(1.44, 2.05, pos.z),
+                      paintObservation.z * smoothstep(1.55, 2.16, -pos.z));
+    // Scraped clear coat, transferred rubber and scattered chips along
+    // the strike direction. Broad dulling survives beyond scratch range.
+    vec2 uv = vec2(pos.x + pos.z*.24, pos.y + pos.z*.20 + pos.x*.035);
+    vec3 patchId = apexPaintRandom(vec3(floor(uv * vec2(3., 9.)), sign(pos.z)));
+    vec2 lanes = uv * vec2(6., 155.);
+    vec2 footprint = fwidth(lanes);
+    vec3 fleck = apexPaintRandom(vec3(floor(lanes), sign(pos.z)));
+    vec2 offset = fract(lanes) - .5;
+    offset.y += (fleck.x - .5) * .42 + offset.x * (fleck.y - .5) * .17;
+    float line = 1. - smoothstep(.04, .31, abs(offset.y));
+    line *= 1. - smoothstep(.24, .5, abs(offset.x));
+    line *= smoothstep(.31, .79, fleck.z) * (1. - smoothstep(.5, 1.5, footprint.y));
+    vec2 zone = fract(uv * vec2(3., 9.)) - .5;
+    float rub = (1. - smoothstep(.12, .49, length(zone))) * patchId.x;
+    paintScuff = panel * (.15 + rub * .53 + line * .31);
+    vec3 transfer = mix(vec3(.028, .023, .02), vec3(.32, .29, .24), line * fleck.x);
+    diffuseColor.rgb = mix(diffuseColor.rgb, transfer, paintScuff * .76);
+  }
+`;
+
+/** Explicit dynamic layer. Static pigment-only callers need no uniforms. */
 export function installPaintObservation(material: MeshPhysicalMaterial) {
   installPaintFinish(material);
   if (observations.has(material)) return material;
-  const observation = { value: new Vector3() };
-  observations.set(material, observation);
+  const observation = { value: new Vector3() },
+    flow = { value: new Vector3() };
+  observations.set(material, { observation, flow });
   const previous = material.onBeforeCompile,
     previousKey = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     previous.call(material, shader, renderer);
     shader.uniforms.paintObservation = observation;
+    shader.uniforms.paintFlow = flow;
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 paintObservation;')
+      .replace(
+        '#include <common>',
+        `#include <common>
+        ${FLAKE_DECLARATIONS}
+        ${COAT_RELIEF}
+        uniform vec3 paintObservation;
+        uniform vec3 paintFlow;`,
+      )
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${PANEL_CONDITION}`)
+      .replace(
+        '#include <clearcoat_normal_fragment_maps>',
+        `#include <clearcoat_normal_fragment_maps>\n${WATER_COAT}`,
+      )
       .replace(
         '#include <lights_physical_fragment>',
         `#include <lights_physical_fragment>
         #ifdef USE_CLEARCOAT
-          material.clearcoatRoughness=min(1.,mix(material.clearcoatRoughness,.075+geometryRoughness,paintObservation.x));
-          material.roughness=mix(material.roughness,material.roughness*.86,paintObservation.x);
+          material.clearcoatRoughness = min(1., mix(material.clearcoatRoughness, .068 + geometryRoughness, paintWater) + .24 * paintScuff);
+          material.clearcoat *= 1. - .5 * paintScuff;
         #endif
-      `,
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        float damaged=max(paintObservation.y*smoothstep(1.5,2.,vPaintPosition.z),paintObservation.z*smoothstep(1.8,2.1,-vPaintPosition.z));
-        vec2 scratch=vec2(vPaintPosition.x*190.,vPaintPosition.z*18.+sin(vPaintPosition.x*71.)*.7);
-        float mark=pow(max(0.,sin(scratch.x)*sin(scratch.y)),12.)*(1.-smoothstep(.8,2.5,max(fwidth(scratch.x),fwidth(scratch.y))));
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.037,.043,.045),mark*damaged*.55);
+        material.roughness = clamp(material.roughness * (1. - .14 * paintWater) + .29 * paintScuff, .053, 1.);
       `,
       );
   };
-  material.customProgramCacheKey = () => `${previousKey}|snapshot-wet-component-damage-v2-filtered`;
+  material.customProgramCacheKey = () => `${previousKey}|snapshot-wet-component-damage-v3`;
   return material;
 }
 
@@ -282,11 +398,11 @@ const GRIME_COLOUR = `{
   float gFilm = 1. - smoothstep(${RACE_GRIME.floor.toFixed(3)}, ${(RACE_GRIME.floor + RACE_GRIME.rise).toFixed(3)}, gp.y + (gBreak - .5) * .12);
   // Spray behind each front tyre, along the sidepod flank and floor edge.
   float gSide = smoothstep(.36, .58, abs(gp.x));
-  float gWakeZ = smoothstep(1.55, 1.15, gp.z) * smoothstep(-.9, .4, gp.z);
+  float gWakeZ = (1. - smoothstep(1.15, 1.55, gp.z)) * smoothstep(-.9, .4, gp.z);
   float gStreak = apexGrimeNoise(vec2(gp.y * 46., gp.z * 2.6 + gp.x * 3.)) ;
   float gWake = gSide * gWakeZ * (1. - smoothstep(-.06, .22, gp.y)) * smoothstep(.42, .78, gStreak);
   // Behind the rear tyres: diffuser, crash structure, lower endplates.
-  float gRear = smoothstep(-1.72, -2.05, gp.z) * (1. - smoothstep(-.05, .35, gp.y)) * (.55 + .45 * gBreak);
+  float gRear = (1. - smoothstep(-2.05, -1.72, gp.z)) * (1. - smoothstep(-.05, .35, gp.y)) * (.55 + .45 * gBreak);
   apexRaceGrime = clamp(gFilm * ${RACE_GRIME.film.toFixed(3)} + gWake * ${RACE_GRIME.wake.toFixed(3)} + gRear * ${RACE_GRIME.rear.toFixed(3)}, 0., .6);
   diffuseColor.rgb = mix(diffuseColor.rgb, ${grimeV3(RACE_GRIME.colour)}, apexRaceGrime);
 }`;

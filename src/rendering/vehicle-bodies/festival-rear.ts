@@ -3,7 +3,9 @@ import { clamp } from '../../core/math.ts';
 import { tessellateBodyCurve } from './body-curvature.ts';
 import type { ClosedBodyModel } from './closed-body.ts';
 import type { CarMaterials } from './common.ts';
-import { roundedBox, tubeGeometry, type Pt } from './loft.ts';
+import { pressing, roundedBox, tubeGeometry, type Pt } from './loft.ts';
+import { addGTRearHardware } from './gt-trim.ts';
+import { cabinLegend } from './cabin-fittings.ts';
 import { sharedMaterials } from './materials.ts';
 import { Parts, placed } from './parts.ts';
 import type { Detail } from './wheel.ts';
@@ -20,8 +22,10 @@ export function festivalBumperSeam(model: ClosedBodyModel) {
 function rearProfile(model: ClosedBodyModel) {
   const top = festivalBumperSeam(model),
     height = top - model.control(model.zRear)[0][1],
-    amplitude = model.s.style === 'supercar' ? 0.032 : 0.038;
-  return { top, height, amplitude };
+    amplitude = model.s.style === 'supercar' ? 0.032 : 0.038,
+    reach = model.s.style === 'supercar' ? 0.017 : 0,
+    shoulder = Math.max(0.2,model.f.y(model.s.tail - 0.21)-top);
+  return { top, height, amplitude, reach, shoulder };
 }
 
 function rearProjection(model: ClosedBodyModel) {
@@ -35,11 +39,12 @@ function rearProjection(model: ClosedBodyModel) {
       shape = (x * x) / (halfSquared + x * x),
       u = clamp((profile.top - y) / profile.height, 0, 1),
       bumper = -profile.amplitude * 16 * u * u * (1 - u) ** 2,
-      offset = sweep * shape + bumper;
+      v = clamp((y-profile.top)/profile.shoulder,0,1),
+      offset = sweep * shape + bumper - profile.reach*v*v*(3-2*v);
     return {
       z: z + offset * blend,
       dx: (sweep * blend * 2 * x * halfSquared) / (halfSquared + x * x) ** 2,
-      dy: (profile.amplitude * 32 * u * (1 - u) * (1 - 2 * u) * blend) / profile.height,
+      dy: ((profile.amplitude * 32 * u * (1 - u) * (1 - 2 * u)) / profile.height - profile.reach*6*v*(1-v)/profile.shoulder)*blend,
       dz: 1 - (offset * 6 * t * (1 - t)) / depth,
     };
   };
@@ -66,21 +71,13 @@ export function warpFestivalRear(
   const start = model.f.rearAxle - model.f.radius - 0.09;
   geometry.computeBoundingBox();
   if (geometry.boundingBox!.min.z >= start) return;
-  const sweep = model.s.rearSweep,
-    depth = Math.max(0.3, model.s.overhang[1] - model.f.radius - 0.09),
-    halfSquared = model.halfWidth(model.zRear) ** 2,
-    bumperProfile = rearProfile(model),
+  const bumperProfile = rearProfile(model),
     project = rearProjection(model),
     supercar = model.s.style === 'supercar',
     tolerance = [supercar ? 0.0025 : 0.0015, 0.003, 0.008][detail];
   tessellateBodyCurve(
     geometry,
-    (x, z, y) => {
-      const t = clamp((model.zRear + depth - z) / depth, 0, 1),
-        u = clamp((bumperProfile.top - y) / bumperProfile.height, 0, 1),
-        bumper = -bumperProfile.amplitude * 16 * u * u * (1 - u) ** 2;
-      return z + ((sweep * x * x) / (halfSquared + x * x) + bumper) * t * t * (3 - 2 * t);
-    },
+    (x, z, y) => project(x,y,z).z,
     (z) => z < start,
     // A 1.5–2.5 mm near-LOD chord is subpixel in the normal chase view. Tiny
     // specular pieces retain their authored normals without over-tessellating
@@ -149,6 +146,24 @@ export function festivalTailPockets(model: ClosedBodyModel): FestivalTailPocket[
     ),
     width = available * 0.63;
   const housing = model.s.tailHousing;
+  if (model.s.gtModel && housing !== 'circle') {
+    // Race lamps are inset across the full shoulder. The mid-engine shells
+    // kick sharply upward; long bonnets use a deeper squared-off two-step.
+    const w=available*(supercar?0.682:0.636), h=supercar?0.092:0.109;
+    const rim=supercar ? [
+      [-0.502,0.185],[-0.45,-0.12],[-0.317,-0.399],[-0.216,-0.483],
+      [0.276,-0.455],[0.389,-0.30],[0.502,0.257],[0.452,0.438],
+      [0.232,0.494],[-0.294,0.353],[-0.488,0.311],
+    ] : [
+      [-0.5,-0.08],[-0.437,-0.38],[-0.191,-0.47],[0.39,-0.481],
+      [0.488,-0.314],[0.497,0.284],[0.418,0.482],[-0.406,0.383],[-0.481,0.255],
+    ];
+    return [-1,1].map(side=>{
+      const x=side*available*0.587;
+      const outline=counterClockwise(rim.map(([u,v])=>[x+side*u*w,y+v*h]));
+      return { side, x, y, width:w, height:h, outline };
+    });
+  }
   if (housing === 'circle') {
     const pockets: FestivalTailPocket[] = [];
     for (const side of [-1, 1])
@@ -218,19 +233,100 @@ export function festivalTailPockets(model: ClosedBodyModel): FestivalTailPocket[
   }
   return [-1, 1].map((side) => {
     const x = side * available * 0.6;
+    const profile = supercar
+      ? [
+          [-0.5, -0.04], [-0.49, -0.21], [-0.418, -0.36],
+          [-0.28, -0.449], [-0.105, -0.472], [0.077, -0.44],
+          [0.204, -0.362], [0.34, -0.182], [0.445, 0.017],
+          [0.49, 0.19], [0.5, 0.321], [0.482, 0.421],
+          [0.425, 0.49], [0.283, 0.49], [0.07, 0.43],
+          [-0.18, 0.363], [-0.408, 0.317], [-0.473, 0.242],
+        ]
+      : [
+          [-0.5, -0.34], [-0.42, -0.5], [0.3, -0.5], [0.5, -0.12],
+          [0.47, 0.24], [0.3, 0.5], [-0.46, 0.44],
+        ];
     const outline = counterClockwise(
-      [
-        [-0.5, -0.34],
-        [-0.42, -0.5],
-        [0.3, -0.5],
-        [0.5, -0.12],
-        [0.47, 0.24],
-        [0.3, 0.5],
-        [-0.46, 0.44],
-      ].map(([u, v]) => [x + side * u * width, y + v * height]),
+      profile.map(([u, v]) => [x + side * u * width, y + v * height]),
     );
     return { side, x, y, width, height, outline };
   });
+}
+
+/** A moulded optical guide with a curved reflecting face, bevels and a
+ * return wall. Section heights and depth are interpolated together so the
+ * pointed end of the optic never tears away from the fold behind it. */
+export function opticalGuide(
+  sections: readonly (readonly [x: number, y: number, z: number, height: number])[],
+  thickness: number,
+) {
+  return pressing(sections.map(([x, y, z, h]) => [
+    new T.Vector3(x, y + 0.5 * h, z + thickness),
+    new T.Vector3(x, y + 0.5 * h, z + thickness * 0.32),
+    new T.Vector3(x, y + 0.28 * h, z + thickness * 0.06),
+    new T.Vector3(x, y - 0.26 * h, z),
+    new T.Vector3(x, y - 0.5 * h, z + thickness * 0.24),
+    new T.Vector3(x, y - 0.5 * h, z + thickness),
+  ]));
+}
+
+/** The white glass, retainer, curved return, guide and silvered facets
+ * occupy separate depths inside the painted opening. Both blades share
+ * the car's brake circuit. The white optic retains its own reverse feed. */
+function addSweptOptics(
+  parts: Parts,
+  pocket: FestivalTailPocket,
+  z: number,
+  mats: CarMaterials,
+  detail: Detail,
+  electric: boolean,
+) {
+  const { side, width, height } = pocket;
+  const point = (u:number, v:number, d:number, h:number) =>
+    [pocket.x + side * width * u, pocket.y + v * height, z + d, h] as const;
+  parts.add(rearRing(pocket, z, 0.947, 0.903, 0.008, 0.012), sharedMaterials.steel());
+  const spine = [
+    point(-0.443, 0.044, 0.012, electric ? 0.0135 : 0.003),
+    point(-0.32, 0.026, 0.016, 0.013),
+    point(-0.16, 0.004, 0.021, 0.015),
+    point(0, 0, 0.024, 0.018),
+    point(0.108, 0.023, 0.021, 0.017),
+    point(0.205, 0.069, 0.018, 0.014),
+    point(0.305, 0.155, 0.015, 0.01),
+    point(0.429, 0.274, 0.012, 0.002),
+  ];
+  const eyebrow = [
+    point(-0.398, 0.19, 0.018, 0.001),
+    point(-0.177, 0.207, 0.014, 0.004),
+    point(0.028, 0.244, 0.013, 0.006),
+    point(0.242, 0.302, 0.013, 0.008),
+    point(0.373, 0.343, 0.012, 0.006),
+    point(0.435, 0.32, 0.012, 0.002),
+  ];
+  parts.add(opticalGuide(spine, 0.009), mats.tail);
+  parts.add(opticalGuide(eyebrow, 0.006), mats.tail);
+  parts.add(opticalGuide([
+    point(-0.403,-0.201,0.023,0.002),
+    point(-0.238,-0.297,0.022,0.006),
+    point(-0.066,-0.312,0.021,0.008),
+    point(0.106,-0.249,0.019,0.009),
+    point(0.235,-0.139,0.018,0.005),
+    point(0.353,0.035,0.016,0.001),
+  ],0.006), electric ? sharedMaterials.chrome() : mats.tail);
+  if (detail === 0) {
+    // The silvered backing and fine prism rake remain visible through the
+    // clear cover in daylight even when the primary guide is dim.
+    parts.add(opticalGuide(spine.map(([x,y,d,h])=>[x,y-0.001,d+0.007,h+0.006]), 0.006),sharedMaterials.steel());
+    for(let k=0;k<13;k++) {
+      const u=-0.07+k*0.022, x=pocket.x+side*width*u;
+      parts.add(
+        new T.BoxGeometry(0.0035,0.028,0.012),
+        sharedMaterials.steel(),
+        placed(x,pocket.y+height*0.018,z+0.04,0.29,0.16*side,-0.68*side),
+      );
+    }
+  }
+  addPocketReverseOptic(parts,pocket,undefined,z+0.026,detail,mats.reverse ?? sharedMaterials.chrome());
 }
 
 function rearRing(
@@ -517,6 +613,50 @@ function addRoadLightElements(
     );
   }
 }
+/** Twin light guides step out from a dark carrier. The internal rake,
+ * return and outer chamfer have independent depths for chase-camera parallax. */
+function addGTLight(
+  parts: Parts, pocket:FestivalTailPocket, model:ClosedBodyModel,
+  mats:CarMaterials, detail:Detail,
+) {
+  const {side,width,height}=pocket,z=model.zRear;
+  const mid=model.s.style==='supercar';
+  const ledge=(coords:number[][],thickness:number,material:T.Material)=>{
+    const path=coords.map(([u,v,d,h])=>[pocket.x+side*width*u,pocket.y+height*v,z+d,h] as const);
+    parts.add(opticalGuide(path,thickness),material);
+  };
+  parts.add(rearRing(pocket,z,0.942,0.903,0.006,0.012),sharedMaterials.steel());
+  const brow=mid?[
+    [-0.41,0.211,0.017,0.001],[-0.235,0.15,0.012,0.01],[-0.06,0.127,0.012,0.013],
+    [0.26,0.176,0.015,0.018],[0.417,0.272,0.012,0.008],
+  ]:[
+    [-0.41,0.135,0.013,0.003],[-0.285,0.197,0.014,0.013],
+    [0.25,0.267,0.014,0.017],[0.38,0.241,0.013,0.014],[0.423,0.15,0.012,0.008],
+  ];
+  const blade=mid?[
+    [-0.353,-0.11,0.017,0.001],[-0.243,-0.218,0.015,0.01],
+    [-0.151,-0.244,0.012,0.016],[0.155,-0.231,0.012,0.019],
+    [0.272,-0.15,0.016,0.016],[0.389,0.126,0.015,0.004],
+  ]:[
+    [-0.41,0.02,0.015,0.003],[-0.28,-0.182,0.017,0.015],
+    [-0.164,-0.224,0.015,0.018],[0.29,-0.206,0.015,0.019],
+    [0.413,-0.149,0.012,0.008],
+  ];
+  ledge(brow,0.009,mats.tail);
+  ledge(blade,0.01,mats.tail);
+  ledge([[0.175,0.01,0.02,0.004],[0.302,0.028,0.014,0.006],[0.36,0.106,0.019,0.002]],0.005,sharedMaterials.chrome());
+  if(detail===0) {
+    for(const row of [brow,blade]) {
+      ledge(row.map(([u,v,d,h])=>[u,v,d+0.006,h+0.008]),0.008,sharedMaterials.steel());
+    }
+    for(let i=0;i<12;i++){
+      const x=pocket.x+side*width*(i*0.024-0.172);
+      parts.add(new T.BoxGeometry(0.0035,0.034,0.01), sharedMaterials.steel(),
+        placed(x,pocket.y,z+0.039,0.23,0.16*side,-0.51*side));
+    }
+  }
+}
+
 export function addFestivalTailLights(
   parts: Parts,
   model: ClosedBodyModel,
@@ -536,6 +676,16 @@ export function addFestivalTailLights(
       if (mats.reverse)
         addPocketReverseOptic(parts, pocket, housing, z + 0.025, detail, mats.reverse);
       parts.add(rearPane(pocket, z + 0.003, 0.96), cover);
+      continue;
+    }
+    if (model.s.gtModel) {
+      addGTLight(parts,pocket,model,mats,detail);
+      parts.add(rearPane(pocket,z+0.0025,0.96),cover);
+      continue;
+    }
+    if (model.s.style === 'supercar') {
+      addSweptOptics(parts,pocket,z,mats,detail,!!model.s.signature);
+      parts.add(rearPane(pocket,z+0.003,0.96),cover);
       continue;
     }
     const guide: [number, number, number][] = [
@@ -577,7 +727,7 @@ export function addFestivalTailLights(
 /** The original registration mounting well is cut into the rear skin. RH3
  * locates it on the hatch; SC7 places it below the engine cooling outlet. */
 export function festivalRegistrationPocket(model: ClosedBodyModel): FestivalTailPocket | null {
-  if (!model.s.rearSweep) return null;
+  if (!model.s.rearSweep || model.s.gtModel) return null;
   const supercar = model.s.style === 'supercar',
     width = supercar ? 0.6 : 0.64,
     height = supercar ? 0.16 : 0.19,
@@ -611,18 +761,32 @@ export function addFestivalRearBodywork(
   mats: CarMaterials,
   detail: Detail,
 ) {
+  if(model.s.gtModel) {
+    addGTRearHardware(parts,model,mats,detail);
+    return;
+  }
   const pocket = festivalRegistrationPocket(model);
   if (!pocket) return;
   const z = model.zRear;
+  if (model.s.style === 'supercar') {
+    const signature = !!model.s.signature;
+    const name = signature ? 'EH-3' : 'SC-7';
+    const y = model.f.y(signature ? 0.64 : 0.66);
+    const mark = (height:number) => cabinLegend(name, height,detail===0?0.0057:0)
+      .applyMatrix4(new T.Matrix4().makeShear(0,0,-0.21,0,0,0))
+      .scale(1.34,1,1);
+    parts.add(mark(0.039),sharedMaterials.trim(),placed(0,y-0.002,z-0.003));
+    parts.add(mark(0.035),sharedMaterials.steel(),placed(0,y,z-0.005));
+  }
   parts.add(rearRing(pocket, z, 1.006, 0.82, -0.0005, 0.056), mats.paint);
   parts.add(rearPane(pocket, z + 0.058, 0.86), sharedMaterials.plastic());
   parts.add(
-    roundedBox(pocket.width * 0.77, pocket.height * 0.57, 0.006, 0.004, 1),
+    roundedBox(pocket.width * 0.76, pocket.height * 0.638, 0.006, 0.004, 1),
     sharedMaterials.trim(),
     placed(0, pocket.y - 0.004, z + 0.047),
   );
   parts.add(
-    roundedBox(pocket.width * 0.73, pocket.height * 0.48, 0.004, 0.003, 1),
+    roundedBox(pocket.width * 0.73, pocket.height * 0.562, 0.004, 0.003, 1),
     sharedMaterials.steel(),
     placed(0, pocket.y - 0.004, z + 0.042),
   );
@@ -640,7 +804,8 @@ export function addFestivalRearBodywork(
     const u = (k / 12) * 2 - 1;
     bumperLine.push([u * half, seamY + Math.abs(u) ** 4 * 0.025, z - 0.0012]);
   }
-  parts.add(tubeGeometry(bumperLine, 0.0016, detail === 0 ? 40 : 20, 4), sharedMaterials.trim());
+  if(!model.s.signature)
+    parts.add(tubeGeometry(bumperLine, 0.0016, detail === 0 ? 40 : 20, 4), sharedMaterials.trim());
 
   if (model.s.style === 'supercar') {
     // A concealed sheet return closes the lower cap/side junction. Their
@@ -698,9 +863,9 @@ export function addFestivalRearBodywork(
 export function festivalSidePockets(model: ClosedBodyModel): FestivalLampPocket[] {
   if (!model.s.rearSweep || !model.s.sideIntake) return [];
   const width = 0.56,
-    depth = 0.225,
+    depth = model.s.signature ? 0.31 : 0.28,
     z = model.f.rearAxle + model.f.radius + 0.39,
-    y = model.f.y(model.s.belt) - 0.045;
+    y = model.f.y(model.s.belt) - 0.071;
   return [-1, 1].map((side) => {
     const x = side * model.sideX(z, y),
       base = new T.Matrix4().makeBasis(
@@ -711,12 +876,9 @@ export function festivalSidePockets(model: ClosedBodyModel): FestivalLampPocket[
     base.setPosition(x, y, z);
     const outline = counterClockwise(
       [
-        [-0.5, -0.44],
-        [0.35, -0.35],
-        [0.5, -0.17],
-        [0.41, 0.12],
-        [-0.34, 0.5],
-        [-0.5, 0.36],
+        [-0.5, 0.27], [-0.421,-0.365], [-0.351,-0.475], [-0.21,-0.49],
+        [0.121,-0.402], [0.425,-0.255], [0.485,-0.19], [0.49,-0.128],
+        [0.441,-0.02], [0.223,0.181], [-0.065,0.382], [-0.3,0.5], [-0.431,0.457],
       ].map(([u, v]) => [side * u * width, v * depth]),
     );
     return { side, width, depth, base, inverse: base.clone().invert(), outline };
@@ -734,8 +896,20 @@ export function festivalSidePoint(
   return p;
 }
 
-/** A reveal, deep throat and closed back replace the raised square applique.
- * Two horizontal vanes sit inside the opening and merge into existing draws. */
+/** Sample the stamped perimeter on short chords. The shoulder can move
+ * inboard almost a centimetre between stations on the return to the sill.
+ * The clipping polygon itself stays convex and free of collinear points. */
+function sideReveal(pocket:FestivalLampPocket,detail:Detail) {
+  const result:Pt[]=[];
+  pocket.outline.forEach(([x,y],i)=>{
+    const [u,v]=pocket.outline[(i+1)%pocket.outline.length];
+    const n=Math.ceil(Math.hypot(x-u,y-v)/(detail===0?0.033:0.054));
+    for(let k=0;k<n;k++) result.push([x+(u-x)*k/n,y+(v-y)*k/n]);
+  });
+  return result;
+}
+
+/** Hooded side inlet with a rolled flange, pressure vanes and deep screen. */
 export function addFestivalSideDucts(
   parts: Parts,
   model: ClosedBodyModel,
@@ -743,27 +917,28 @@ export function addFestivalSideDucts(
   optics: T.Material,
 ) {
   for (const pocket of festivalSidePockets(model)) {
-    const ring = (wall: boolean) => {
+    const edge = sideReveal(pocket,detail);
+    const ring = (start:number, end:number, lip:number, depth:number) => {
       const vertices: number[] = [],
         indices: number[] = [];
-      for (const point of pocket.outline) {
+      for (const point of edge) {
         const a = festivalSidePoint(
             model,
             pocket,
-            [point[0] * (wall ? 0.97 : 1.015), point[1] * (wall ? 0.97 : 1.015)],
-            wall ? 0.007 : -0.001,
+            [point[0] * start,point[1] * start],
+            lip,
           ),
           b = festivalSidePoint(
             model,
             pocket,
-            [point[0] * (wall ? 0.82 : 0.97), point[1] * (wall ? 0.82 : 0.97)],
-            wall ? 0.075 : 0.007,
+            [point[0] * end, point[1] * end],
+            depth,
           );
         vertices.push(...a.toArray(), ...b.toArray());
       }
-      for (let i = 0; i < pocket.outline.length; i++) {
+      for (let i = 0; i < edge.length; i++) {
         const a = i * 2,
-          b = ((i + 1) % pocket.outline.length) * 2;
+          b = ((i + 1) % edge.length) * 2;
         indices.push(a, a + 1, b, b, a + 1, b + 1);
       }
       const geometry = new T.BufferGeometry();
@@ -772,36 +947,38 @@ export function addFestivalSideDucts(
       geometry.computeVertexNormals();
       return geometry;
     };
-    parts.add(ring(false), sharedMaterials.trim());
-    parts.add(ring(true), sharedMaterials.plastic());
+    parts.add(ring(1.018,0.981,-0.002,-0.003),sharedMaterials.carbonSatin());
+    parts.add(ring(0.981,0.914,-0.003,0.009),sharedMaterials.trim());
+    parts.add(ring(0.914,0.795,0.009,0.076),sharedMaterials.plastic());
     const center = festivalSidePoint(model, pocket, [0, 0], 0.076),
       positions = center.toArray(),
       indices: number[] = [];
-    for (const p of pocket.outline)
+    for (const p of edge)
       positions.push(
         ...festivalSidePoint(model, pocket, [p[0] * 0.85, p[1] * 0.85], 0.076).toArray(),
       );
-    for (let i = 0; i < pocket.outline.length; i++)
-      indices.push(0, ((i + 1) % pocket.outline.length) + 1, i + 1);
+    for (let i = 0; i < edge.length; i++)
+      indices.push(0, ((i + 1) % edge.length) + 1, i + 1);
     const floor = new T.BufferGeometry();
     floor.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
     floor.setIndex(indices);
     floor.computeVertexNormals();
     parts.add(floor, optics);
-    for (const v of [-0.15, 0.12]) {
-      const line: [number, number, number][] = [];
-      for (let k = 0; k <= 8; k++) {
-        const u = -0.39 + (k / 8) * (v > 0 ? 0.65 : 0.72);
-        line.push(
-          festivalSidePoint(
-            model,
-            pocket,
-            [pocket.side * u * pocket.width, v * pocket.depth],
-            0.033,
-          ).toArray(),
-        );
-      }
-      parts.add(tubeGeometry(line, 0.0035, detail === 0 ? 12 : 8, 4), sharedMaterials.trim());
+    for (const row of [-1, 1]) {
+      const n = detail===0?10:5;
+      const sections = Array.from({length:n+1},(_,i)=>{
+        const t=i/n;
+        const u = -0.39 + t*(row>0?0.761:0.748);
+        const v = row*0.15*(1-0.72*t)-0.143*t;
+        const point:Pt=[pocket.side*u*pocket.width,v*pocket.depth];
+        const outer=festivalSidePoint(model,pocket,point,0.026+0.016*t);
+        const inner=festivalSidePoint(model,pocket,point,0.068);
+        const offset=(v:T.Vector3,y:number)=>new T.Vector3(v.x,v.y+y,v.z);
+        return [offset(outer,-0.004),offset(outer,0.004),offset(inner,0.013),offset(inner,0.006)];
+      });
+      parts.add(pressing(sections), sharedMaterials.carbonSatin());
+      if(detail===0)
+        parts.add(tubeGeometry(sections.map(r=>r[1].toArray()),0.0017,n,4),sharedMaterials.steel());
     }
   }
 }

@@ -6,7 +6,7 @@ import { isGpCourse } from '../../simulation/gp-corner-shape.ts';
 import { trackPoint } from '../../simulation/track.ts';
 import type { BarrierKind } from '../../simulation/circuit-catalogue/venue-data.ts';
 import { barrierGeometry } from '../circuit-barriers.ts';
-import { catchFenceMaterial } from '../circuit-finish.ts';
+import { registerWirePanels,wovenFence } from '../studio/wire-fabric.ts';
 import { inSpan } from './plan.ts';
 import { kitMesh, type VenueKitContext } from './context.ts';
 import { chunks, sweep, venuePoint } from './sweep.ts';
@@ -159,12 +159,13 @@ export function buildBarrierChunk(kit: VenueKitContext, from: number, to: number
           const uv = fabric.getAttribute('uv');
           for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) - (4 - base));
         }
+        registerWirePanels(fabric,c1-c0);
         fence.push(fabric);
         const bays = Math.ceil((c1 - c0) / 4);
         for (let i = 0; i < bays; i++) {
           // The wire itself uses evenly spaced rows. A four-metre stride on
           // a shorter end panel would put a post inside the chord of a bend.
-          const s = gp ? c0 + (i / bays) * (c1 - c0) : c0 + i * 4;
+          const s = c0 + (i / bays) * (c1 - c0);
           const lateral = side * (track.boundary(s, side) + lean);
           const pos = venuePoint(track, s, lateral, gp ? 0 : 2.6, p);
           if (gp) q.setFromAxisAngle(up, Math.atan2(side * p.nz, -side * p.nx));
@@ -235,7 +236,7 @@ export function buildBarrierChunk(kit: VenueKitContext, from: number, to: number
 const unitScale = new T.Vector3(1, 1, 1);
 let fenceShared: T.Material | null = null, gpFence: T.Material | null = null, gpPost: T.BufferGeometry | null = null;
 function fenceMaterial(gp: boolean) {
-  return gp ? (gpFence ??= catchFenceMaterial(true)) : (fenceShared ??= catchFenceMaterial());
+  return gp ? (gpFence ??= wovenFence(true)) : (fenceShared ??= wovenFence());
 }
 let posts: T.BufferGeometry | null = null,
   tyre: T.BufferGeometry | null = null,

@@ -265,78 +265,56 @@ export function drawGpEquipment(
         [20, 11],
       ]);
     } else {
-      // A boot is a continuous wrap. Repeat around the side seam so both
-      // sidewalls carry their own counter and the instep has a dark flex zone.
+      // The UV gutters trim the wrap to 4..124. Centres are exactly
+      // sixty texels apart, with mirrored front/instep directions.
       const shaft = part === 'shaft';
-      for (const x of [0, 64, 128]) {
+      for (const x of [4,64,124]) {
         c.save();
-        c.translate(x, 0);
-        patch(
-          [
-            [-20, 0],
-            [18, 0],
-            [25, 22],
-            [18, 58],
-            [10, 84],
-            [15, 121],
-            [-5, 129],
-            [-12, 87],
-            [-22, 53],
-          ],
-          shaft ? primary : secondary,
-        );
-        patch(
-          [
-            [-15, 1],
-            [7, 0],
-            [14, 20],
-            [12, 42],
-            [3, 63],
-            [-7, 91],
-            [-13, 111],
-            [-17, 91],
-            [-15, 65],
-            [-5, 41],
-          ],
-          ivory,
-        );
-        patch(
-          [
-            [-17, 113],
-            [-7, 83],
-            [7, 61],
-            [13, 49],
-            [9, 71],
-            [-7, 109],
-          ],
-          accent,
-        );
+        c.translate(x,0);
+        if (x === 64) c.scale(-1,1);
         if (shaft) {
-          for (let j = 0; j < 3; j++)
-            patch(
-              [
-                [-9, 18 + j * 7],
-                [3, 15 + j * 7],
-                [1, 18 + j * 7],
-                [-10, 21 + j * 7],
-              ],
-              dark,
-            );
+          // An outer brace cups the calf over a flexible ankle gaiter.
+          patch([[-23,112],[-18,65],[-6,27],[6,20],[24,44],[26,102],[16,120]],primary);
+          patch([[-26,95],[-16,73],[-5,56],[16,52],[19,92],[11,119],[-11,121]],secondary);
+          patch([[-12,75],[4,58],[13,57],[7,89],[-5,107],[-17,112]],ivory);
+          patch([[-12,92],[4,72],[9,69],[5,92],[-6,103]],primary);
+          patch([[4,39],[25,51],[32,66],[32,117],[11,113],[16,68]],'#383b3f',dark);
+          for (let j=0;j<4;j++) {
+            const h=60+j*10;
+            patch([[18,h],[29,h+4],[29,h+7],[18,h+4]],'#181a1e');
+          }
+          patch([[-31,65],[-10,49],[6,36],[8,44],[-13,64],[-31,75]],accent);
+          patch([[-31,40],[-13,32],[8,11],[8,22],[-14,44],[-31,49]],'#3f4347');
+          patch([[-31,8],[-5,8],[16,26],[31,38],[31,7],[23,0],[-31,0]],dark);
+          for (let j=0;j<4;j++) {
+            const h=13+j*6;
+            patch([[9,h],[25,h+8],[31,h+9],[31,h+12],[23,h+12],[9,h+3]],'#505254');
+          }
+          stitch([[-22,111],[-15,80],[-5,61],[13,56]]);
+          c.fillStyle='#17191e';
+          c.fillRect(-31,114,62,14);
+          c.fillStyle=edge;
+          c.fillRect(-31,112,62,2);
         } else {
-          for (let j = 0; j < 4; j++)
-            patch(
-              [
-                [15, 39 + j * 8],
-                [25, 42 + j * 8],
-                [25, 45 + j * 8],
-                [14, 42 + j * 8],
-              ],
-              edge,
-            );
+          // Dark articulated counter around the ankle. The saddle of
+          // reinforced hide follows the upper edge of the traction sole.
+          patch([[-31,101],[-30,49],[-8,34],[19,39],[25,90],[16,118]],secondary);
+          patch([[-31,8],[-23,4],[3,6],[18,19],[11,48],[5,67],[-9,56],[-18,40],[-31,37]],'#3d4041');
+          patch([[-29,31],[-24,14],[-5,14],[8,25],[13,47],[5,68],[-4,57],[-11,36]],ivory);
+          patch([[-23,22],[-9,20],[5,31],[9,55],[-2,47],[-8,31]],primary);
+          patch([[-15,66],[1,55],[8,46],[8,58],[-12,79],[-26,84]],accent);
+          patch([[-28,122],[-25,99],[-9,75],[6,72],[13,87],[12,117]],'#292c31',dark);
+          patch([[-19,117],[-15,94],[-5,82],[3,82],[8,107],[8,121]],edge);
+          patch([[9,35],[14,48],[14,106],[5,111],[4,78]],'#17191d');
+          stitch([[-20,32],[-9,37],[-6,48],[1,58],[7,61]]);
+          for(let j=0;j<3;j++) {
+            const h=61+j*7;
+            patch([[-30,h-2],[-20,h-1],[-16,h+4],[-31,h+2]],edge);
+          }
         }
         c.restore();
       }
-      if (shaft) drawMark(c, { ...BRAND_ART[team.title], ink: ivory }, 24, 37, 20, 11);
+      if (shaft) drawMark(c, { ...BRAND_ART[team.title], ink: ivory }, 35, 98, 18, 11);
     }
     c.restore();
   });

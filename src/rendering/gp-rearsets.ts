@@ -1,11 +1,13 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { F, H } from '../simulation/protocol.ts';
 import type { BikeMaterials } from './bike.ts';
 import type { RiderDetail } from './rider.ts';
 import {
   GP_BOOT_PEDAL,
   GP_BOOT_PEG,
   GP_FOOTPEG_RADIUS,
+  gearPedalAngle,
   gpBootFrame,
   gpRearBrakeAngle,
 } from './gp-rider-contact.ts';
@@ -118,14 +120,60 @@ function add(root: T.Group, geometry: T.BufferGeometry, material: T.Material, na
   return mesh;
 }
 
-/** The right toe spindle and the rider share a sole landmark and ankle angle.
- * The pedal pivot sits inboard at peg-top height. Therefore its top surface
- * follows the sole throughout the short stroke, including replay seeks.
- * Fixed hardware can join the existing sprung material batches; only one
- * aluminium pedal mesh needs its own articulation boundary. */
+/** A shift is an event between two recorded ratios. Keep the stroke on
+ * the entrant so a detail switch in mid-shift cannot reset its boot. The
+ * presented time only evaluates the curve. A rewind or skip clears it. */
+export class RoadGearStroke {
+  private previousTime = NaN;
+  private previousGear = 0;
+  private onset = 0;
+  private stroke = 0;
+  private residual = 0;
+
+  constructor(private readonly racePattern: boolean) {}
+
+  private at(time: number) {
+    const age = time - this.onset;
+    if (age < 0 || age >= .165) return 0;
+    const press = T.MathUtils.smootherstep(age, 0, .052);
+    const release = T.MathUtils.smootherstep(age, .067, .165);
+    return T.MathUtils.lerp(this.residual, this.stroke, press) * (1 - release);
+  }
+
+  sample(a: Float32Array, b: Float32Array, t: number, car: number, riding: boolean) {
+    const ta = a[H.TIME], tb = b[H.TIME];
+    const gear = b[car + F.GEAR];
+    if (!riding || !Number.isFinite(ta + tb + gear) || tb < ta || tb - ta > .25) {
+      this.previousTime = NaN;
+      this.residual = this.stroke = 0;
+      return 0;
+    }
+    if (tb !== this.previousTime) {
+      const elapsed = tb - this.previousTime;
+      const continuous = elapsed > 0 && elapsed <= .25;
+      if (!continuous) this.residual = this.stroke = 0;
+      const prior = continuous ? this.previousGear : a[car + F.GEAR];
+      const delta = gear - prior;
+      if (Math.abs(delta) === 1 && Math.min(gear, prior) >= 0) {
+        this.residual = this.at(ta);
+        this.onset = ta;
+        // Inverted prototype linkage. Upshifts press down on the GP bikes.
+        this.stroke = delta * (this.racePattern ? .132 : -.122);
+      }
+      this.previousTime = tb;
+      this.previousGear = gear;
+    }
+    return this.at(T.MathUtils.lerp(ta, tb, t));
+  }
+}
+
+/** Both toe spindles share the boot landmarks. The inboard pivots are at
+ * peg-top height so each control follows the foot through the entire stroke.
+ * Only the two moving levers retain independent articulation boundaries. */
 export class GPRearsets {
   readonly root = new T.Group();
   readonly brake = new T.Group();
+  readonly shift = new T.Group();
   readonly spindle = new T.Vector3();
   constructor(
     detail: RiderDetail,
@@ -189,7 +237,7 @@ export class GPRearsets {
         bolt.position.set(side * 0.117, GP_REARSET_PEG[1] + y, GP_REARSET_PEG[2] + z);
       }
       if (detail !== 'high') continue;
-      const pedal = side < 0 ? this.brake : new T.Group();
+      const pedal = side < 0 ? this.brake : this.shift;
       pedal.name = `${finish === 'prototype' ? 'GP' : 'Road'} ${side < 0 ? 'rear-brake pedal pivot' : 'gearshift toe lever'}`;
       pedal.position.set(side * 0.112, GP_REARSET_PEG[1] + GP_FOOTPEG_RADIUS, GP_REARSET_PEG[2]);
       this.root.add(pedal);
@@ -237,12 +285,6 @@ export class GPRearsets {
       toe.removeFromParent();
       lever.geometry = combined;
       lever.name = side < 0 ? 'GP articulated rear-brake pedal' : 'GP forged gearshift lever';
-      if (side > 0) {
-        pedal.updateMatrix();
-        lever.applyMatrix4(pedal.matrix);
-        this.root.add(lever);
-        pedal.removeFromParent();
-      }
       const axle = add(
         this.root,
         new T.CylinderGeometry(0.008, 0.008, 0.012, segments),
@@ -253,7 +295,8 @@ export class GPRearsets {
       axle.position.copy(pedal.position);
     }
   }
-  update(rearBrake: number) {
+  update(rearBrake: number, shift = 0) {
     this.brake.rotation.x = gpRearBrakeAngle(rearBrake);
+    this.shift.rotation.x = gearPedalAngle(shift);
   }
 }

@@ -87,6 +87,7 @@ function rendererOwner(f: ReturnType<typeof mixed>) {
       'farShadow',
       'gpuTimer',
       'gpuFrames',
+      'debris',
       'motionBlur',
       'exposure',
       'weatherPresentation',
