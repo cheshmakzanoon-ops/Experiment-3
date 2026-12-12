@@ -105,7 +105,18 @@ MxLane mxLaneAt( float y, float lane, float spacing, float corner ) {
   l.pressure = occupied * ( 0.16 + 0.84 * scuff );
   l.pressure = mix( l.pressure, occupied * ( 0.62 + 0.38 * scuff ), loadedFace * 0.82 );
   l.pressure *= 1.0 - vMxCourseWear.z * 0.66;
+  float widthScale = 1.0;
+  #ifdef MX_HIGH_DETAIL
+    // Patchy loading along the pass: a tyre can roll across a sun-baked
+    // patch without cutting a line, then bite again over the next metre.
+    // Keep the same longitudinal phase for POM, colour and shadow draws.
+    float bite = mxTrafficNoise( y, 0.71, seed + 17.3 );
+    float chatter = smoothstep( 0.17, 0.72, bite );
+    l.pressure *= 1.0 - ( 0.46 - 0.22 * loadedFace ) * ( 1.0 - chatter );
+    widthScale = 0.78 + 0.36 * bite;
+  #endif
   l.width = ( 0.059 + 0.046 * variation + 0.027 * l.pressure ) * ( 1.0 + abs( corner ) * 0.46 );
+  l.width *= widthScale;
   l.spread = 0.22 + 0.32 * traffic;
   // A tyre scrubbing across the bank pushes loose soil toward the outside.
   // On a straight the broken shoulder changes sides with the passage.

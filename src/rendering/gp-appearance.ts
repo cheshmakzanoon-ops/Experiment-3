@@ -1,3 +1,4 @@
+import { gpCanProfile, gpExhaustTemper } from './gp-exhaust-finish.ts';
 import { installGpRotorFinish } from './gp-rotor-finish.ts';
 import { installGpOpticalRain } from './gp-optics-rain.ts';
 import * as T from 'three';
@@ -270,9 +271,12 @@ export function gpFrontFender(radius: number, detail: RiderDetail, variant: 'gpr
 /** Give only GP bare titanium its missing neutral vertex colour. Preserve
  * authored heat gradients verbatim. Called before any static mesh batching. */
 export function bindGpBareMetal(geometry: T.BufferGeometry, material: T.Material): void {
-  if (!material.userData.gpBareTitanium || geometry.hasAttribute('color')) return;
+  if (!material.userData.gpBareTitanium) return;
   const p = geometry.getAttribute('position');
   if (!p) throw new Error('Missing GP metal positions');
+  if (!geometry.hasAttribute('gpBore'))
+    geometry.setAttribute('gpBore', new T.BufferAttribute(new Float32Array(p.count), 1));
+  if (geometry.hasAttribute('color')) return;
   geometry.setAttribute(
     'color',
     new T.Float32BufferAttribute(new Float32Array(p.count * 3).fill(1), 3),
@@ -395,23 +399,39 @@ function addExhaustThroat(
   perforated: boolean,
 ) {
   const endRadius = radius * 0.93;
-  exhaustMesh(
+  const gp = materials.titanium.userData.gpBareTitanium;
+  const finish = gp ? materials.titanium : materials.dark;
+  const bore = exhaustMesh(
     root,
     new T.LatheGeometry(
       [new T.Vector2(endRadius, lip + depth), new T.Vector2(radius, lip)],
       segments,
     ),
-    materials.dark,
+    finish,
     'Recessed silencer bore',
   );
   const end = exhaustMesh(
     root,
     new T.CircleGeometry(endRadius, segments),
-    materials.dark,
+    finish,
     'Recessed exhaust baffle',
   );
   end.rotation.x = Math.PI / 2;
   end.position.y = lip + depth;
+  if (gp) {
+    // The gas-facing surfaces are sooted. Leave the lip cold and carry
+    // the warm reflection progressively deeper through the perforations.
+    for (const piece of [bore, end]) {
+      const position = piece.geometry.getAttribute('position');
+      const colour = piece.geometry.getAttribute('color');
+      const mask = piece.geometry.getAttribute('gpBore');
+      for (let i = 0; i < position.count; i++) {
+        const heat = piece === end ? 1 : .7 * (position.getY(i) - lip) / depth;
+        mask.setX(i, Math.max(0, heat));
+        colour.setXYZ(i, .06, .047, .042);
+      }
+    }
+  }
   if (perforated) {
     const core = exhaustMesh(
       root,
@@ -420,6 +440,11 @@ function addExhaustThroat(
       'Perforated exhaust liner',
     );
     core.position.y = lip + depth * 0.1;
+    if (gp) {
+      const mask = core.geometry.getAttribute('gpBore');
+      const uv = core.geometry.getAttribute('uv');
+      for (let i = 0; i < mask.count; i++) mask.setX(i, .04 + .24 * uv.getY(i));
+    }
   }
 }
 
@@ -437,7 +462,7 @@ export function gpBellyOutlet(detail: RiderDetail, materials: BikeMaterials): T.
     [0.0265, 0.009],
     [0.026, 0.014],
   ];
-  exhaustMesh(
+  const tip = exhaustMesh(
     root,
     new T.LatheGeometry(
       profile.map(([r, y]) => new T.Vector2(r, y)),
@@ -446,6 +471,7 @@ export function gpBellyOutlet(detail: RiderDetail, materials: BikeMaterials): T.
     materials.titanium,
     'Rolled lateral exhaust mouth',
   );
+  if (tip.geometry.hasAttribute('color')) gpExhaustTemper(tip.geometry, true);
   addExhaustThroat(root, materials, 0, 0.0232, 0.046, segments, detail === 'high');
   return root;
 }
@@ -458,8 +484,8 @@ export function gpSilencer(
 ): T.Group {
   const root = new T.Group();
   root.name = 'GP formed titanium silencer';
-  const segments = detail === 'high' ? 28 : 16;
-  const profile = [
+  const segments = detail === 'high' ? (prototype ? 24 : 28) : 16;
+  const profile = prototype && detail === 'high' ? gpCanProfile() : [
     [0.03, -0.108],
     [0.03, -0.153],
     [0.033, ROAD_SIDE_CAN.lip],
@@ -470,7 +496,7 @@ export function gpSilencer(
     [0.053, 0.128],
     [0.034, 0.15],
   ];
-  exhaustMesh(
+  const shell = exhaustMesh(
     root,
     gpSilencerHeatSoak(
       new T.LatheGeometry(
@@ -481,6 +507,7 @@ export function gpSilencer(
     materials.titanium,
     'Rolled titanium shell and open outlet',
   );
+  if (prototype) gpExhaustTemper(shell.geometry);
   addExhaustThroat(root, materials, -0.152, 0.029, 0.08, segments, prototype && detail === 'high');
   const band = exhaustMesh(
     root,

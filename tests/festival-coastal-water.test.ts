@@ -282,7 +282,7 @@ describe('Festival coastal water materials and lifetime', () => {
     expect(shore.material.transparent).toBe(true);
     expect(shore.material.depthWrite).toBe(false);
     expect(shore.material.emissive.getHex()).toBe(0);
-    expect(studioHookKeys(shore.material)).toEqual(['sea-waves-v1', 'solvane-coastal-water-v1']);
+    expect(studioHookKeys(shore.material)).toEqual(['sea-waves-v1', 'solvane-coastal-water-v2']);
     expect(base.customProgramCacheKey()).toBe(baseKey);
     const shader = {
       uniforms: T.UniformsUtils.clone(T.ShaderLib.physical.uniforms),
@@ -291,6 +291,7 @@ describe('Festival coastal water materials and lifetime', () => {
     } as StudioShader;
     shore.material.onBeforeCompile(shader, {} as T.WebGLRenderer);
     expect(shader.uniforms.studioTime).toBe(studioUniforms.studioTime);
+    expect(shader.uniforms.studioWind).toBe(studioUniforms.studioWind);
     expect(shader.vertexShader).toContain('attribute vec4 coastal');
     expect(shader.fragmentShader).toContain('seaSum');
     expect(shader.fragmentShader).toContain('coastalFoam');
@@ -311,6 +312,38 @@ describe('Festival coastal water materials and lifetime', () => {
     expect(scene.children).toHaveLength(0);
     base.dispose();
     normal.dispose();
+  });
+
+  it('gates wind-driven open sea foam separately from the tide and the sheltered swell', () => {
+    stubWaveCanvas();
+    const water = new Water(field);
+    try {
+      const sea = water.sea.material as T.MeshPhysicalMaterial;
+      const shader = {
+        uniforms: T.UniformsUtils.clone(T.ShaderLib.physical.uniforms),
+        vertexShader: T.ShaderLib.physical.vertexShader,
+        fragmentShader: T.ShaderLib.physical.fragmentShader,
+      } as StudioShader;
+      sea.onBeforeCompile(shader, {} as T.WebGLRenderer);
+      expect(shader.uniforms.studioWind).toBe(studioUniforms.studioWind);
+      expect(shader.uniforms.studioTime).toBe(studioUniforms.studioTime);
+      expect(shader.uniforms.owSeaDetail.value).toBe(0);
+      water.setDetail(true);
+      expect(shader.uniforms.owSeaDetail.value).toBe(1);
+      const source = shader.fragmentShader;
+      expect(source.indexOf('mix(clearcoatNormal, normal')).toBeGreaterThan(
+        source.indexOf('seaSum'),
+      );
+      expect(source.indexOf('length(cross(normal, seaUp))')).toBeGreaterThan(
+        source.indexOf('harbourXZ'),
+      );
+      expect(source).toContain('clearcoat *= 1.0 - owSeaFoam');
+      expect(source).not.toContain('coastalFoam');
+      water.setDetail(false);
+      expect(shader.uniforms.owSeaDetail.value).toBe(0);
+    } finally {
+      water.dispose();
+    }
   });
 
   it('advects the Ashvale current through bends and slows into level tidal water', () => {

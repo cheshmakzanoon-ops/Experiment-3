@@ -100,11 +100,22 @@ export function gradeCurve(value: number, contrast: number) {
   return x + (s - x) * T.MathUtils.clamp(contrast, 0, 1);
 }
 
+/** Display-space shadow latitude. The ACES fit and the second S curve
+ * compress the same end of the range. Return separation to dark paint and
+ * carbon without adding grey to black or altering mid-grey and the sky.
+ * Using one multiplier from the brightest channel preserves RGB ratios. */
+export const DISPLAY_TOE = Object.freeze({ pivot: 0.38, day: 0.82, sunset: 0.55 });
+export function shadowLatitude(peak: number, strength: number) {
+  const toe = Math.max(0, 1 - peak / DISPLAY_TOE.pivot);
+  return peak * (1 + strength * toe * toe);
+}
+
 const fragmentShader = /* glsl */ `
   uniform sampler2D tDiffuse;
   uniform vec2 resolution;
   uniform float seed;
   uniform float contrast;
+  uniform float toeStrength;
   uniform float saturation;
   uniform float vibrance;
   uniform vec3 shadowTint;
@@ -167,6 +178,9 @@ const fragmentShader = /* glsl */ `
     // shadow cores stay dark (only compiled over a filmic transform).
     color = max(color - FILMIC_BLACK, 0.0) / (1.0 - FILMIC_BLACK);
     #endif
+    float peak = max(color.r, max(color.g, color.b));
+    float toe = max(0., 1. - peak / ${DISPLAY_TOE.pivot.toFixed(3)});
+    color *= 1. + toeStrength * toe * toe;
     // Filmic S-curve around display mid-grey.
     vec3 s = color * color * (3.0 - 2.0 * color);
     color = mix(color, s, contrast);
@@ -177,10 +191,17 @@ const fragmentShader = /* glsl */ `
     float maxC = max(color.r, max(color.g, color.b)), minC = min(color.r, min(color.g, color.b));
     float chroma = maxC - minC;
     float satBoost = saturation * (1.0 + vibrance * (1.0 - smoothstep(0.0, 0.55, chroma)));
+    if (toeStrength > 0.) {
+      // Approach the RGB gamut boundary along one constant-luma line.
+      // Clamping separate channels instead turns blue into purple and
+      // erases small differences between adjacent saturated paint panels.
+      float room = min(luma / max(luma - minC, 1e-5), (1. - luma) / max(maxC - luma, 1e-5));
+      satBoost = min(room, satBoost);
+    }
     color = mix(vec3(luma), color, satBoost);
     if (lutAmount > 0.0) color = applyGradeLut(color);
     // Optical vignette.
-    float falloff = smoothstep(0.85, 0.18, radius2 * (1.0 + 0.35 * resolution.x / resolution.y));
+    float falloff = 1.0 - smoothstep(0.18, 0.85, radius2 * (1.0 + 0.35 * resolution.x / resolution.y));
     color *= mix(1.0 - vignette, 1.0, falloff);
     // Optional luminance-weighted grain, seeded by presented simulation time only.
     if (grain > 0.0) {
@@ -209,6 +230,7 @@ export class BroadcastGradePass extends Pass {
         resolution: { value: new T.Vector2(1, 1) },
         seed: { value: 0 },
         contrast: { value: 0 },
+        toeStrength: { value: 0 },
         saturation: { value: 1 },
         vibrance: { value: 0 },
         shadowTint: { value: new T.Vector3(1, 1, 1) },
@@ -267,6 +289,10 @@ export class BroadcastGradePass extends Pass {
       this.sessionOverride ??
       (this.filmic ? FILMIC_GRADE_PROFILES : GRADE_PROFILES)[profile];
     const u = this.material.uniforms;
+    u.toeStrength.value =
+      this.photoOverride || this.sessionOverride || this.filmic || profile === 'studio' || profile === 'night'
+        ? 0
+        : DISPLAY_TOE[profile];
     u.contrast.value = p.contrast;
     u.saturation.value = p.saturation;
     u.vibrance.value = p.vibrance;

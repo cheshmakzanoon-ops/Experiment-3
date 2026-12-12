@@ -49,21 +49,24 @@ export class TireCarcass {
   constructor(
     half: number,
     tread: T.Material,
-    marking: T.Material,
+    marking: T.Material | undefined,
     ownedRubber?: T.BufferGeometry,
   ) {
     const profile = tireProfile(half);
     const rubber = ownedRubber ?? new T.LatheGeometry(profile, 48).rotateZ(Math.PI / 2);
     bindTireSurface(rubber);
     mesh(this.root, rubber, tread);
-    const rings = [-1, 1].map((side) =>
-      // D12: a hairline ring; the band and lettering are drawn in the tread shader.
-      new T.TorusGeometry(0.287, 0.0015, 6, 48)
-        .rotateY(Math.PI / 2)
-        .translate(side * (half + 0.001), 0, 0),
-    );
-    mesh(this.root, mergeGeometries(rings, false), marking).name = 'Compound sidewall markings';
-    for (const ring of rings) ring.dispose();
+    // Production compound markings are printed in the tread shader. A
+    // separate fallback stripe is only needed for a plain rubber material.
+    if (marking) {
+      const rings = [-1, 1].map((side) =>
+        new T.TorusGeometry(0.258, 0.0015, 6, 48)
+          .rotateY(Math.PI / 2)
+          .translate(side * (half + 0.001), 0, 0),
+      );
+      mesh(this.root, mergeGeometries(rings, false), marking).name = 'Compound sidewall markings';
+      for (const ring of rings) ring.dispose();
+    }
     this.root.name = 'Deformable tire rubber (rigid rim excluded)';
     for (const child of this.root.children) {
       if (!(child instanceof T.Mesh)) continue;

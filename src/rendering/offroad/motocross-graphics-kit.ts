@@ -69,6 +69,23 @@ export function mxKitTexture(colours: RiderColours, model: string, detail: Rider
       c.restore();
     };
     tile('shroud', () => {
+      // The lower duct and the intake shoulder remain exposed when
+      // the rider squeezes the shroud. Step the cut lines around them.
+      polygon(dark, [0, 7, 242, 23, 155, 102, 91, 107, 0, 193]);
+      polygon(accent, [0, 20, 218, 26, 161, 42, 0, 37]);
+      polygon(paper, [11, 204, 101, 114, 152, 109, 81, 137]);
+      polygon(dark, [0, 260, 156, 162, 293, 125, 145, 185]);
+      polygon(dark, [61, 389, 179, 403, 289, 345, 211, 422, 80, 500]);
+      polygon(accent, [94, 437, 174, 412, 115, 462, 51, 470]);
+      // Tonal screened print under the opaque die-cut team vinyl.
+      c.save();
+      c.globalAlpha = 0.32;
+      for (let i = 0; i < 11; i++) {
+        const x = 56 + 14 * i;
+        polygon(dark, [x, 179, x + 9, 179, x + 91, 58 + i * 6, x + 87, 58 + i * 6]);
+        polygon(paper, [x, 355, x + 7, 355, x + 31, 525 - i * 10, x + 27, 525 - i * 10]);
+      }
+      c.restore();
       if (pattern === 'arrow') {
         polygon(paper, [0, 183, 175, 120, 278, 167, 512, 42, 512, 304, 243, 379, 113, 328, 0, 376]);
         polygon(dark, [0, 220, 173, 147, 273, 193, 512, 65, 512, 246, 238, 347, 112, 299, 0, 351]);
@@ -87,11 +104,16 @@ export function mxKitTexture(colours: RiderColours, model: string, detail: Rider
         polygon(accent, [80, 304, 196, 284, 386, 153, 509, 135, 447, 164, 370, 177, 190, 300]);
       }
       c.save();
-      c.translate(267, 251);
+      c.translate(224, 263);
       c.rotate(-0.29);
       c.textAlign = 'center';
       c.font = 'italic 900 64px "Saira Variable", sans-serif';
       c.fillStyle = paper;
+      c.lineJoin = 'round';
+      c.lineWidth = 7;
+      c.strokeStyle = charcoal;
+      c.strokeText('MX', -67, 0, 94);
+      c.strokeText(size, 31, 0, 125);
       c.fillText('MX', -67, 0, 94);
       c.fillText(size, 31, 0, 125);
       c.font = '800 18px "Saira Variable", sans-serif';
@@ -108,6 +130,12 @@ export function mxKitTexture(colours: RiderColours, model: string, detail: Rider
         polygon(dark, [7, 68, 52, 119, 102, 131, 116, 431, 78, 369, 63, 248, 28, 155]);
         polygon(paper, [10, 76, 58, 136, 99, 149, 103, 171, 51, 151]);
         polygon(accent, [60, 176, 98, 190, 104, 300, 88, 264, 84, 207]);
+        for (let i = 0; i < 8; i++) {
+          const y = 264 + 13 * i;
+          polygon(i < 3 ? paper : accent, [78 + i, y, 103, y + 27, 106, y + 35, 80 + i, y + 9]);
+        }
+        polygon(dark, [4, 249, 24, 171, 17, 392, 6, 479]);
+        polygon(paper, [11, 286, 20, 222, 15, 367, 11, 417]);
         c.restore();
       }
       // Carry the shoulder pinstripes around the nose; the rider sees this
@@ -131,6 +159,10 @@ export function mxKitTexture(colours: RiderColours, model: string, detail: Rider
       polygon(paper, [8, 82, 118, 47, 118, 406, 28, 469]);
       polygon(dark, [9, 117, 117, 78, 116, 372, 32, 437]);
       polygon(accent, [2, 352, 120, 261, 118, 283, 7, 375]);
+      for (let i = 0; i < 5; i++) {
+        const y = i * 12;
+        polygon(i < 3 ? accent : paper, [25, 393 + y, 109, 323 + y, 110, 329 + y, 28, 403 + y]);
+      }
       c.translate(78, 219);
       c.rotate(-Math.PI / 2);
       c.font = 'italic 900 25px "Saira Variable", sans-serif';

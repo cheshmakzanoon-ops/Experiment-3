@@ -87,9 +87,10 @@ export function motocrossRoostDeflector(detail: RiderDetail, accent: number, lig
       // Hardware terminates underneath the raised collar shelf at the top.
       const direction = back ? -side : side;
       const strap = (u: number, v: number) => ({
-        angle: ((back ? -1 : 1) * Math.PI) / 2 - direction * (0.72 + 0.29 * u - 0.17 * v),
+        angle: ((back ? -1 : 1) * Math.PI) / 2 - direction * (0.68 + 0.36 * u - 0.19 * v),
         y: (back ? 0.37 : 0.425) + (back ? 0.135 : 0.08) * v - 0.012 * u,
-        relief: 0.011 + 0.003 * Math.sin(Math.PI * u),
+        relief: 0.0105 + 0.005 * Math.sin(Math.PI * u) + 0.0025 * v,
+        colour: u > 0 && u < 1 ? webbing : foam,
       });
       panel(2, detail === 'high' ? 4 : 2, direction, webbing, 0.003, strap);
       if (!far)
@@ -101,7 +102,8 @@ export function motocrossRoostDeflector(detail: RiderDetail, accent: number, lig
           0.004,
           (u, v) => {
             const q = strap(1.2 * u - 0.1, 0.38 + 0.2 * v);
-            q.relief += 0.004 + 0.0015 * Math.sin(Math.PI * v);
+            q.relief += 0.005 + 0.0015 * Math.sin(Math.PI * v);
+            q.colour = keeper;
             return q;
           },
           (x, y) => y === 1 && x === 0,
@@ -110,18 +112,28 @@ export function motocrossRoostDeflector(detail: RiderDetail, accent: number, lig
   }
   // One elastic band wraps under the bib and broadens over the lower back.
   // Its join and ladder buckle sit on the front quarter, clear of the spine.
-  const buckleAngle = Math.PI / 2 + 0.48;
+  // Far omits the buckle. Follow all eight jersey facets in phase so
+  // the lumbar rib stays seated against the back between panel edges.
+  const buckleAngle = Math.PI / 2 + (far ? 0 : 0.48);
+  const rib = keeper.clone().lerp(webbing, 0.69);
+  const nylon = webbing.clone().multiplyScalar(1.6);
   const belt = (angle: number, v: number) => {
     const lumbar = (1 - Math.sin(angle)) / 2;
     const sideRise = 0.017 * Math.cos(angle) ** 2;
+    // The belt has a stiffened centre over the lumbar spine, then
+    // narrows to flexible webbing halfway around each hip.
+    const spine = T.MathUtils.smoothstep(lumbar, 0.84, 0.99);
+    const seam = Math.abs(Math.cos(angle));
+    const insert = lumbar > 0.84 && seam > 0.23 && seam < 0.56;
     return {
-      angle, y: 0.148 + sideRise - 0.013 * lumbar + v * (0.036 + 0.018 * lumbar),
-      relief: 0.011 + 0.0025 * Math.sin(Math.PI * v),
-      colour: v === 0 || v === 1 ? foam : webbing,
+      angle, y: 0.148 + sideRise - 0.013 * lumbar + v * (0.036 + 0.018 * lumbar) -
+        0.007 * (1 - v) * spine,
+      relief: 0.011 + (0.0025 + 0.005 * spine) * Math.sin(Math.PI * v),
+      colour: v === 0 || v === 1 ? foam : insert ? rib : spine > 0.5 ? nylon : webbing,
     };
   };
-  panel(detail === 'high' ? 16 : far ? 10 : 14, 2, 1, webbing, 0.003,
-    (u, v) => belt(buckleAngle - 2 * Math.PI * u, v));
+  panel(detail === 'high' ? 16 : far ? 8 : 14, 2, 1, webbing, 0.003,
+    (u, v) => belt(buckleAngle - 2 * Math.PI * (u % 1), v));
   if (!far) {
     panel(3, 3, 1, shell, 0.004, (u, v) => {
       const point = belt(buckleAngle + (0.5 - u) * 0.20, 0.10 + v * 0.80);

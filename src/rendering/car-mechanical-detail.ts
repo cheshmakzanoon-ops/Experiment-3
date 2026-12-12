@@ -17,7 +17,7 @@ import {
 import * as T from 'three';
 import { bodySurface, POD_SECTIONS, POD_UNDERCUT, POD_FLATTEN } from './car-surfaces.ts';
 import { sculptedLoft } from './bodywork.ts';
-import { mesh, mergeStatic, rod } from './geometry.ts';
+import { box, mesh, mergeStatic, rod } from './geometry.ts';
 
 export interface MechanicalMaterials {
   carbon: T.Material;
@@ -216,6 +216,24 @@ function buildHelmetDetail(
       0.025,
     );
     hinge.rotation.z = Math.PI / 2;
+    const ratchet = mesh(
+      parent,
+      new T.CylinderGeometry(0.006, 0.006, 0.0025, 16),
+      m.dark,
+      side * 0.145,
+      0.124,
+      0.025,
+    );
+    ratchet.rotation.z = Math.PI / 2;
+    const pivot = mesh(
+      parent,
+      new T.CylinderGeometry(0.0035, 0.0035, 0.002, 6),
+      m.metal,
+      side * 0.146,
+      0.124,
+      0.025,
+    );
+    pivot.rotation.z = Math.PI / 2;
   }
   for (const side of [-1, 1]) {
     const p = helmetTetherPost(side);
@@ -350,6 +368,19 @@ export function addSidepodDuct(
       const extent = 0.31 * Math.sqrt(1 - (i / 3.2) ** 2);
       mesh(root, new T.BoxGeometry(extent, 0.0018, 0.003), m.metal, 0, 0.025 + i * 0.014, 0.227);
     }
+  if (detail === 'high') {
+    // The centre splitter picks up two vertical spars. A bank of profiled
+    // fins seats just behind the existing cross strips in the dark throat.
+    for (let i = -13; i <= 13; i++) {
+      const h = 0.089 * Math.sqrt(1 - (i / 14) ** 2);
+      const fin = box(root, m.carbon, 0.012 * i, 0.025, 0.225, 0.0021, h, 0.008);
+      fin.rotation.y = i * 0.032;
+    }
+    for (const side of [-1, 1]) {
+      const spar = box(root, m.carbon, 0.098 * side, 0.025, 0.313, 0.004, 0.112, 0.103);
+      spar.rotation.z = side * 0.21;
+    }
+  }
   mesh(root, new T.BoxGeometry(0.34, 0.005, 0.11), m.carbon, 0, 0.025, 0.327);
   mergeStatic(root);
   parent.add(root);

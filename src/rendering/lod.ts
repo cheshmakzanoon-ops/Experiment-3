@@ -1,3 +1,5 @@
+import { beamOutletClearance } from './formula-detail.ts';
+import { mountLowerChassis } from './formula-keel.ts';
 import { mountFormulaCameraPod } from './formula-camera-pod.ts';
 import { mountTailLampHousing } from './formula-tail-lamp.ts';
 import { mountAuthoredWing } from './car-assembly.ts';
@@ -75,7 +77,7 @@ export class ReducedCar {
       mesh(body, hero.copy('airbox_paint'), paint);
       mesh(body, hero.copy('airbox_carbon'), carbon);
       mesh(body, hero.copy('airbox_dark'), rubber);
-      mesh(body, hero.copy('beam'), carbon);
+      mesh(body, beamOutletClearance(hero.copy('beam')), carbon);
       mesh(body, hero.copy('tail_carbon'), carbon);
       mesh(body, hero.copy('tail_alloy'), carbon);
       mesh(body, hero.copy('tail_dark'), rubber);
@@ -214,6 +216,7 @@ export class ReducedCar {
       mergeStatic(spin);
       spin.add(tire);
     }
+    mountLowerChassis(body, carbon, rubber, carbon, detail);
     mountFormulaCameraPod(body, paint, carbon, rubber, detail);
     mountTailLampHousing(body, carbon);
     mergeStatic(body);

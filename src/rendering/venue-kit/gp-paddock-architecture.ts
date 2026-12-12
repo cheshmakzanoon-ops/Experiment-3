@@ -222,7 +222,11 @@ export function buildGpPaddockArchitecture(track: Track, materials: PaddockMater
     box(bay, materials.cladding, -6.48, 6.96, 0, 0.24, 0.5, width);
     box(bay, accent, -6.55, 10.15, 0, 0.22, 0.34, width);
     box(bay, materials.concrete, -7.25, 6.7, 0, 1.6, 0.22, width);
-    box(bay, materials.glass, -8.02, 7.29, 0, 0.065, 1.05, width - 0.16);
+    // A glass guard has reflections but no room behind it. Keep its tag
+    // through the shared opaque glass batch without an extra material.
+    const rail = box(bay, materials.glass, -8.02, 7.29, 0, 0.065, 1.05, width - 0.16);
+    const uv = rail.geometry.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) - 2);
     box(bay, materials.steel, -8.05, 7.84, 0, 0.07, 0.07, width);
     for (const z of [-width / 2 + 0.08, 0, width / 2 - 0.08]) {
       box(bay, materials.steel, -6.52, 8.47, z, 0.13, 3.48, 0.08);

@@ -66,10 +66,10 @@ function garmentSections(kind: MotocrossGarment, upper: number, lower: number): 
         [-0.3, 0, 0.042, 0.046, 0.044],
         [-0.12, -0.003, 0.071, 0.075, 0.066],
         [0.065, -0.003, 0.069, 0.074, 0.065],
-        [0.24, -0.004, 0.066, 0.066, 0.061],
-        [0.46, -0.004, 0.059, 0.058, 0.056],
-        [0.7, -0.002, 0.052, 0.049, 0.051],
-        [1, 0, 0.047, 0.044, 0.049],
+        [0.24, -0.004, 0.071, 0.071, 0.068],
+        [0.46, -0.004, 0.066, 0.064, 0.063],
+        [0.7, -0.002, 0.057, 0.057, 0.055],
+        [1, 0, 0.054, 0.05, 0.047],
       ]
     : [
         [-0.12, 0, 0.042, 0.043, 0.047],
@@ -77,25 +77,26 @@ function garmentSections(kind: MotocrossGarment, upper: number, lower: number): 
         [-0.025, -0.002, 0.075, 0.082, 0.081],
         [0.15, 0, 0.091, 0.097, 0.089],
         [0.35, 0.002, 0.089, 0.096, 0.083],
-        [0.61, 0.003, 0.072, 0.08, 0.069],
-        [0.82, 0.003, 0.062, 0.069, 0.061],
-        [1, 0.003, 0.059, 0.062, 0.058],
+        [0.61, 0.003, 0.079, 0.087, 0.076],
+        [0.82, 0.003, 0.073, 0.076, 0.068],
+        [1, 0.003, 0.071, 0.07, 0.064],
       ];
   const distal: readonly ClothSection[] = arm
     ? [
         // Forearm muscle under the sleeve: full below the elbow, tapering
         // hard to the wrist (the cuff itself is unchanged).
-        [0.12, -0.002, 0.053, 0.054, 0.057],
-        [0.29, -0.004, 0.055, 0.055, 0.058],
-        [0.5, -0.003, 0.047, 0.046, 0.05],
-        [0.76, -0.001, 0.034, 0.034, 0.037],
+        [0.12, -0.002, 0.058, 0.059, 0.057],
+        [0.29, -0.004, 0.061, 0.062, 0.063],
+        [0.5, -0.003, 0.052, 0.051, 0.054],
+        [0.76, -0.001, 0.039, 0.037, 0.04],
         [0.94, 0, 0.028, 0.029, 0.031],
         [1.025, 0, 0.026, 0.028, 0.028],
       ]
     : [
-        [0.12, 0.003, 0.059, 0.059, 0.059],
-        [0.26, -0.001, 0.055, 0.052, 0.058],
-        [0.43, -0.003, 0.047, 0.045, 0.049],
+        [0.12, 0.003, 0.068, 0.067, 0.064],
+        [0.26, -0.001, 0.061, 0.058, 0.062],
+        [0.36, -0.003, 0.062, 0.062, 0.066],
+        [0.43, -0.003, 0.053, 0.05, 0.054],
         [0.64, -0.002, 0.04, 0.038, 0.043],
         [1.02, 0, 0.03, 0.032, 0.032],
       ];
@@ -225,10 +226,18 @@ export function motocrossGarmentGeometry(
         const guard =
           Math.exp(-(((y - upper) / (kind === 'sleeve' ? 0.055 : 0.075)) ** 2)) *
           Math.max(0, s) ** 2.2 *
-          (kind === 'sleeve' ? 0.0055 : 0.0095);
+          (kind === 'sleeve' ? 0.009 : 0.013);
+        const gather = Math.exp(-(((y - upper * 0.72) / (upper * 0.17)) ** 2));
+        // The loose top panels drape toward the bias-cut side seam.
+        // A tucked shin gathers again immediately over the boot rim.
+        const boot = kind === 'pants'
+          ? Math.exp(-(((y - upper - lower * 0.35) / 0.035) ** 2))
+          : 0;
         fold =
-          (0.0018 * joint * (0.65 - s * 0.35) + 0.0037 * hip) *
+          (0.0032 * joint * (0.65 - s * 0.35) + 0.0045 * hip) *
             Math.sin((y - upper) * 127 + c * 3.8) +
+          0.0039 * gather * Math.sin(85 * y + 3.1 * s + 1.8 * c) +
+          boot * (0.004 + 0.004 * Math.cos(115 * y + 2.8 * c)) +
           0.002 * cuff * Math.sin(y * 169 + s * 3) +
           0.0013 * envelope * Math.sin(y * 39 + angle * 5) +
           guard;
@@ -1055,7 +1064,7 @@ export function addMotocrossHelmet(
     head,
     new T.TubeGeometry(
       new T.CatmullRomCurve3(
-        outline.map((p) => p.clone().add(new T.Vector3(0, 0, 0.003))),
+        outline.map((p) => p.clone().add(new T.Vector3(0, 0, 0.0072))),
         true,
       ),
       rimSegments,

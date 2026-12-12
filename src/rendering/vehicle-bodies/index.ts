@@ -45,6 +45,7 @@ import { buildKart, buildOpenWheel, type Link } from './open-wheel.ts';
 import { buildBuggy } from './buggy.ts';
 import { sharedMaterials } from './materials.ts';
 import { WheelAssembly, type Detail } from './wheel.ts';
+import { WheelFinish } from './wheel-finish.ts';
 import { installMudOn, mudUniforms, type MudUniforms } from '../offroad/mud.ts';
 import { cabinLayout } from './cabin.ts';
 import { CABIN_DETAIL_DISTANCE, CABIN_GLASS_ORDER } from './interior.ts';
@@ -80,6 +81,7 @@ interface Built {
   lods: BuiltLod[];
   wheels: WheelAssembly[][];
   formulaTyres?: FormulaTreadState[];
+  wheelFinishes?: WheelFinish[];
   links: { mesh: T.Mesh; link: Link }[][];
   materials: CarMaterials;
   frame: BodyFrame;
@@ -166,6 +168,7 @@ export function buildVehicleBody(
   const formulaTyres = definition.drs
     ? definition.wheelPositions.map((_, i) => formulaTreadState(sheet.wheels.width[i < 2 ? 0 : 1] / 2))
     : undefined;
+  const wheelFinishes = formulaTyres ? undefined : definition.wheelPositions.map(() => new WheelFinish());
   const linkGeometry = new T.CylinderGeometry(0.011, 0.011, 1, 6, 1, true);
   for (const detail of [0, 1, 2] as Detail[]) {
     const lod = emptyLod(`LOD ${detail} (${LOD_NAMES[detail]})`);
@@ -188,6 +191,7 @@ export function buildVehicleBody(
         wheelGeometry,
         definition.classId === 'road',
         formulaTyres?.[i],
+        wheelFinishes?.[i],
       );
       assembly.pivot.position.set(p[0], i < 2 ? frame.hubFront : frame.hubRear, p[2]);
       lod.group.add(assembly.pivot);
@@ -219,6 +223,7 @@ export function buildVehicleBody(
     lods,
     wheels,
     formulaTyres,
+    wheelFinishes,
     links,
     materials,
     frame,
@@ -335,6 +340,7 @@ export class VehicleBodies {
   private readonly hub = new T.Vector3();
   private readonly end = new T.Vector3();
   private readonly up = new T.Vector3(0, 1, 0);
+  private readonly driverUp = new T.Vector3();
   constructor() {
     this.root.name = 'Vehicle bodies (procedural catalogue exteriors)';
   }
@@ -415,13 +421,15 @@ export class VehicleBodies {
           Math.max(0, sampleOffroadField(a, b, o, O.MOISTURE, t) * 1.6),
         );
       }
-      if (body.formulaTyres) {
+      if (body.formulaTyres || body.wheelFinishes) {
         const rain = frameLiquidRain(source);
         const speed = sampleValue(a, b, o + F.SPEED, t);
         const compound = Math.round(source[o + F.COMPOUND]);
-        for (let i = 0; i < body.formulaTyres.length; i++) {
+        for (let i = 0; i < body.definition.wheelPositions.length; i++) {
           const wheel = o + WHEEL_BASE + i * WHEEL_STRIDE;
-          sampleFormulaTread(body.formulaTyres[i], a, b, o, wheel, t, compound, rain, speed, true);
+          if (body.formulaTyres)
+            sampleFormulaTread(body.formulaTyres[i], a, b, o, wheel, t, compound, rain, speed, true);
+          else body.wheelFinishes![i].sample(a, b, o, wheel, t, rain, speed);
         }
       }
       const level = Math.max(0, Math.min(2, Math.round(cars[id].lodLevel ?? 0)));
@@ -580,8 +588,9 @@ export class VehicleBodies {
     if (level !== 0) return;
     cabin.steering.rotation.z =
       -lerp(a[o + F.STEER], b[o + F.STEER], alpha) * cabin.layout.wheel.ratio;
-    if (cabin.formulaShield) {
-      const up = this.up.set(0, 1, 0).applyQuaternion(body.root.quaternion);
+    if (cabin.head.visible || cabin.formulaShield) {
+      // Suspension link cylinders always use the fixed model-space up axis.
+      const up = this.driverUp.copy(this.up).applyQuaternion(body.root.quaternion);
       const yaw =
         up.x * sampleValue(a, b, o + F.WX, alpha) +
         up.y * sampleValue(a, b, o + F.WY, alpha) +
@@ -594,13 +603,19 @@ export class VehicleBodies {
         sampleValue(a, b, o + F.G_VERT, alpha),
         this.headPose,
       );
-      const roll = clamp(this.headPose.headRoll * HEAD_ROLL_GAIN, -0.105, 0.105);
+      // A bucket seat and harness restrain the driver more firmly than a
+      // road seat. Load samples are interpolated like the steering so replay
+      // seeks, paused frames and LOD changes never integrate a second pose.
+      const give = cabin.layout.race ? 1 : 1.45;
+      const roll = clamp(this.headPose.headRoll * HEAD_ROLL_GAIN * give, -0.105, 0.105);
+      cabin.head.position.y =
+        cabin.layout.head[1] - 0.112 * cabin.layout.driverScale - this.headPose.compression * give;
       cabin.head.rotation.set(
-        this.headPose.headPitch,
+        this.headPose.headPitch * give,
         cornerGaze(speed, sampleValue(a, b, o + F.STEER, alpha), yaw),
         roll,
       );
-      cabin.formulaShield.film.set(
+      cabin.formulaShield?.film.set(
         sampleValue(a, b, H.TIME, alpha),
         frameLiquidRain(snapshotSource(a, b, alpha)),
         speed,
@@ -710,6 +725,9 @@ export class VehicleBodies {
     const { paint, accent, helmet, suit, head, tail, board } = body.materials;
     const materials = new Set<T.Material>([paint, accent, helmet, suit, head, tail, board]);
     if (body.materials.reverse) materials.add(body.materials.reverse);
+    if (body.wheelFinishes)
+      for (const corner of body.wheelFinishes)
+        for (const metal of corner.ownedMetals()) materials.add(metal);
     for (const wheels of body.wheels)
       for (const wheel of wheels) {
         if (wheel.tyre.customDepthMaterial) materials.add(wheel.tyre.customDepthMaterial);

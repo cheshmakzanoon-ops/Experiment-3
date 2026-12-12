@@ -192,7 +192,7 @@ export class HeroLivery {
   /** Chain the layer on a car paint material (after its base livery pattern). */
   install(material: T.Material) {
     const own = this.uniforms;
-    return chainShaderHook(material, HERO_LIVERY_KEY, (shader) => {
+    const installed = chainShaderHook(material, HERO_LIVERY_KEY, (shader) => {
       Object.assign(shader.uniforms, own);
       // The object-space normal tells an outer face (decal) from the inner face of the same plate.
       injectDeclarations(shader, 'common', 'varying vec3 vHeroN;', 'vertex');
@@ -205,8 +205,13 @@ export class HeroLivery {
       );
       injectAfter(shader, 'color_fragment', HERO_LIVERY_GLSL, 'fragment');
     });
+    // Shader uniforms are invisible to scene traversal of material map slots.
+    if (installed) material.addEventListener('dispose', () => this.dispose());
+    return installed;
   }
   dispose() {
+    if (!this.uniforms.heroDecals.value) return;
+    this.uniforms.heroDecals.value = null;
     this.texture.dispose();
   }
 }

@@ -134,23 +134,25 @@ export function festivalMeadowGeometry() {
       n = new T.Vector3(Math.sin(angle) * 0.4, 0.7, Math.cos(angle) * 0.4).normalize();
     points.forEach(([x, y, z, halfWidth], row) => {
       const t = row / Math.max(1, points.length - 1);
-      for (const side of [-1, 1]) {
+      // Use one shared tip so each point ends in a real triangle.
+      for (const side of halfWidth ? [-1, 1] : [0]) {
         positions.push(x + dx * halfWidth * side, y, z + dz * halfWidth * side);
         normals.push(n.x, n.y, n.z);
-        if (seed) colors.push(0.28 + t * 0.08, 0.23 + t * 0.07, 0.115 + t * 0.07);
+        if (seed) colors.push(0.27 + t * 0.14, 0.27 + t * 0.1, 0.12 + t * 0.10);
         else colors.push(0.055 + t * 0.11, 0.125 + t * 0.12, 0.025 + t * 0.055);
       }
       if (row) {
         const i = offset + row * 2;
-        indices.push(i - 2, i, i - 1, i - 1, i, i + 1);
+        indices.push(i - 2, i, i - 1);
+        if (halfWidth) indices.push(i - 1, i, i + 1);
       }
     });
   };
   for (let blade = 0; blade < 17; blade++) {
     const angle = blade * 2.399963,
-      h = 0.38 + hash01(blade, 2, 916) * 0.38,
+      h = 0.44 + hash01(blade, 2, 916) * 0.38,
       radius = 0.025 + hash01(blade, 3, 916) * 0.19,
-      bend = 0.16 + hash01(blade, 4, 916) * 0.18;
+      bend = 0.085 + hash01(blade, 4, 916) * 0.12;
     const points: [number, number, number, number][] = [];
     for (let row = 0; row <= 3; row++) {
       const t = row / 3,
@@ -172,7 +174,8 @@ export function festivalMeadowGeometry() {
     ribbon(
       [
         [sx * 0.035, 0, sz * 0.035, 0.008],
-        [sx * 0.12, height, sz * 0.12, 0.005],
+        [sx * 0.06, height * 0.52, sz * 0.06, 0.006],
+        [sx * 0.12, height, sz * 0.12, 0.004],
       ],
       angle,
       true,
@@ -180,16 +183,16 @@ export function festivalMeadowGeometry() {
     // The alternating ears form a branched silhouette from both viewpoints.
     for (let ear = 0; ear < 3; ear++) {
       const y = height - 0.21 + ear * 0.075,
-        x = sx * 0.12,
-        z = sz * 0.12,
-        reach = 0.045 - ear * 0.009;
+        x = sx * 0.12 * ((y - 0.02) / height),
+        z = sz * 0.12 * ((y - 0.02) / height),
+        reach = 0.025 - ear * 0.005;
       for (const turn of [0, Math.PI / 2]) {
         const a = angle + turn;
         ribbon(
           [
             [x, y - 0.02, z, 0.004],
             [x + sx * 0.025, y + 0.025, z + sz * 0.025, reach],
-            [x + sx * 0.055, y + 0.07, z + sz * 0.055, 0],
+            [x + sx * 0.038, y + 0.09, z + sz * 0.038, 0],
           ],
           a,
           true,

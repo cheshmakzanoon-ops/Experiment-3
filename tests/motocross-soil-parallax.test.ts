@@ -47,7 +47,14 @@ describe('MX relief march on the prepared passages', () => {
     const fragment = compile(view.material).fragmentShader;
     expect(count(fragment, '{')).toBe(count(fragment, '}'));
     expect(count(fragment, '(')).toBe(count(fragment, ')'));
-    expect(count(fragment, '#ifdef MX_HIGH_DETAIL')).toBe(3);
+    // The march, perturbed normals and lighting share the preset with
+    // the pressure variation, clay cell function and close fragment work.
+    expect(count(fragment, '#ifdef MX_HIGH_DETAIL')).toBe(6);
+    const sections = [...fragment.matchAll(/#ifdef MX_HIGH_DETAIL([\s\S]*?)#endif/g)].map(
+      match => match[1],
+    );
+    for (const marker of ['float bite =', 'vec2 mxClaySkin(', 'vec2 cracks = mxClaySkin('])
+      expect(sections.filter(section => section.includes(marker))).toHaveLength(1);
     // Every #if/#ifdef/#ifndef closes: nothing the march adds leaks a block.
     const opens = (fragment.match(/^\s*#if(n?def)?\b/gm) ?? []).length,
       closes = (fragment.match(/^\s*#endif\b/gm) ?? []).length;

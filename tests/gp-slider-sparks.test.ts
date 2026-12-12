@@ -99,3 +99,29 @@ describe('GP knee-slider sparks', () => {
     sparks.dispose();
   });
 });
+
+describe('GP hot slider debris', () => {
+  it('fades with pressure and rain and needs sliding speed', () => {
+    expect(sliderSparkLevel(.25, 1, 42)).toBeCloseTo(.25);
+    expect(sliderSparkLevel(1, 1, 2)).toBe(0);
+    expect(sliderSparkLevel(1, 1, 42, 10)).toBeLessThan(.1);
+  });
+
+  it('launches across a banked surface and projects the instantaneous velocity', () => {
+    const road = new T.Vector3(-.81, .56, -.08).normalize();
+    const velocity = new T.Vector3();
+    const dt = 1e-5;
+    let alive = 0;
+    for (let i = 0; i < SLIDER_SPARKS.count; i++) {
+      const p = sparkAt(i, 4, 1, 1, undefined, 44, road, velocity);
+      const q = sparkAt(i, 4 + dt, 1, 1, undefined, 44, road);
+      if (p.alpha === 0 || q.alpha === 0) continue;
+      alive++;
+      expect(road.dot(new T.Vector3(p.x, p.y, p.z))).toBeGreaterThan(0);
+      expect((q.x - p.x) / dt).toBeCloseTo(velocity.x, 3);
+      expect((q.y - p.y) / dt).toBeCloseTo(velocity.y, 3);
+      expect((q.z - p.z) / dt).toBeCloseTo(velocity.z, 3);
+    }
+    expect(alive).toBeGreaterThan(10);
+  });
+});

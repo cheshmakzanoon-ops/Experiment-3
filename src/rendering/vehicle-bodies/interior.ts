@@ -1,6 +1,7 @@
 import * as T from 'three';
 import type { VehicleDefinition } from '../../simulation/vehicles.ts';
 import type { CabinLayout } from './cabin.ts';
+import { addDashVents, addRaceSwitchBank } from './cabin-fittings.ts';
 import { CabinDisplay, type DisplayKind } from './cabin-display.ts';
 import type { ClosedBodyModel, Greenhouse } from './closed-body.ts';
 import { addDriver, type BuiltLod, type CarMaterials, type DriverArmAnchor } from './common.ts';
@@ -75,6 +76,15 @@ export function cabinDetailDistance(quality: 'low' | 'medium' | 'high') {
  * drawn after every world transparent (guides, ghost, marks, particles), as
  * the glass is the surface nearest the eye. */
 export const CABIN_GLASS_ORDER = 10;
+
+/** Every helmet, visor and strap turns about the base of the skull.
+ * Preserve the authored eye point and leave the restrained shoulders fixed. */
+function mountHelmet(parts: Parts, head: T.Group, layout: CabinLayout) {
+  head.position.set(...layout.head);
+  head.position.y -= 0.112 * layout.driverScale;
+  head.position.z -= 0.017 * layout.driverScale;
+  for (const part of parts.build(head, true)) part.position.sub(head.position);
+}
 
 /** A wall strip at |x| = edge(z) on `side`, from the floor to the edge top,
  * facing the cabin centreline. */
@@ -345,7 +355,7 @@ function buildSteering(
   tilt.position.set(...w.centre);
   tilt.rotation.x = w.tilt;
   tilt.add(steer);
-  if (road) {
+  if (road || w.style === 'gt') {
     steer.add(roadSteeringWheel(layout));
     return tilt;
   }
@@ -363,16 +373,7 @@ function buildSteering(
       parts.add(roundedBox(0.045, r * 0.95, 0.05, 0.02, 2), grip, placed(side * r, -0.005, -0.004));
   } else {
     const tube = w.style === 'kart' ? 0.013 : 0.017;
-    if (w.style === 'gt') {
-      // Flat-bottomed race wheel: a 300-degree rim and a straight bottom.
-      const gap = Math.PI / 6;
-      const rim = new T.TorusGeometry(r, tube, 8, 30, Math.PI * 2 - 2 * gap);
-      rim.rotateZ(-Math.PI / 2 + gap);
-      parts.add(rim, grip);
-      const y = -r * Math.cos(gap),
-        x = r * Math.sin(gap);
-      parts.add(rodGeometry(new T.Vector3(-x, y, 0), new T.Vector3(x, y, 0), tube, 8), grip);
-    } else parts.add(new T.TorusGeometry(r, tube, 8, 32), grip);
+    parts.add(new T.TorusGeometry(r, tube, 8, 32), grip);
     // Spokes: left, right and bottom (dished wheels sit forward of the rim),
     // and the hub; one material with the rim, so a rival's turning wheel is a
     // single draw.
@@ -433,19 +434,21 @@ function addInstruments(
   group: T.Group,
   dashRear: number,
   dashTop: number,
-  roadHousing = false,
 ) {
   const [x] = layout.seat,
     eye = layout.eye,
     road = !layout.race;
   const w = road ? 0.3 : 0.2,
     h = road ? 0.15 : 0.1;
-  const y = Math.min(eye[1] - 0.17, dashTop - h / 2 - 0.015),
+  // Binnacles sit inside the rim. Race modules straddle the coaming,
+  // keeping the shift lights above the steering wheel's projected crown.
+  const y = road
+      ? Math.min(eye[1] - 0.224, dashTop - h / 2 - 0.015)
+      : Math.min(eye[1] - 0.119, dashTop - 0.004),
     zFace = dashRear - 0.006;
-  // Face the eye: pitch the screen back toward the driver.
-  const pitch = Math.atan2(eye[1] - y, zFace - eye[2]) * 0.8;
-  const tilt = roadHousing ? pitch : -pitch;
-  const z = roadHousing ? zFace - h * 0.5 * Math.sin(pitch) - 0.004 : zFace;
+  const tilt = Math.atan2(eye[1] - y, zFace - eye[2]) * 0.8;
+  const z = zFace - h * 0.5 * Math.sin(tilt) - 0.004;
+  const mounting = placed(x, y, z, tilt);
   if (display) {
     const screen = new T.Mesh(new T.PlaneGeometry(w, h).rotateY(Math.PI), display.material);
     screen.name = road ? 'Instrument binnacle display' : 'Race dash display';
@@ -455,8 +458,7 @@ function addInstruments(
   }
   // Seat the road binnacle in the same inclined frame as its instruments.
   // A horizontal lip can obscure the upper sweep of a pickup's steep cluster.
-  if (road && roadHousing) {
-    const mounting = placed(x, y, z, tilt);
+  if (road) {
     const surround = (
       width: number,
       height: number,
@@ -472,19 +474,38 @@ function addInstruments(
       );
     };
     surround(w + 0.054, 0.028, 0.09, 0, h / 2 + 0.017, 0.016);
+    for (const side of [-1, 1]) {
+      // Rolled metal ferrules just beyond the calibrated outer tick marks.
+      const ring = new T.TorusGeometry(0.067, 0.002, 5, 44);
+      detail.add(
+        ring,
+        sharedMaterials.chrome(),
+        mounting.clone().multiply(placed((side * w) / 4, 0, -0.002)),
+      );
+    }
     for (const side of [-1, 1]) surround(0.024, h + 0.01, 0.055, side * (w / 2 + 0.015), 0, 0.018);
-  } else if (road)
+  } else {
+    // The front of the backing must stay behind the display even at
+    // maximum rake. Place every fitting in the inclined module frame.
     detail.add(
-      roundedBox(w + 0.06, 0.04, 0.14, 0.018, 2),
-      sharedMaterials.plastic(),
-      placed(x, y + h / 2 + 0.02, z + 0.04, -0.1),
-    );
-  else
-    detail.add(
-      roundedBox(w + 0.03, h + 0.03, 0.012, 0.004, 1),
+      roundedBox(w + 0.034, h + 0.026, 0.028, 0.008, 2),
       sharedMaterials.carbon(),
-      placed(x, y, z + (roadHousing ? 0.011 : 0.004), tilt),
+      mounting.clone().multiply(placed(0, 0, 0.016)),
     );
+    for (const side of [-1, 1]) {
+      for (const corner of [-1, 1])
+        detail.add(
+          new T.CylinderGeometry(0.0038, 0.0042, 0.003, 8).rotateX(Math.PI / 2),
+          sharedMaterials.chrome(),
+          mounting.clone().multiply(placed(side * (w / 2 + 0.008), corner * h * 0.49, 0.001)),
+        );
+      detail.add(
+        new T.BoxGeometry(0.017, 0.065, 0.042),
+        sharedMaterials.trim(),
+        mounting.clone().multiply(placed(side * w * 0.35, -h * 0.53, 0.037)),
+      );
+    }
+  }
 }
 /** Closed bodies (roofed and open cockpits): the cell, dash, seats, driver,
  * wheel, instruments, harness or belts, cage, mirrors. */
@@ -547,13 +568,17 @@ export function buildClosedCabin(input: {
         [dash.front, Math.max(base, dash.top) + 0.004],
         [Math.min(zWs, dash.front - 0.01), Math.max(base - 0.002, dash.top + 0.003)],
         [dash.rear + 0.05, dash.top],
-        [dash.rear, dash.top - 0.035],
+        [dash.rear + 0.024, dash.top - 0.002],
+        [dash.rear + 0.01, dash.top - 0.007],
+        [dash.rear + 0.003, dash.top - 0.015],
+        [dash.rear, dash.top - 0.027],
       ],
       -dx,
       dx,
     ),
     layout.race ? sharedMaterials.carbonSatin() : plastic,
   );
+  addDashVents(detailParts, dx, dash.top, dash.rear, seatX);
   // Seats, driver with legs, column.
   addSeat(shell, layout, seatX, op.floor);
   if (layout.passenger) addSeat(shell, layout, -seatX, op.floor);
@@ -604,7 +629,6 @@ export function buildClosedCabin(input: {
     detail,
     dash.rear,
     dash.top,
-    input.def.classId === 'road',
   );
   const steering = buildSteering(layout, wheelDetail, display, input.def.classId === 'road');
   input.lod.group.add(steering);
@@ -615,21 +639,7 @@ export function buildClosedCabin(input: {
   const consoleTop = layout.seat[1] + 0.05;
   if (layout.race) {
     // Switch panel on the centre dash, sequential shifter, extinguisher.
-    detailParts.add(
-      roundedBox(0.2, 0.12, 0.03, 0.01, 1),
-      sharedMaterials.carbon(),
-      placed(0, dash.top - 0.09, dash.rear - 0.01, 0.3),
-    );
-    for (let k = 0; k < 6; k++)
-      detailParts.add(
-        new T.CylinderGeometry(0.009, 0.009, 0.014, 8).rotateX(Math.PI / 2),
-        k % 3 === 0 ? sharedMaterials.harness() : trim,
-        placed(
-          -0.06 + (k % 3) * 0.06,
-          dash.top - 0.065 - Math.floor(k / 3) * 0.05,
-          dash.rear - 0.03,
-        ),
-      );
+    addRaceSwitchBank(detailParts, dash.top, dash.rear);
     const sx = seatX - 0.24,
       sz = w.centre[2] - 0.12;
     detailParts.add(
@@ -784,7 +794,7 @@ export function buildClosedCabin(input: {
   }
   for (const m of mirrors) detail.add(m);
   detailParts.build(detail, false);
-  headParts.build(head, true);
+  mountHelmet(headParts, head, layout);
   input.lod.group.add(detail, head);
   return {
     detail,
@@ -966,13 +976,7 @@ export function buildOpenWheelCabin(input: {
   const mirrors = input.mirrorAt.length === 2 ? mirrorFaces(input.mirrorAt, input.mirrorSize) : [];
   for (const m of mirrors) detail.add(m);
   detailParts.build(detail, false);
-  const headMeshes = headParts.build(head, true);
-  if (formulaShield) {
-    head.position.set(...layout.head);
-    head.position.y -= 0.112 * layout.driverScale;
-    head.position.z -= 0.017 * layout.driverScale;
-    for (const part of headMeshes) part.position.sub(head.position);
-  }
+  mountHelmet(headParts, head, layout);
   input.lod.group.add(detail, head);
   return {
     detail,
@@ -1038,7 +1042,7 @@ export function buildFrameCabin(input: {
     }
   }
   detailParts.build(detail, false);
-  input.headParts.build(head, true);
+  mountHelmet(input.headParts, head, layout);
   lod.group.add(detail, head);
   return {
     detail,

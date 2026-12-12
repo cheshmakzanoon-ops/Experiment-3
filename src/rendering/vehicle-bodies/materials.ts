@@ -11,6 +11,7 @@ import {
 import { chainShaderHook, injectAfter, injectDeclarations } from '../studio/shader-hooks.ts';
 import { installGrazingCap } from '../studio/grazing-cap.ts';
 import { acquireTyreStamp, roadTyreFunctions, type RoadTyreSize } from './road-tyre-mould.ts';
+import { tyreConditionGLSL, type WheelFinish } from './wheel-finish.ts';
 import { installBodyLayers, type LayerFrame } from './body-livery.ts';
 
 /** Material kit for procedural vehicle bodies (WP30). Paint is the house
@@ -44,6 +45,8 @@ export function installPanelGaps(material: T.MeshPhysicalMaterial, gaps: readonl
         float loEdge = max(distanceToPlane - 0.5 * pixel, -0.00125);
         float hiEdge = min(distanceToPlane + 0.5 * pixel, 0.00125);
         gap = max(gap, clamp((hiEdge - loEdge) / pixel, 0.0, 1.0));
+        float shoulder=1.-smoothstep(.0008,.0038,abs(distanceToPlane));
+        rolledEdge=max(rolledEdge,shoulder*(1.-smoothstep(.002,.009,pixel)));
       }
     }`,
     )
@@ -51,18 +54,43 @@ export function installPanelGaps(material: T.MeshPhysicalMaterial, gaps: readonl
   // All plane equations and clipping bounds participate in shader identity.
   let hash = 2166136261;
   for (let i = 0; i < body.length; i++) hash = Math.imul(hash ^ body.charCodeAt(i), 16777619);
-  const key = `vehicle-panel-gaps-${hash >>> 0}-v2`;
+  const key = `vehicle-panel-gaps-${hash >>> 0}-v3`;
   return chainShaderHook(material, key, (shader) => {
     injectAfter(
       shader,
       'color_fragment',
-      `float gap = 0.0;\n${body}\ngap = clamp(gap, 0.0, 1.0);\ndiffuseColor.rgb *= 1.0 - 0.82 * gap;`,
+      `float gap = 0.0, rolledEdge=0.;\n${body}\ngap = clamp(gap, 0.0, 1.0);\ndiffuseColor.rgb *= 1.0 - 0.82 * gap;`,
       'fragment',
     );
     injectAfter(
       shader,
       'roughnessmap_fragment',
       'roughnessFactor = mix(roughnessFactor, 0.9, gap);',
+      'fragment',
+    );
+    // A pressed return rolls the reflection on either side of a shut line.
+    // Filter its height separately from the line's coverage at a distance.
+    injectAfter(
+      shader,
+      'normal_fragment_maps',
+      `
+      vec3 edgeX=dFdx(-vViewPosition), edgeY=dFdy(-vViewPosition);
+      vec3 edgeI=cross(edgeY,normal), edgeJ=cross(normal,edgeX);
+      float edgeDet=dot(edgeX,edgeI);
+      vec3 edgeTilt=.00068*sign(edgeDet)/max(abs(edgeDet),1.e-9)*
+        (dFdx(rolledEdge)*edgeI + dFdy(rolledEdge)*edgeJ);
+      normal=normalize(normal+edgeTilt);
+    `,
+      'fragment',
+    );
+    injectAfter(
+      shader,
+      'clearcoat_normal_fragment_maps',
+      `
+      #ifdef USE_CLEARCOAT
+        clearcoatNormal = normalize(clearcoatNormal + edgeTilt);
+      #endif
+    `,
       'fragment',
     );
   });
@@ -253,7 +281,7 @@ function cabinGlass(tint: number, transmission: number, roughness: number, kind:
 /** Honeycomb mesh: dark cells with lit edges, filtered to a mean when small. */
 function grilleMaterial() {
   const material = new T.MeshStandardMaterial({ color: 0x08090a, roughness: 0.6, metalness: 0.4 });
-  chainShaderHook(material, 'vehicle-grille-honeycomb-v1', (shader) => {
+  chainShaderHook(material, 'vehicle-grille-honeycomb-v2', (shader) => {
     injectDeclarations(shader, 'common', 'varying vec3 vGrillePosition;', 'vertex');
     injectAfter(shader, 'begin_vertex', 'vGrillePosition = position;', 'vertex');
     injectDeclarations(shader, 'common', 'varying vec3 vGrillePosition;', 'fragment');
@@ -261,14 +289,18 @@ function grilleMaterial() {
       shader,
       'color_fragment',
       `{
-        vec2 q = vec2(vGrillePosition.x + vGrillePosition.z, vGrillePosition.y) / 0.012;
-        q.x += mod(floor(q.y), 2.0) * 0.5;
-        vec2 cell = abs(fract(q) - 0.5);
-        float edge = max(cell.x * 1.15, cell.y);
-        float fw = max(fwidth(edge), 1e-4);
-        float rim = smoothstep(0.42 - fw, 0.42 + fw, edge);
-        rim = mix(rim, 0.3, smoothstep(0.15, 0.4, fw));
-        diffuseColor.rgb = mix(diffuseColor.rgb * 0.35, vec3(0.06), rim);
+        vec3 axis=abs(cross(dFdx(vGrillePosition),dFdy(vGrillePosition)));
+        vec2 q=(axis.y>max(axis.z,axis.x) ? vGrillePosition.xz :
+          (axis.x>axis.z ? vGrillePosition.zy : vGrillePosition.xy))/.012;
+        vec2 period=vec2(1.,1.7320508);
+        vec2 q0=mod(q,period)-period*.5;
+        vec2 q1=mod(q+period*.5,period)-period*.5;
+        vec2 cell=dot(q0,q0)<dot(q1,q1)?q0:q1;
+        float edge=max(abs(cell.x),dot(abs(cell),vec2(.5,.8660254)));
+        float fw=max(max(length(dFdx(q)),length(dFdy(q))),1.e-4);
+        float rim=smoothstep(.432-fw*.42,.432+fw*.42,edge);
+        float lit=rim*(.055+.039*smoothstep(-.22,.22,cell.y));
+        diffuseColor.rgb=mix(diffuseColor.rgb*.28+vec3(lit),vec3(.013),smoothstep(.16,.5,fw));
       }`,
       'fragment',
     );
@@ -302,7 +334,13 @@ export type TreadPattern = 'slick' | 'road' | 'block' | 'rib';
  * The tyre mesh does not spin (its bulge stays at the road); the tread and
  * sidewall marks roll with `pose.x` (wheel phase). pose = (phase, deflection
  * m, tyre radius m, sidewall bulge m). */
-export function tyreMaterial(pattern: TreadPattern, size?: RoadTyreSize, poseOnly = false) {
+export function tyreMaterial(
+  pattern: TreadPattern,
+  size?: RoadTyreSize,
+  poseOnly = false,
+  condition?: WheelFinish,
+) {
+  const finish = size ? condition : undefined;
   const material = new T.MeshStandardMaterial({ color: 0x1c1d1f, roughness: 0.86, metalness: 0 });
   const pose = { value: new T.Vector4(0, 0, 0.33, 0) };
   material.userData.weatherExposure = 1;
@@ -327,8 +365,12 @@ export function tyreMaterial(pattern: TreadPattern, size?: RoadTyreSize, poseOnl
           : `max(groove(across, 0.25, 0.02), max(groove(across, -0.25, 0.02), groove(across, 0.0, 0.02)))`;
   chainShaderHook(
     material,
-    `vehicle-tyre-${pattern}${poseOnly ? '-pose' : ''}${size ? '-road' : ''}${stamp ? '-stamp' : ''}-v2`,
+    `vehicle-tyre-${pattern}${poseOnly ? '-pose' : ''}${size ? '-road' : ''}${stamp ? '-stamp' : ''}${finish ? '-condition' : ''}-v3`,
     (shader) => {
+      if (finish) {
+        shader.uniforms.tyreSurface = finish.surface;
+        shader.uniforms.tyreDamage = finish.damage;
+      }
       if (size) shader.uniforms.tyreMould = mould;
       if (stamp) shader.uniforms.tyreStamp = { value: stamp.texture };
       shader.uniforms.tyrePose = pose;
@@ -360,6 +402,7 @@ export function tyreMaterial(pattern: TreadPattern, size?: RoadTyreSize, poseOnl
         'common',
         `uniform vec4 tyrePose; varying vec3 vTyreBind;
       ${size ? roadTyreFunctions : ''}
+      ${finish ? 'uniform vec4 tyreSurface; uniform vec3 tyreDamage;' : ''}
       ${stamp ? 'uniform sampler2D tyreStamp;' : ''}
       float groove(float a, float c, float w) { float fw = max(fwidth(a), 1e-4); return 1.0 - smoothstep(w - fw, w + fw, abs(a - c)); }
       float sipe(float s, float w) { float f = abs(fract(s) - 0.5); float fw = max(fwidth(s), 1e-4); return (1.0 - smoothstep(w - fw, w + fw, f)) * (1.0 - smoothstep(0.2, 0.5, fw)); }`,
@@ -377,7 +420,7 @@ export function tyreMaterial(pattern: TreadPattern, size?: RoadTyreSize, poseOnl
           : 'float around = (vTyreBind.z - tyrePose.x) / 6.2831853;'
       }
       float tyreCrown = smoothstep(0.86, 0.93, vTyreBind.y);
-      float tyreGroove = (${grooves}) * tyreCrown;
+      float tyreGroove = (${grooves}) * tyreCrown ${finish ? ' * (1.-.62*tyreSurface.w)' : ''};
       float sideRing = (1.0 - smoothstep(0.004, 0.012, abs(vTyreBind.y - 0.78))) * (1.0 - tyreCrown);
       diffuseColor.rgb *= (1.0 - 0.55 * tyreGroove) * mix(1.05, 0.92, tyreCrown);
       ${
@@ -401,7 +444,8 @@ export function tyreMaterial(pattern: TreadPattern, size?: RoadTyreSize, poseOnl
       tyreRelief*=smoothstep(.06,.18,wallHeight)*(1.-smoothstep(.76,.91,wallHeight));`
           : ''
       }
-      diffuseColor.rgb*=1.+.11*beadRibbon+.48*tyreRelief;`
+      diffuseColor.rgb*=1.+.11*beadRibbon+.48*tyreRelief;
+      ${finish ? tyreConditionGLSL : ''}`
           : 'diffuseColor.rgb += vec3(0.05) * sideRing;'
       }`,
         'fragment',
@@ -409,14 +453,14 @@ export function tyreMaterial(pattern: TreadPattern, size?: RoadTyreSize, poseOnl
       injectAfter(
         shader,
         'roughnessmap_fragment',
-        `roughnessFactor = clamp(mix(0.62, roughnessFactor, tyreCrown) + 0.08 * tyreGroove ${size ? '- .12*tyreRelief' : ''}, 0.4, 1.0);`,
+        `roughnessFactor = clamp(mix(0.62, roughnessFactor, tyreCrown) + 0.08 * tyreGroove ${size ? '- .12*tyreRelief' : ''} ${finish ? '-polish-.38*water+.13*pickup' : ''}, 0.2, 1.0);`,
         'fragment',
       );
       injectAfter(
         shader,
         'normal_fragment_maps',
         `{
-        float h = -0.003 * tyreGroove ${size ? '+ .00048*tyreRelief + .00019*beadRibbon' : ''};
+        float h = -0.003 * tyreGroove ${size ? '+ .00048*tyreRelief + .00019*beadRibbon' : ''} ${finish ? '+ wearHeight' : ''};
         vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
         vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
         float det = dot(sx, r1);

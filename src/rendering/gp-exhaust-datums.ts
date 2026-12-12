@@ -5,6 +5,12 @@ export const ROAD_SIDE_CAN = Object.freeze({
   rotation: Math.PI / 2 - .35,
   lip: -.158,
 });
+export const SHORT_CAN = Object.freeze({
+  centre: [-.181, -.225, -.471] as const,
+  rotation: Math.PI / 2 - .28,
+  scale: .78,
+  lip: ROAD_SIDE_CAN.lip * .78,
+});
 export const BELLY_EXIT: readonly [number, number, number][] = [
   [-.031, -.396, -.27],
   [-.083, -.386, -.298],

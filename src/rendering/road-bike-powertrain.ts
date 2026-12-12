@@ -8,7 +8,7 @@ import {
   type BikeMaterials,
 } from './bike.ts';
 import { addClassicInduction } from './road-bike-classic-induction.ts';
-import { ROAD_SIDE_CAN, BELLY_EXIT } from './gp-exhaust-datums.ts';
+import { ROAD_SIDE_CAN, BELLY_EXIT, SHORT_CAN } from './gp-exhaust-datums.ts';
 import { gpBellyOutlet, gpSilencer } from './gp-appearance.ts';
 import { gpRadiator } from './gp-radiator.ts';
 import type { BikeSheet } from './bike-sheet.ts';
@@ -423,9 +423,9 @@ export function addRoadPowertrain(
     return;
   }
   const short = look.exhaust === 'stubby',
-    lengthScale = short ? 0.78 : 1;
-  const centre = short ? new T.Vector3(-.181, -.225, -.471) : new T.Vector3(...ROAD_SIDE_CAN.centre);
-  const rotation = short ? Math.PI / 2 - .28 : ROAD_SIDE_CAN.rotation;
+    lengthScale = short ? SHORT_CAN.scale : 1;
+  const centre = short ? new T.Vector3(...SHORT_CAN.centre) : new T.Vector3(...ROAD_SIDE_CAN.centre);
+  const rotation = short ? SHORT_CAN.rotation : ROAD_SIDE_CAN.rotation;
   const inlet: Point = [
     centre.x,
     centre.y + 0.149 * lengthScale * Math.cos(rotation),

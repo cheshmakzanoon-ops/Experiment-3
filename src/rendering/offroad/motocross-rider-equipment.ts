@@ -49,11 +49,13 @@ function finish(
 // intersection or pill-shaped shoe can remain visible in a foot-dab pose.
 // Reference 005's articulated boot and 011's exposed sole guide the forms.
 const BOOT_SECTIONS = [
-  [-0.325, 0.048, 0.039, 0.043],
-  [-0.302, 0.053, 0.044, 0.048],
-  [-0.247, 0.057, 0.052, 0.052],
-  [-0.196, 0.056, 0.051, 0.054],
-  [-0.136, 0.049, 0.044, 0.049],
+  // The calf follows the solved shin about the ankle, 12 mm behind
+  // the shoe origin. Allow room for the tucked pant and knee brace.
+  [-0.325, 0.065, 0.054, 0.076],
+  [-0.302, 0.066, 0.055, 0.077],
+  [-0.247, 0.067, 0.057, 0.079],
+  [-0.196, 0.061, 0.054, 0.072],
+  [-0.136, 0.05, 0.045, 0.057],
   [-0.082, 0.043, 0.046, 0.043],
   [-0.06, 0.044, 0.073, 0.05],
   [-0.045, 0.046, 0.116, 0.066],
@@ -312,7 +314,7 @@ export function addMotocrossBoot(
     const point = bootPoint(y + 0.0055, 0.18, side, 0.007),
       buckle = part(
         foot,
-        new RoundedBoxGeometry(0.011, 0.022, 0.042, 2, 0.003),
+        new RoundedBoxGeometry(0.011, 0.022, 0.042, 1, 0.003),
         metal,
         'Motocross recessed closure buckle',
       );
@@ -324,6 +326,17 @@ export function addMotocrossBoot(
       'Motocross buckle lever',
     );
     latch.position.copy(point).add(new T.Vector3(side * 0.0055, 0, 0));
+    if (detail === 'high') {
+      // Hollow release and matching hinge pin share the buckle batches.
+      const release = part(foot, new T.BoxGeometry(0.0018, 0.005, 0.012),
+        flex, 'Motocross recessed ratchet release');
+      release.position.copy(latch.position);
+      release.position.x += side * 0.0014;
+      const pin = part(foot, new T.CylinderGeometry(0.003, 0.003, 0.025, 6),
+        metal, 'Motocross buckle hinge pin');
+      pin.position.copy(latch.position);
+      pin.position.z -= 0.014;
+    }
   }
   const hinge = part(
     foot,

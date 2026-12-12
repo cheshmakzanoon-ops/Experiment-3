@@ -1,4 +1,4 @@
-import { FORMULA_CHASE, FormulaChaseSightline } from './formula-chase.ts';
+import { FORMULA_CHASE, FormulaChaseSightline, formulaBoomLoad } from './formula-chase.ts';
 import { isGpCourse } from '../simulation/gp-corner-shape.ts';
 import { loadLazyData } from '../core/lazy-data.ts';
 import { loadAurelQuarry } from './aurel-quarry.ts';
@@ -138,6 +138,7 @@ import type { FrameMetrics } from '../core/performance.ts';
 import type { BuildProgress } from './build-queue.ts';
 import { prepareVenueGround } from './venue-kit/preparation.ts';
 import { FORMULA_TELEPHOTO, TracksideDirector } from './trackside.ts';
+import { advanceChaseSpring } from './chase-spring.ts';
 import { CameraClock, InertialCamera, ViewOrientation } from './camera-dynamics.ts';
 import { MotocrossChaseCamera } from './offroad/chase-camera.ts';
 import { mxStationaryProbeHolds, ReflectionSystem } from './reflections.ts';
@@ -505,6 +506,7 @@ export class RacingRenderer {
   private farShadowInputs = '';
   private gpuTimer: GpuTimer;
   private gpuFrames: GpuFrameLease;
+  private readonly previousBoom = new T.Vector3();
   private previousAnchor = new T.Vector3();
   private temporary = new T.Vector3();
   private chaseBasis = new T.Quaternion();
@@ -2363,10 +2365,17 @@ export class RacingRenderer {
             T.MathUtils.lerp(chase.lookAhead, CHASE_PIT.lookAhead, pit),
           );
         this.gaze.y += T.MathUtils.lerp(chase.lookLift, CHASE_PIT.lookLift, pit);
-        if (followedDefinition.drs && !this.reducedMotion && !menu && !this.pitView && !boxed)
+        if (followedDefinition.drs && !this.reducedMotion && !menu && !this.pitView && !boxed) {
           this.formulaSightline.apply(
             this.circuit.track, presented[o + F.S], presented[o + F.LATERAL], speed, this.direction, this.gaze,
           );
+          if (!this.photo && !pregame) {
+            formulaBoomLoad(
+              this.temporary, speed, presented[o + F.G_LAT], presented[o + F.G_LONG], this.shake,
+            );
+            this.desired.add(this.temporary.applyQuaternion(this.chaseBasis));
+          }
+        }
         if (gpFollow && !menu && !this.photo && !pregame) {
           // Bounded load response (pull-back on drive, close-in and forward
           // pitch on braking) and fine high-speed vibration, in the rig frame.
@@ -2419,22 +2428,12 @@ export class RacingRenderer {
       this.velocity.set(0, 0, 0);
       this.initialized = true;
     } else {
-      // Translation feed-forward removes the steady-speed spring lag. Only
-      // changes of the chase offset are filtered in this world-space spring.
-      this.camera.position.add(this.temporary.copy(this.target).sub(this.previousAnchor));
-      // Critically damped positional camera spring; bounded integration substeps.
-      const omega = 15,
-        n = Math.max(1, Math.ceil(cameraDt * 120)),
-        h = cameraDt / n;
-      for (let k = 0; k < n; k++) {
-        this.velocity.addScaledVector(
-          this.direction.copy(this.desired).sub(this.camera.position),
-          omega * omega * h,
-        );
-        this.velocity.multiplyScalar(Math.exp(-2 * omega * h));
-        this.camera.position.addScaledVector(this.velocity, h);
-      }
+      advanceChaseSpring(
+        this.camera.position, this.velocity, this.desired, 15, cameraDt,
+        this.temporary.subVectors(this.target, this.previousAnchor), this.previousBoom,
+      );
     }
+    if (cameraMode === 'chase') this.previousBoom.copy(this.desired);
     if (
       motocrossFollow &&
       cameraMode === 'chase' &&

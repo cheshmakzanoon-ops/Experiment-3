@@ -74,7 +74,12 @@ export function inStandFootprint(
 export function standMaterials(track?: Track) {
   const gpStyle = track ? gpGrandstandStyle(track.circuit.id) : null;
   const national = track?.circuit.id === 'valley-ridge-mx';
-  const venueLabel = national ? 'VALLEY RIDGE    /    MX NATIONAL' : gpStyle?.label ?? 'A U R E L    /    GRAND CIRCUIT';
+  const venueLabel = national
+    ? 'VALLEY RIDGE    /    MX NATIONAL'
+    : gpStyle?.label ??
+      (track && track.circuit.id !== 'aurel'
+        ? track.circuit.name.replace(' / ', '    /    ')
+        : 'A U R E L    /    GRAND CIRCUIT');
   const materials = {
     concrete: new T.MeshStandardMaterial({ color: 0x878880, roughness: 0.93 }),
     steel: new T.MeshStandardMaterial({
@@ -113,10 +118,10 @@ export function standMaterials(track?: Track) {
   return materials;
 }
 let sharedFlagMaterial: T.MeshStandardMaterial | null = null;
-let sharedGpFlagMaterial: T.MeshStandardMaterial | null = null;
+let sharedHeldFlagMaterial: T.MeshStandardMaterial | null = null;
 /** One flag material for every stand (one program, shared uniforms). */
-export function crowdFlagMaterial(gp: boolean) {
-  if (gp) return (sharedGpFlagMaterial ??= gpSpectatorFlagMaterial());
+export function crowdFlagMaterial(held: boolean) {
+  if (held) return (sharedHeldFlagMaterial ??= gpSpectatorFlagMaterial());
   return (sharedFlagMaterial ??= flagMaterial());
 }
 export function buildGrandstand(
@@ -318,12 +323,11 @@ export function buildGrandstand(
     bodyColors[i] = entry.color;
   });
   // D21: waving team flags, one instanced draw per stand.
-  // GP venues use their own flags and distant fan silhouettes. A grandstand
-  // on a Formula course tracks passing cars through the same seated rig.
+  // GP has its own distant fan silhouettes. On either paved discipline
+  // preserve the exact seat order for the hands in the single flag draw.
   const gpAudience = !!track.gpEdges;
   const formulaSeats = !track.circuit.offroad && track.circuit.drsZones.length > 0;
-  const flags = buildCrowdFlags(spectators, Math.round(site.s), crowdFlagMaterial(gpAudience), gpAudience);
-  if (flags) peopleRoot.add(flags);
+  const flagBearers: T.InstancedMesh[] = [];
   const chunkSize = hero ? 64 : 128;
   for (let offset = 0; offset < spectators.length; offset += chunkSize) {
     const cluster = new CrowdCluster(
@@ -338,8 +342,18 @@ export function buildGrandstand(
       track.circuit.id === 'valley-ridge-mx' ? side : 0,
     );
     peopleRoot.add(cluster.root);
+    flagBearers.push(cluster.levels[0]);
     clusters?.push(cluster);
   }
+  const held = !track.circuit.offroad;
+  const flags = buildCrowdFlags(
+    spectators,
+    Math.round(site.s),
+    crowdFlagMaterial(held),
+    held,
+    held ? flagBearers : undefined,
+  );
+  if (flags) peopleRoot.add(flags);
   // All corners are measured against the nearest corridor, not just the centre.
   const point = trackPoint();
   let clearance = Infinity;

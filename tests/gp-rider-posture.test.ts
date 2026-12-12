@@ -485,3 +485,82 @@ it('threads the clear pull tab over the left visor post and uses the shield draw
   tab.geometry.dispose();
   m.dispose();
 });
+
+describe('GP load transfer and articulated armour', () => {
+  it('settles at balanced lateral g and eases both a turn-in impulse and the brake-leg release', () => {
+    const body = new GpRiderBody();
+    const steady = frame(1, {});
+    steady[CAR + BIKE_BASE + B.LEAN] = .65;
+    steady[CAR + F.G_LAT] = Math.tan(.65);
+    expect(body.sample(steady, steady, 1, CAR).crossLoad).toBeCloseTo(0, 6);
+    let previous = steady;
+    for (let i = 1; i <= 60; i++) {
+      const step = frame(1 + i / 60, { gLong: -1.1, brake: .95 });
+      step[CAR + F.G_LAT] = -.7;
+      const state = { ...body.sample(previous, step, 1, CAR) };
+      if (i === 1) {
+        expect(state.crossLoad).toBeGreaterThan(0);
+        expect(state.crossLoad).toBeLessThan(.1);
+        expect(state.legLift).toBeGreaterThan(0);
+        expect(state.legLift).toBeLessThan(.1);
+        expect(body.sample(previous, step, 1, CAR)).toEqual(state);
+      }
+      if (i === 60) {
+        expect(state.crossLoad).toBeCloseTo(.7, 3);
+        expect(state.legLift).toBeCloseTo(1, 3);
+      }
+      previous = step;
+    }
+    expect(body.sample(previous, frame(2.02, {}), 1, CAR).legLift).toBeGreaterThan(.85);
+    const rewound = body.sample(steady, steady, 1, CAR);
+    expect(rewound.crossLoad).toBeCloseTo(0, 6);
+    expect(rewound.legLift).toBe(0);
+  });
+
+  it.each(['high', 'mid'] as const)(
+    '%s keeps the garment on a single hinge and lands the physical puck on a sloping road',
+    detail => {
+      const rider = new Rider(colours, detail, 'leathers', 11, true);
+      const torso = rider.root.getObjectByName('Rider leather torso') as T.SkinnedMesh;
+      const point = new T.Vector3();
+      try {
+        for (const lean of [0, .5, 1, -.5, -1]) {
+          const normal = new T.Vector3(-Math.sin(lean), Math.cos(lean), -.045).normalize();
+          const plane = new T.Plane(normal, .54 * normal.y + .08);
+          rider.ground.plane = plane;
+          const pose = { ...riding, lean, offset: .25 * lean };
+          rider.ride(pose);
+          rider.root.updateMatrixWorld(true);
+          for (const side of ['left', 'right']) {
+            const axis = (part: string) => new T.Vector3(1, 0, 0).applyQuaternion(
+              rider.root.getObjectByName(`GP ${side} ${part}`)!.quaternion,
+            );
+            expect(axis('upper arm').dot(axis('forearm'))).toBeCloseTo(1, 6);
+            expect(axis('thigh').dot(axis('shin'))).toBeCloseTo(1, 6);
+          }
+          if (Math.abs(lean) !== 1) continue;
+          const i = lean > 0 ? 0 : 1;
+          const weights = torso.morphTargetInfluences!;
+          expect(weights[i]).toBeGreaterThan(weights[1 - i] + .4);
+          expect(rider.kneeLoad[i]).toBeGreaterThan(0);
+          expect(rider.kneeLoad[1 - i]).toBe(0);
+          expect(plane.distanceToPoint(rider.kneeSliderWorld(i, point))).toBeCloseTo(0, 5);
+          const shin = rider.root.getObjectByName(i ? 'GP right shin' : 'GP left shin')!;
+          const puck = shin.getObjectByName('Shaped replaceable polymer knee slider') as T.Mesh;
+          let lowest = 1;
+          for (let v = 0; v < puck.geometry.getAttribute('position').count; v++) {
+            puck.getVertexPosition(v, point).applyMatrix4(puck.matrixWorld);
+            lowest = Math.min(lowest, plane.distanceToPoint(point));
+          }
+          expect(lowest).toBeCloseTo(0, 5);
+          rider.ride({ ...pose, roadAirborne: true });
+          expect(rider.kneeLoad).toEqual([0, 0]);
+        }
+        rider.separated(0, 0, 0);
+        expect(torso.morphTargetInfluences).toEqual([0, 0]);
+      } finally {
+        rider.dispose();
+      }
+    },
+  );
+});

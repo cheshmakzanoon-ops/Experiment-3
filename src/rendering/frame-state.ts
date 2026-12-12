@@ -13,6 +13,7 @@ import {
   ROAD_BIKE_CONTACT,
   hasRoadBikeContact,
 } from '../simulation/protocol.ts';
+import { formulaServiceValue } from './formula-service.ts';
 import { wheelPhase, wheelValue } from './wheel-pose.ts';
 import { sampleWheelContact, wheelContactPose } from './wheel-contact.ts';
 import { RoadBikeContactPose } from './road-bike-pose.ts';
@@ -139,6 +140,10 @@ export class PresentedFrame {
       this.velocity.toArray(out, o + F.VX);
       this.angularVelocity.toArray(out, o + F.WX);
       for (const field of SMOOTH_CAR) this.blend(a, b, o + field, t);
+      if (out[o + F.PIT_PHASE] >= 2) {
+        out[o + F.PIT_CLOCK] = formulaServiceValue(a, b, o, t, F.PIT_CLOCK);
+        out[o + F.JACK_HEIGHT] = formulaServiceValue(a, b, o, t, F.JACK_HEIGHT);
+      }
       for (let field = 0; field < BIKE_STRIDE; field++)
         out[o + BIKE_BASE + field] = sampleBikeField(a, b, o, field, t);
       for (let field = 0; field < OFFROAD_STRIDE; field++)

@@ -550,11 +550,16 @@ const LIVERY_PATTERN_GLSL = `{
     smoothstep(split + 0.05, split + 0.05 + lpw.y, lp.y) *
     smoothstep(0.0, chevronW, chevronF) * (1.0 - smoothstep(0.4, 0.4 + chevronW, chevronF));
   float wingTip = frontWing * smoothstep(0.9, 0.9 + lpw.x, abs(lp.x));
+  // Match the accent tape to the swept trailing edge of the moving flap.
+  // Evaluate in the same closed-wing space as the sponsor print.
+  float span2 = lp.x*lp.x / (.82*.82);
+  float trailing = -2.15 + (-.121*(1.-.16*span2*span2)-.03*span2)*.99595 + .001708*span2;
+  float tape = step(.57, lp.y) * step(abs(lp.x),.823) * (1.-smoothstep(.009-lpw.z,.009+lpw.z,lp.z-trailing));
   float plate = rearWing * smoothstep(0.74, 0.74 + lpw.x, abs(lp.x));
   float plateLow = plate * smoothstep(0.43 + lpw.y, 0.43 - lpw.y, lp.y);
   float platePin = plate * (1.0 - smoothstep(0.005, 0.005 + lpw.y, abs(lp.y - 0.445)));
   diffuseColor.rgb = mix(diffuseColor.rgb, liverySecondary, clamp(lower + plateLow, 0.0, 1.0));
-  diffuseColor.rgb = mix(diffuseColor.rgb, liveryAccent, clamp(pin + spear + chevrons + wingTip + platePin, 0.0, 1.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb, liveryAccent, clamp(pin + spear + chevrons + wingTip + platePin + tape, 0.0, 1.0));
 }`;
 /** Install the body livery on `material` with its own colour uniforms (the
  * zero-uniform pigment finish is untouched). Returns false when already present. */

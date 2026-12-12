@@ -31,6 +31,7 @@ export class PitWheelTask {
   readonly center = new T.Vector3();
   readonly root = new T.Vector3();
   engagement = 0;
+  axialTravel = 0;
   hasSpare = false;
   yaw = 0;
   set(
@@ -70,6 +71,7 @@ export class PitWheelTask {
           : 1 - smooth(2.2, 2.9, clock);
     const off = pitWheelOffset(phase, clock, load);
     const transfer = (install && phase < 4) || (!install && phase >= 4) ? 0.48 : off;
+    this.axialTravel = side * transfer * engagement;
     this.center.set(x + side * (0.98 + clear), floor + 0.41, z + station * 0.8);
     this.center.x += (x + side * transfer - this.center.x) * engagement;
     this.center.y += (hubY - this.center.y) * engagement;

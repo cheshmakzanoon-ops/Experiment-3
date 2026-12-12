@@ -59,3 +59,26 @@ if (treadCondition.z + treadCondition.w + treadFlat > .0001) {
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.10, .073, .042), dirtMask * .85);
 diffuseColor.rgb *= tireWearTone * (1. - clamp(treadCondition.y, 0., 1.) * wearLines * .22);
 diffuseColor.rgb *= (1. - tireGroove * .56) * (1. - tireWet * .12);
+
+// Broken-in slicks show circumferential burnishing, cast nibs and traces of
+// the mould joints even while fresh. The lateral structure survives spin.
+// Angular scuffs integrate out before the shutter undersamples them.
+float tireResolved = grainDetail * (1. - smoothstep(.06,.75,treadSide.x));
+float tireScrub = (grainHash-.5) * (.62 + .38*speck) * tireResolved;
+float tirePolish = sin(tireAcross * 36. + .6*sin(tireAcross * 9.)) * wearDetail;
+float tireFine = sin(tireAcross * 189. + tirePolish*1.1)
+    * (1.-smoothstep(.5,2.5,tireAcrossPixel*189.));
+float moldLine = 1.-smoothstep(.002,.009+tireAcrossPixel,abs(abs(tireAcross)-.47));
+moldLine *= (1.-smoothstep(.005,.09,tireAcrossPixel)) * (1.-smoothstep(0.,.14,treadCondition.y));
+float tireFinish = tireCrown*(1.-tireGroove);
+float tireRubber = tireFinish*(.075*tirePolish + .064*tireFine + .21*tireScrub - .10*moldLine);
+diffuseColor.rgb *= 1.+tireRubber;
+tireWearRelief += tireFinish * (.000075*tireFine + .000195*tireScrub + .00015*moldLine);
+// Raised bead protector and a fine die seam under the lettering.
+float tireRpx = max(fwidth(tireRadius),.00007);
+float tireBead = smoothstep(.78,.93,abs(tireAcross)) * (1.-smoothstep(.001,.012,tireRpx))
+    * (1.-smoothstep(.00075,.002+tireRpx,abs(tireRadius-.256)));
+float tireRimLine = (1.-smoothstep(.001,.005,tireRpx)) *
+    (1.-smoothstep(.0003,.0008+tireRpx,abs(tireRadius-.264)));
+diffuseColor.rgb *= 1. + .27*tireBead - .26*tireRimLine;
+tireWearRelief += .00048*tireBead - .00018*tireRimLine;

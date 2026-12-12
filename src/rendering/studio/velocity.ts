@@ -11,6 +11,8 @@ import {
   wheelContactBase,
 } from '../../simulation/protocol.ts';
 import { vehicleAt, type VehicleDefinition } from '../../simulation/vehicles.ts';
+import { bodySheetFor } from '../vehicle-bodies/body-sheet.ts';
+import { MotocrossAxles } from '../offroad/motocross-axles.ts';
 import { STUDIO_CAR_HALF_EXTENTS, STUDIO_MAX_CARS, studioUniforms } from './studio-frame.ts';
 
 /**
@@ -260,7 +262,9 @@ export class MotionField {
         bike.cgToFront + bike.frontWheelRadius,
         bike.cgToRear + bike.rearWheelRadius,
       ) + MOTION_BLUR.boxMargin;
-    const halfHeight = (MOTION_BLUR.boxTop - MOTION_BLUR.boxFloor) / 2;
+    // Upright road riders sit higher than tucked prototypes.
+    const riderTop = definition.classId === 'gp-bike' ? MOTION_BLUR.boxTop : 1.75;
+    const halfHeight = (riderTop - MOTION_BLUR.boxFloor) / 2;
     this.position
       .set(pose.x, pose.w, pose.y)
       .addScaledVector(this.roadUp, MOTION_BLUR.boxFloor + halfHeight);
@@ -270,6 +274,53 @@ export class MotionField {
     out
       .makeScale(1 / halfWidth, 1 / halfHeight, 1 / halfLength)
       .multiply(this.scratch.invert())
+      .multiply(cameraWorld);
+  }
+
+  /** MX and supermoto have a long sliding fork. The chassis-frame shutter
+   * mask follows the line between the two moving tread bottoms. Using the
+   * car floor here smears the rear tyre and the standing rider's upper body,
+   * and freezes the passing soil more than a metre behind the rear hub. */
+  private dirtBikeBox(
+    out: T.Matrix4,
+    frame: Float32Array,
+    car: number,
+    definition: VehicleDefinition,
+    now: T.Matrix4,
+    cameraWorld: T.Matrix4,
+  ) {
+    const bike = definition.bike!;
+    const axles = MotocrossAxles.of(definition);
+    const b = car + BIKE_BASE;
+    const front = axles.hub(true, frame[b + B.FORK], frame[b + B.STEER], this.from, this.axis);
+    const rear = axles.rearHub(frame[b + B.SHOCK], this.to);
+    const rearBottom = rear.y - bike.rearWheelRadius;
+    const slope = (front.y - bike.frontWheelRadius - rearBottom) / (front.z - rear.z);
+    const bottom = rearBottom - rear.z * slope + MOTION_BLUR.boxFloor;
+    const top = 1.25; // standing rider's helmet above the sprung centre
+    const halfHeight = (top - bottom) / 2;
+    const reach = Math.max(front.z + bike.frontWheelRadius, bike.rearWheelRadius - rear.z);
+    // Shear the floor without rotating the long axis or adding shader work.
+    out
+      .set(
+        1 / (definition.halfExtents[0] + MOTION_BLUR.boxMargin),
+        0,
+        0,
+        0,
+        0,
+        1 / halfHeight,
+        -slope / halfHeight,
+        -(bottom + halfHeight) / halfHeight,
+        0,
+        0,
+        1 / (reach + MOTION_BLUR.boxMargin),
+        0,
+        0,
+        0,
+        0,
+        1,
+      )
+      .multiply(this.scratch.copy(now).invert())
       .multiply(cameraWorld);
   }
 
@@ -354,7 +405,9 @@ export class MotionField {
       const now = carNow[id];
       const car = carBase(id),
         definition = vehicleAt(Math.round(presented[car + RACE_BASE + R.VEHICLE]));
-      if (definition.classId === 'gp-bike' && definition.bike) {
+      if (definition.bike?.offroad) {
+        this.dirtBikeBox(u.motionBox.value[id], presented, car, definition, now, cameraWorld);
+      } else if (definition.bike) {
         this.roadBikeBox(
           u.motionBox.value[id],
           presented,
@@ -365,10 +418,32 @@ export class MotionField {
           cameraWorld,
         );
       } else {
-        const centre = poses[id].w - now.elements[13] + MOTION_BLUR.boxFloor + halfHeight;
+        // Use the actual overhangs. The previous universal Formula volume
+        // cut through SUV roofs, while freezing scenery all around a kart.
+        const sheet = bodySheetFor(definition);
+        let centreZ = 0,
+          x = halfWidth,
+          y = halfHeight,
+          z = halfLength;
+        if (sheet) {
+          const margin = MOTION_BLUR.boxMargin;
+          x = definition.halfExtents[0] + margin;
+          z = definition.halfExtents[2] + margin;
+          if (sheet.kind === 'closed') {
+            const nose = definition.wheelPositions[0][2] + sheet.overhang[0];
+            const tail = definition.wheelPositions[2][2] - sheet.overhang[1];
+            centreZ = (nose + tail) / 2;
+            z = (nose - tail) / 2 + margin;
+            x = Math.max(x, sheet.width / 2 + margin);
+            y = (Math.max(sheet.roof, sheet.wing?.height ?? 0) + margin - MOTION_BLUR.boxFloor) / 2;
+          } else if (sheet.kind === 'buggy') {
+            y = (sheet.roof + margin - MOTION_BLUR.boxFloor) / 2;
+          }
+        }
+        const centre = poses[id].w - now.elements[13] + MOTION_BLUR.boxFloor + y;
         u.motionBox.value[id]
-          .makeScale(1 / halfWidth, 1 / halfHeight, 1 / halfLength)
-          .multiply(this.inverse.makeTranslation(0, -centre, 0))
+          .makeScale(1 / x, 1 / y, 1 / z)
+          .multiply(this.inverse.makeTranslation(0, -centre, -centreZ))
           .multiply(this.scratch.copy(now).invert())
           .multiply(cameraWorld);
       }

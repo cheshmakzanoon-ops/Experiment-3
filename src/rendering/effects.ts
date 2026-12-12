@@ -1,3 +1,4 @@
+import { SkidFragments } from './skid-fragments.ts';
 import { K, SKID_BASE } from '../simulation/protocol.ts';
 import * as T from 'three';
 import { Random, clamp } from '../core/math.ts';
@@ -61,6 +62,8 @@ export class Effects {
   private positions = new Float32Array(this.count * 3);
   private velocities = new Float32Array(this.count * 3);
   private life = new Float32Array(this.count);
+  // Time between the step start and this slot's emission threshold.
+  private birthDelay = new Float32Array(EFFECT_CAPACITY.contact);
   private maxLife = new Float32Array(this.count);
   private sizes = new Float32Array(this.count);
   private colors = new Float32Array(this.count * 3);
@@ -78,6 +81,7 @@ export class Effects {
   private wake = new T.Vector3();
   private q = new T.Quaternion();
   private emission = new Float64Array(12 * 4);
+  private fragments = new SkidFragments(EFFECT_CAPACITY.contact);
   private sparks = new Float64Array(12);
   private sparkWork = new Float64Array(12).fill(NaN);
   private sparkTime = -Infinity;
@@ -163,6 +167,10 @@ export class Effects {
       'kind',
       new T.BufferAttribute(this.kind, 1).setUsage(T.DynamicDrawUsage),
     );
+    this.geometry.setAttribute(
+      'sparkFlight',
+      new T.BufferAttribute(this.velocities, 3).setUsage(T.DynamicDrawUsage),
+    );
     const material = new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -179,9 +187,11 @@ export class Effects {
         #include <lights_pars_begin>
         ${precipitationLighting}
         attribute float size; attribute float opacity; attribute float solid; attribute float kind;
+        attribute vec3 sparkFlight;
         uniform float viewportHeight;
         varying float vSolid; varying float vKind; varying float vOpacity; varying vec3 vColor;
         varying float vSeed;
+        varying vec3 vStreak;
         #include <fog_pars_vertex>
         void main() {
           vSolid=solid; vKind=kind; vOpacity=opacity; vColor=color;
@@ -191,6 +201,19 @@ export class Effects {
           if(!(kind>1.5&&kind<2.5)) vColor*=particleEnergy(mvPosition.xyz,0.);
           gl_Position=projectionMatrix*mvPosition;
           gl_PointSize=clamp(size*projectionMatrix[1][1]*viewportHeight*.5/max(.1,-mvPosition.z),1.,120.);
+          vStreak = vec3(1.,0.,0.);
+          if(kind>1.5 && kind<2.5) {
+            // Perspective velocity in the point sprite's top-down axes.
+            vec3 v = mat3(modelViewMatrix)*sparkFlight;
+            vec2 flow = (v.xy + mvPosition.xy * v.z / max(.1, -mvPosition.z)) * vec2(1.,-1.);
+            float speed = length(flow);
+            float streak = smoothstep(.05,4.,speed);
+            if(speed>.0001) vStreak = vec3(flow/speed, streak);
+            gl_PointSize = clamp(gl_PointSize * (.45 + min(2.7,speed*.084)),1.7,64.);
+            // Incandescent white core cools to orange, then red.
+            float heat = smoothstep(0.,.82,opacity);
+            vColor *= mix(vec3(.76,.15,.04),vec3(1.9,2.,2.1),heat);
+          }
           // A puff crossing the lens becomes a translucent screen-filling disc;
           // dissolve soft volumes before they reach the camera.
           if(kind>2.5||kind<1.5) vOpacity*=smoothstep(.9,3.2,-mvPosition.z);
@@ -200,6 +223,7 @@ export class Effects {
       fragmentShader: `
         varying float vSolid; varying float vKind; varying float vOpacity; varying vec3 vColor;
         varying float vSeed;
+        varying vec3 vStreak;
         #include <fog_pars_fragment>
         float puffNoise(vec2 q) {
           vec2 i=floor(q), f=fract(q); f=f*f*(3.-2.*f);
@@ -219,7 +243,11 @@ export class Effects {
           float billow=puffNoise(q)*.62+puffNoise(q*2.3+3.7+r*1.4)*.38;
           float soft=exp(-dot(p,p)*2.6)*(1.-smoothstep(.45,1.,length(p)+(billow-.5)*.55));
           soft*=.55+.6*billow;
-          float spark=(1.-smoothstep(.04,.18,abs(p.x+p.y*.22)))*(1.-smoothstep(.58,1.,abs(p.y)));
+          float along=dot(p,vStreak.xy);
+          float across=dot(p,vec2(-vStreak.y,vStreak.x));
+          float trail=(1.-smoothstep(.04,.17,abs(across))) *
+            smoothstep(-1.,.55,along)*(1.-smoothstep(.62,.93,along));
+          float spark=mix(1.-smoothstep(.1,.7,r),trail,vStreak.z);
           float a=(vKind>1.5&&vKind<2.5?spark:soft)*vOpacity;
           a=mix(a,(1.-smoothstep(.55,.75,abs(p.x)+abs(p.y)*.8))*vOpacity,vSolid);
           if(a<.008)discard;
@@ -258,6 +286,7 @@ export class Effects {
       r = this.random;
     if (isRain) this.rainCursor = (this.rainCursor + 1) % EFFECT_CAPACITY.rain;
     else this.cursor = (this.cursor + 1) % EFFECT_CAPACITY.contact;
+    if (!isRain) this.birthDelay[i] = 0;
     this.kind[i] = kind;
     this.owners[i] = owner;
     // All reused contact slots receive a value, including smoke/dust/debris
@@ -389,8 +418,8 @@ export class Effects {
         vy = frame[k + K.VELOCITY_Y],
         vz = frame[k + K.VELOCITY_Z];
       const normalSpeed = vx * nx + vy * ny + vz * nz;
-      for (let i = 0; i < births; i++)
-        this.spawn(
+      for (let i = 0; i < births; i++) {
+        const slot = this.spawn(
           frame[k + K.SPARK_X] + nx * 0.005,
           frame[k + K.SPARK_Y] + ny * 0.005,
           frame[k + K.SPARK_Z] + nz * 0.005,
@@ -399,6 +428,8 @@ export class Effects {
           (vz - normalSpeed * nz) * 0.6 + nz * 1.5,
           PARTICLE_KIND.SPARK,
         );
+        this.fragments.start(slot, nx, ny, nz);
+      }
     }
   }
   update(frame: Float32Array, dt: number, emit = true) {
@@ -485,10 +516,15 @@ export class Effects {
                 plume ? SPRAY_PLUME.offset : wheel < 2 ? 1.82 : -1.62,
               );
             this.v.applyQuaternion(this.q);
-            this.spawn(
-              frame[o] + this.v.x,
-              frame[o + 1] + this.v.y,
-              frame[o + 2] + this.v.z,
+            // The last birth crosses an integer when the final fractional
+            // credit was still to be earned. Trace the tyre back to that
+            // instant. At 80 m/s one whole 30 Hz step spans 2.67 metres.
+            const age = Math.min(dt, (births - birth - 1 + this.emission[slot]) / (rate * density));
+            const dy = frame[o + F.VY] * age;
+            const particle = this.spawn(
+              frame[o] + this.v.x - frame[o + F.VX] * age,
+              frame[o + 1] + this.v.y - dy,
+              frame[o + 2] + this.v.z - frame[o + F.VZ] * age,
               spray
                 ? frame[o + F.VX] * 0.16 + this.wake.x * speed * 0.2 + this.windX * 0.84
                 : frame[o + F.VX] * 0.25 + this.windX * 0.75,
@@ -503,10 +539,11 @@ export class Effects {
               kind,
               id,
               // Ground under the diffuser exit, below the plume's birth height.
-              frame[o + 1] + floor,
+              frame[o + 1] + floor - dy,
               kind === PARTICLE_KIND.DUST ? this.looseColours?.get(surface) : undefined,
               profile,
             );
+            this.birthDelay[particle] = dt - age;
           }
         }
       }
@@ -590,11 +627,14 @@ export class Effects {
         this.gravity[k] = 0;
       }
     } else if (emit) this.mistEmission = 0;
-    const entrainment = -Math.expm1(-dt * 0.65);
+    const drag = 0.65,
+      entrainment = -Math.expm1(-dt * drag);
     // Only live particles change (a dead one already holds zero opacity, set
     // in the step it expired or by clear()). Track the changed span of each
     // pool so an idle pool uploads nothing and a busy one only its live span.
     const contact: number = EFFECT_CAPACITY.contact;
+    let sparkFirst = contact,
+      sparkLast = -1;
     let contactFirst = contact,
       contactLast = -1,
       rainFirst = this.count,
@@ -611,20 +651,38 @@ export class Effects {
         if (i < rainFirst) rainFirst = i;
         rainLast = i;
       }
-      this.life[i] -= dt;
+      const delay = i < contact ? this.birthDelay[i] : 0;
+      if (delay) this.birthDelay[i] = 0;
+      const h = Math.max(0, dt - delay);
+      this.life[i] -= h;
       const p = i * 3;
-      if (
+      if (this.kind[i] === PARTICLE_KIND.SPARK) {
+        sparkFirst = Math.min(i, sparkFirst);
+        sparkLast = i;
+        if (!this.fragments.step(i, this.positions, this.velocities, this.gravity[i], h))
+          this.life[i] = 0;
+      } else if (
         this.kind[i] === PARTICLE_KIND.SPRAY ||
         this.kind[i] === PARTICLE_KIND.DUST ||
         this.kind[i] === PARTICLE_KIND.SMOKE
       ) {
-        this.velocities[p] += (this.windX - this.velocities[p]) * entrainment;
-        this.velocities[p + 2] += (this.windZ - this.velocities[p + 2]) * entrainment;
+        // Integrate relative airspeed over the whole interval, then
+        // update the velocity. Only newborns need a different exponent.
+        const mix = delay ? -Math.expm1(-h * drag) : entrainment;
+        const dx = this.velocities[p] - this.windX;
+        const dz = this.velocities[p + 2] - this.windZ;
+        this.positions[p] += this.windX * h + dx * (mix / drag);
+        this.positions[p + 2] += this.windZ * h + dz * (mix / drag);
+        this.velocities[p] -= dx * mix;
+        this.velocities[p + 2] -= dz * mix;
+      } else {
+        this.positions[p] += this.velocities[p] * h;
+        this.positions[p + 2] += this.velocities[p + 2] * h;
       }
-      this.velocities[p + 1] += this.gravity[i] * dt;
-      this.positions[p] += this.velocities[p] * dt;
-      this.positions[p + 1] += this.velocities[p + 1] * dt;
-      this.positions[p + 2] += this.velocities[p + 2] * dt;
+      if (this.kind[i] !== PARTICLE_KIND.SPARK) {
+        this.positions[p + 1] += (this.velocities[p + 1] + 0.5 * this.gravity[i] * h) * h;
+        this.velocities[p + 1] += this.gravity[i] * h;
+      }
       const remaining = clamp(this.life[i] / this.maxLife[i], 0, 1);
       if (this.kind[i] === PARTICLE_KIND.SPRAY) {
         const age = this.maxLife[i] - this.life[i];
@@ -633,7 +691,7 @@ export class Effects {
         // D24: denser young plume, thinning with the square of its age.
         const t = 1 - remaining;
         this.alpha[i] = Math.min(1, age / 0.08) * (1 - t * t) * SPRAY_PLUME.alpha;
-        this.sizes[i] += dt * SPRAY_PLUME.growth;
+        this.sizes[i] += h * SPRAY_PLUME.growth;
       } else {
         this.alpha[i] =
           remaining *
@@ -649,8 +707,8 @@ export class Effects {
                     : 0.42
                   : 0.31);
         if (this.kind[i] === PARTICLE_KIND.SMOKE)
-          this.sizes[i] += dt * (this.owners[i] === MIST.owner ? MIST.growth : 0.95);
-        else if (this.kind[i] === PARTICLE_KIND.DUST) this.sizes[i] += dt * 0.6;
+          this.sizes[i] += h * (this.owners[i] === MIST.owner ? MIST.growth : 0.95);
+        else if (this.kind[i] === PARTICLE_KIND.DUST) this.sizes[i] += h * 0.6;
       }
     }
     for (const attr of ['position', 'size', 'color', 'opacity', 'solid', 'kind']) {
@@ -658,6 +716,11 @@ export class Effects {
       markItems(attribute, contactFirst, contactLast);
       markItems(attribute, rainFirst, rainLast);
     }
+    markItems(
+      this.geometry.getAttribute('sparkFlight') as T.BufferAttribute,
+      sparkFirst,
+      sparkLast,
+    );
     this.rain.upload(rainFirst - contact, rainLast - contact);
     this.spray.upload(contactFirst, contactLast);
     // Submit each pool only up to its last live particle (none when empty).

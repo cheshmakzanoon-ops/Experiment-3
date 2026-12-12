@@ -87,10 +87,12 @@ const WET_ROUGHNESS = /* glsl */ `
 roughnessFactor = mix( roughnessFactor, min( roughnessFactor, 0.35 ), 0.7 * smoothstep( 0.05, 0.5, clamp( apexSurfaceWetness * apexWetAmount, 0.0, 1.0 ) ) );`;
 const WET_COAT_NORMAL = /* glsl */ `
 #ifdef USE_CLEARCOAT
-if ( apexSurfaceRain > 0.001 && apexWetMask > 0.0 ) {
+float dropFootprint = max(length(dFdx(vApexWorld.xz)), length(dFdy(vApexWorld.xz)));
+float dropResolved = 1. - smoothstep(.012, .045, dropFootprint);
+if ( apexSurfaceRain > 0.001 && apexWetMask > 0.0 && dropResolved > 0.0 ) {
 	vec2 slope = apexRippleSlope( vApexWorld.xz / 0.35, studioTime ) * apexSurfaceRain * 0.22 * apexWetMask;
 	vec3 slopeView = ( viewMatrix * vec4( slope.x, 0.0, slope.y, 0.0 ) ).xyz;
-	clearcoatNormal = normalize( clearcoatNormal - slopeView );
+	clearcoatNormal = normalize( clearcoatNormal - slopeView * dropResolved );
 }
 #endif`;
 const WET_COAT = /* glsl */ `

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { sampleProfile } from './profile-sampling.ts';
-import { smoothGpSuitSeams } from './gp-rider-suit.ts';
+import { gpCompressionMorphs, smoothGpSuitSeams } from './gp-rider-suit.ts';
 import type { RiderDetail } from './rider.ts';
 
 type Section = readonly [number, number, number, number, number];
@@ -8,36 +8,6 @@ export type GpGarment = 'sleeve' | 'pants';
 
 const ROOT_FRAMES = 3;
 const ROOT_BONES = [0, 4, 5, 6, 1] as const;
-
-/** Precomputed shape deltas leave the sewn openings, protected joint ring and
- * cuffs in place. Three applies them before skinning in colour and shadow
- * passes; the CPU only supplies two bounded weights. */
-function compressionMorphs(geometry: T.BufferGeometry, deltas: readonly number[][]) {
-  const positions = geometry.getAttribute('position'),
-    normals = geometry.getAttribute('normal');
-  geometry.morphTargetsRelative = true;
-  geometry.morphAttributes.position = [];
-  geometry.morphAttributes.normal = [];
-  for (const [index, values] of deltas.entries()) {
-    const delta = new T.Float32BufferAttribute(values, 3),
-      target = new T.BufferGeometry(),
-      targetPositions = new Float32Array(positions.array.length);
-    delta.name = index === 0 ? 'joint compression' : 'root compression';
-    for (let i = 0; i < targetPositions.length; i++)
-      targetPositions[i] = positions.array[i] + delta.array[i];
-    target.setAttribute('position', new T.BufferAttribute(targetPositions, 3));
-    target.setIndex(geometry.index);
-    target.computeVertexNormals();
-    smoothGpSuitSeams(target);
-    const targetNormals = target.getAttribute('normal'),
-      normalDelta = new Float32Array(normals.array.length);
-    for (let i = 0; i < normalDelta.length; i++)
-      normalDelta[i] = targetNormals.array[i] - normals.array[i];
-    geometry.morphAttributes.position.push(delta);
-    geometry.morphAttributes.normal.push(new T.BufferAttribute(normalDelta, 3));
-    target.dispose();
-  }
-}
 
 /** Fitted one-piece leather, observed in MotoGP26 REF_071 and REF_098. The
  * deltoid/quadriceps, protected joint and tapered cuff are a single surface.
@@ -48,33 +18,43 @@ function sections(kind: GpGarment, upper: number, lower: number): Section[] {
     ? [
         [-0.13, 0, 0.018, 0.021, 0.023],
         [-0.06, 0, 0.041, 0.04, 0.047],
-        [0.06, 0.003, 0.056, 0.052, 0.059],
-        [0.24, 0.004, 0.059, 0.055, 0.061],
-        [0.48, 0.003, 0.052, 0.048, 0.056],
-        [0.75, 0.001, 0.041, 0.038, 0.047],
-        [1, -0.005, 0.038, 0.037, 0.054],
+        // The shoulder cup rolls into the triceps. Leave room for the
+        // biceps at the front, then draw the stretch insert into the elbow.
+        [0.06, 0.003, 0.063, 0.059, 0.066],
+        [0.21, 0.002, 0.069, 0.061, 0.070],
+        [0.36, 0.004, 0.061, 0.063, 0.068],
+        [0.51, 0.007, 0.058, 0.062, 0.065],
+        [0.71, 0.003, 0.049, 0.048, 0.059],
+        [0.85, -0.002, 0.047, 0.037, 0.054],
+        [1, -0.005, 0.043, 0.035, 0.056],
       ]
     : [
         [-0.1, -0.003, 0.026, 0.029, 0.03],
         [-0.04, -0.003, 0.054, 0.059, 0.058],
-        [0.06, 0, 0.075, 0.079, 0.076],
-        [0.24, 0.003, 0.083, 0.087, 0.077],
-        [0.46, 0.004, 0.076, 0.08, 0.071],
-        [0.74, 0.004, 0.06, 0.065, 0.057],
-        [1, 0.012, 0.055, 0.061, 0.053],
+        [0.06, 0, 0.079, 0.084, 0.083],
+        [0.23, 0.002, 0.093, 0.098, 0.091],
+        [0.44, 0.006, 0.083, 0.094, 0.082],
+        [0.62, 0.005, 0.072, 0.081, 0.072],
+        [0.74, 0.003, 0.068, 0.070, 0.058],
+        [0.87, 0.004, 0.057, 0.059, 0.047],
+        [1, 0.008, 0.055, 0.055, 0.048],
       ];
   const distal: readonly Section[] = sleeve
     ? [
-        [0.14, -0.005, 0.05, 0.051, 0.055],
-        [0.32, -0.003, 0.047, 0.05, 0.048],
-        [0.62, -0.001, 0.035, 0.037, 0.037],
+        [0.14, -0.004, 0.053, 0.053, 0.056],
+        [0.28, -0.002, 0.054, 0.055, 0.055],
+        [0.45, -0.001, 0.047, 0.050, 0.045],
+        [0.62, -0.001, 0.039, 0.041, 0.039],
         [0.86, 0, 0.028, 0.03, 0.03],
         [1.025, 0, 0.027, 0.029, 0.03],
       ]
     : [
-        [0.13, 0.006, 0.053, 0.059, 0.055],
-        [0.34, -0.007, 0.051, 0.046, 0.064],
-        [0.62, -0.004, 0.041, 0.04, 0.049],
+        // Full calf, distinct tibial ridge and a taper into the boot.
+        [0.13, 0.004, 0.056, 0.056, 0.053],
+        [0.24, -0.004, 0.056, 0.052, 0.065],
+        [0.37, -0.008, 0.061, 0.052, 0.070],
+        [0.51, -0.006, 0.054, 0.048, 0.063],
+        [0.62, -0.004, 0.044, 0.043, 0.052],
         [0.86, 0, 0.032, 0.035, 0.034],
         [1.025, 0, 0.031, 0.034, 0.032],
       ];
@@ -180,7 +160,18 @@ export function gpGarmentGeometry(
           0.82 *
           T.MathUtils.smoothstep(y, 0.004, 0.018) *
           (1 - T.MathUtils.smoothstep(y, attachment * 0.78, attachment)),
-        fold = jointFold + rootFold - jointRelief - rootRelief;
+        // Split the muscle and protective-shell highlights with two
+        // lengthwise lobes, tapered away from the sewn and hinge rings.
+        along = (y - upper) / (y < upper ? upper : lower),
+        centreLine = kind === 'sleeve' ? -.56 : -.61,
+        muscle = Math.exp(-(((along - centreLine) / .21) ** 2)),
+        guard = Math.exp(-(((along - .39) / .17) ** 2)),
+        lobe = kind === 'sleeve'
+          ? .0032 * muscle * (c * c - .37) - .0027 * guard * Math.sin(3 * angle)
+          : .0046 * muscle * s * (.8 - 2 * c * c) + .0038 * guard * Math.max(0, s) ** 6,
+        fold = jointFold + rootFold - jointRelief - rootRelief + lobe *
+          T.MathUtils.smoothstep(y, attachment * .35, attachment) *
+          (1 - T.MathUtils.smoothstep(y, upper + lower * .52, upper + lower * .8));
       append(
         c * (width + fold),
         y,
@@ -236,7 +227,7 @@ export function gpGarmentGeometry(
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   smoothGpSuitSeams(geometry);
-  compressionMorphs(geometry, [jointMorph, rootMorph]);
+  gpCompressionMorphs(geometry, [jointMorph, rootMorph], ['joint compression', 'root compression']);
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
   return geometry;

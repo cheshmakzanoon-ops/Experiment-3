@@ -25,6 +25,7 @@ import type { MarshalPostsKit } from './marshal-posts.ts';
 import type { StartGantryKit } from './start-gantry.ts';
 import { StartFinishVenue } from './start-finish-venue.ts';
 import { type PitBuildingFrontage } from './pit-building-frontage.ts';
+import { buildPitTimingDesks, timingDeskLivery } from './pit-timing-desks.ts';
 import { PitWallStation, pitWallPlacement } from './pit-wall-station.ts';
 import { HERO_GARAGE, type HeroGarage } from './hero-garage.ts';
 import type { TyreBlanketSet } from './tyre-blankets.ts';
@@ -1090,7 +1091,7 @@ export class CircuitScene {
             g,
             new T.PlaneGeometry(7.5, 0.9),
             new T.MeshStandardMaterial({
-              map: label(`AUREL  ${String(i + 1).padStart(2, '0')}`),
+              map: label(`${this.track.circuit.short}  ${String(i + 1).padStart(2, '0')}`),
             }),
             -6.62,
             3.5,
@@ -1113,6 +1114,10 @@ export class CircuitScene {
       this.props.add(this.pitBuildingFrontage.root);
       this.pitBuildingFrontage.place(this.track, this.sightlines);
     });
+    if (!this.venueKit)
+      this.construction.add('Pit timing stations', 1, () => {
+        this.props.add(buildPitTimingDesks(this.track, paddock, timingDeskLivery(this.track)));
+      });
     this.construction.add('A24 pit-wall command station', 2, () => {
       if (!this.pitWallStation || this.venueKit) return;
       const site = pitWallPlacement(this.track);
@@ -1218,7 +1223,9 @@ export class CircuitScene {
       }
       if (this.venueKit) return;
       const tower = new T.Group();
+      const site = this.track.at(235, trackPoint());
       tower.position.copy(this.at(235, 38));
+      tower.rotation.y = Math.atan2(site.tx, site.tz);
       this.props.add(tower);
       buildControlTowerSolids(tower, concrete, glass, roof, this.sightlines);
     });

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { chainShaderHook, injectAfter, injectDeclarations } from './studio/shader-hooks.ts';
 
 /**
  * Planckian colour of an incandescent carbon brake rotor: linear sRGB with the
@@ -87,4 +88,71 @@ export function installRotorGlow(material: T.MeshStandardMaterial, outerRadius: 
   };
   material.customProgramCacheKey = () => `${previousKey}|${ROTOR_GLOW_HOOK}`;
   return material;
+}
+
+/** Reflected incandescence from the annulus into the barrel and the pad
+ * carrier. Compute the geometric falloff once per vertex, in metres from
+ * the nearest point of the friction band. Only the radiance changes as the
+ * disc heats. The outboard face and a rim carried away in the pit stay dark. */
+export class BrakeReflections {
+  readonly rim = { value: new T.Color(0) };
+  readonly caliper = { value: new T.Color(0) };
+
+  install<TMaterial extends T.MeshStandardMaterial>(
+    material: TMaterial,
+    target: 'rim' | 'caliper',
+    disc: { radius: number; offsetX: number } = { radius: 0.209, offsetX: 0 },
+  ) {
+    if (!Number.isFinite(disc.radius + disc.offsetX) || disc.radius <= 0 || disc.radius > 0.5)
+      throw new Error('Invalid brake reflection geometry');
+    const annulus = { value: new T.Vector2(disc.radius, disc.offsetX) };
+    chainShaderHook(material, 'brake-reflection-v1', (shader) => {
+      shader.uniforms.rotorBounce = this[target];
+      shader.uniforms.rotorAnnulus = annulus;
+      injectDeclarations(
+        shader,
+        'common',
+        'uniform vec2 rotorAnnulus; varying float vRotorView;',
+        'vertex',
+      );
+      injectAfter(
+        shader,
+        'begin_vertex',
+        `{
+        float hubRadius = max(length(position.yz), 1.e-5);
+        float bandR = clamp(hubRadius,rotorAnnulus.x*.7,rotorAnnulus.x);
+        vec3 toDisc = vec3(rotorAnnulus.y-position.x, position.yz * (bandR/hubRadius-1.));
+        float discDistance = dot(toDisc,toDisc);
+        float discFacing = max(0., dot(normal,toDisc) * inversesqrt(discDistance+.00001));
+        vRotorView = (.08+.92*discFacing) / (1.+discDistance*295.);
+      }`,
+        'vertex',
+      );
+      injectDeclarations(
+        shader,
+        'common',
+        'uniform vec3 rotorBounce; varying float vRotorView;',
+        'fragment',
+      );
+      injectAfter(
+        shader,
+        'emissivemap_fragment',
+        'totalEmissiveRadiance += vRotorView * rotorBounce;',
+        'fragment',
+      );
+    });
+    return material;
+  }
+
+  sample(disc: T.MeshStandardMaterial, withdrawal: number) {
+    // A cold rotor contributes no artificial orange fill. Scale by the
+    // measured glow, rolling on above 650 C with a bounded view factor.
+    const energy = Math.max(0, disc.emissiveIntensity - 1 / 3);
+    this.caliper.value.copy(disc.emissive).multiplyScalar(0.19 * energy);
+    this.rim.value
+      .copy(disc.emissive)
+      .multiplyScalar(
+        0.34 * energy * (1 - T.MathUtils.smoothstep(Math.abs(withdrawal), 0.005, 0.12)),
+      );
+  }
 }

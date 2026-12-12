@@ -141,6 +141,27 @@ export function buildGlove(side: number, m: Materials) {
       m.stitch,
     );
   }
+  // Two tapered protective ribs across the metacarpals, following the
+  // actual palm curvature. Stitch the cut edge along the leading V.
+  for (let row = 0; row < 2; row++) {
+    const points = [];
+    for (let j = 0; j <= 16; j++) {
+      const across = j / 8 - 1;
+      const z = 0.009 - row * 0.014 + 0.011 * (1 - Math.abs(across));
+      const p = bodySurface(GLOVE_PALM_SECTIONS, z, 0.5 + across * 0.087, 0, 0.45, 0.0013);
+      points.push(new T.Vector3(p.x, p.z, -p.y));
+    }
+    const path = new T.CatmullRomCurve3(points);
+    mesh(fixed, new T.TubeGeometry(path, 18, 0.0024, 6, false), m.glove);
+    if (row === 0) {
+      for (const p of points) p.y += 0.0025;
+      mesh(
+        fixed,
+        new T.TubeGeometry(new T.CatmullRomCurve3(points), 18, 0.00053, 5, false),
+        m.stitch,
+      );
+    }
+  }
   // A fitted, flattened gauntlet overlaps the suit's wrist anchor. It is not
   // a rigid circular pipe around an otherwise anatomical palm.
   const cuffGeometry = sculptedLoft(

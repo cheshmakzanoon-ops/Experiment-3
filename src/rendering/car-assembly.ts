@@ -28,6 +28,14 @@ export function mountAuthoredWing(
   ] as const) {
     if (end === 'rear' && flap && suffix !== 'alloy') {
       const [stationary, moving] = hero.copyRearSkin(`rear_${suffix}`);
+      // Three stiffening ribs on each outside face used to cut across the
+      // sponsor lettering. Seat them immediately above the accent rail.
+      if (suffix === 'carbon') {
+        const p = stationary.getAttribute('position');
+        for (let i = 0; i < p.count; i++)
+          if (Math.abs(p.getX(i)) > 0.8505 && p.getY(i) > 0.28 && p.getY(i) < 0.39)
+            p.setY(i, p.getY(i) + 0.178);
+      }
       mesh(parent, stationary, material);
       // The rolled trailing lip carries the flap finish and moves in its draw.
       mesh(flap, moving, materials.paint);
@@ -53,11 +61,41 @@ export function mountAuthoredWheel(
     ['caliper', carrier, materials.dark],
   ] as const) {
     const role: HeroPart = `${end}_${suffix}`;
-    mesh(parent, hero.copy(role, side), material).name = `APX ${role} ${side}`;
+    const geometry = hero.copy(role, side);
+    if (suffix === 'cover') seatCoverRibs(geometry, end === 'front' ? 0.155 : 0.19, side);
+    mesh(parent, geometry, material).name = `APX ${role} ${side}`;
   }
 }
 /** Local carrier socket, shared by load/camber/steering and both LOD paths. */
 export function uprightSocketX(front: boolean, side: -1 | 1) {
   if (side !== -1 && side !== 1) throw new Error('Invalid upright side');
   return -side * ((front ? 0.155 : 0.19) + 0.028);
+}
+
+/** The A61 wheel has twelve swept 1.7 mm radius ribs. A straight line from
+ * hub to rim buries their middles in the convex dish. Re-seat each authored
+ * cross section at the profile depth (m), leaving the lathed shell untouched.
+ * The seven stations are the original 25 mm steps from author-a61-rival.py. */
+function seatCoverRibs(geometry: T.BufferGeometry, half: number, side: -1 | 1) {
+  const p = geometry.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i),
+      z = p.getZ(i),
+      x = side * p.getX(i) - half;
+    const r = Math.hypot(y - 0.001, z);
+    const k = Math.round((r - 0.065) / 0.025);
+    const old = 0.023 - (0.007 * k) / 6;
+    if (k < 0 || k > 6 || Math.abs(x - old) > 0.00175 || Math.abs(r - (0.065 + 0.025 * k)) > 0.0002)
+      continue;
+    const radial = Math.hypot(y, z);
+    const dish =
+      radial < 0.116
+        ? 0.017 + (0.007 * (radial - 0.056)) / 0.06
+        : radial < 0.202
+          ? 0.024 - (0.007 * (radial - 0.116)) / 0.086
+          : 0.017 - (0.002 * (radial - 0.202)) / 0.022;
+    p.setX(i, side * (half + dish + x - old - 0.0002));
+  }
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
 }

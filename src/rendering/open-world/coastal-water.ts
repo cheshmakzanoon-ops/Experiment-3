@@ -226,8 +226,8 @@ export class CoastalWater {
     this.material.depthTest = true;
     this.material.depthWrite = false;
     installSeaWaves(this.material);
-    chainShaderHook(this.material, 'solvane-coastal-water-v1', (shader) => {
-      useStudioUniforms(shader, ['studioTime'], 'fragment');
+    chainShaderHook(this.material, 'solvane-coastal-water-v2', (shader) => {
+      useStudioUniforms(shader, ['studioTime', 'studioWind'], 'fragment');
       injectAfter(
         shader,
         'common',
@@ -273,18 +273,23 @@ float coastalNoise(vec2 p) {
   // would expose a blue sea gap wherever the two shorelines disagree.
   float body = 1.0 - smoothstep(2.5, 7.5, depth);
   float broad = coastalNoise(vCoastalWorld * 0.047);
-  // A slow, spatially offset swash; irregular gaps keep it from reading as
-  // an illuminated contour line. Fine foam fades before subpixel shimmer.
-  float phase = studioTime * 0.63 + broad * 3.7;
-  float crest = 1.35 + 0.8 * sin(phase);
-  float width = 0.38 + min(footprint, 1.5);
-  float wash = (1.0 - smoothstep(width, width + 0.55, abs(distance - crest)));
-  float breakup = coastalNoise(vCoastalWorld * 0.72 + vec2(studioTime * 0.024, 0.0));
-  float pores = mix(0.48, smoothstep(0.28, 0.72, breakup), detail);
-  coastalFoam = wash * pores * smoothstep(0.22, 0.78, broad) *
-    vCoastal.z * wet * (1.0 - smoothstep(0.65, 1.7, depth)) * 0.7;
-  vec3 shallow = mix(vec3(0.18, 0.195, 0.14), vec3(0.022, 0.16, 0.155), smoothstep(0.05, 1.1, depth));
-  shallow *= 0.93 + 0.14 * broad;
+  // The breaker travels inland in the local shoreline frame. Its leading
+  // edge is abrupt, trailing bubbles decay slowly into the backwash.
+  float phase = studioTime * 0.91 + broad * 3.7;
+  float runup = 1.25 + (0.6 + studioWind.w * 0.49) * sin(phase);
+  float width = 0.32 + min(footprint, 1.5);
+  float breakup = coastalNoise(vCoastalWorld * 0.86 - vec2(0.03, 0.17) * studioTime);
+  float tongue = runup + detail * (breakup - 0.5) * 1.3;
+  float wash = (1.0 - smoothstep(width, width + 0.55, abs(distance - tongue)));
+  float wave = fract((distance + broad * 3.4 + studioTime * 1.4) / 10.5);
+  float roller = smoothstep(0.0,0.06,wave) * (1.0 - smoothstep(0.06,0.33,wave));
+  roller *= smoothstep(0.35, 3.8, distance) * (1.0 - smoothstep(5.5, 14.0, distance)) * detail;
+  float pores = mix(0.48, smoothstep(0.22, 0.77, breakup), detail);
+  float shallows = 1.0 - smoothstep(0.65, 1.95, depth);
+  coastalFoam = max(wash, roller * (0.35 + studioWind.w * 0.6)) * pores
+    * smoothstep(0.12, 0.72, broad) * vCoastal.z * wet * shallows * 0.83;
+  vec3 shallow = mix(vec3(0.087, 0.215, 0.191), vec3(0.017, 0.135, 0.15), smoothstep(0.05, 1.3, depth));
+  shallow *= (0.89 + 0.22 * broad) * (1.0 + 0.17 * roller * shallows);
   vec3 waterColour = mix(shallow, diffuseColor.rgb, smoothstep(1.6, 7.5, depth));
   diffuseColor.rgb = mix(waterColour, vec3(0.58, 0.61, 0.57), coastalFoam);
   diffuseColor.a *= clamp(max(body * 0.82, coastalFoam) * vCoastal.w, 0.0, 1.0);
@@ -294,7 +299,21 @@ float coastalNoise(vec2 p) {
       injectAfter(
         shader,
         'normal_fragment_maps',
-        'roughnessFactor = mix(roughnessFactor, 0.68, coastalFoam);',
+        /* glsl */ `
+{
+  vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+  normal = normalize(mix(up, normal, 0.38 + 0.62 * smoothstep(0.0,2.5,vCoastal.x)));
+  roughnessFactor = mix(roughnessFactor, 0.68, coastalFoam);
+}`,
+        'fragment',
+      );
+      injectAfter(
+        shader,
+        'clearcoat_normal_fragment_maps',
+        /* glsl */ `
+#ifdef USE_CLEARCOAT
+  clearcoatNormal = normalize(mix(clearcoatNormal, normal, 0.82));
+#endif`,
         'fragment',
       );
       injectAfter(

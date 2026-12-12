@@ -1,3 +1,4 @@
+import { gpExhaustFlow, installGpExhaustFlow } from './gp-exhaust-finish.ts';
 import { GpOpticalRain } from './gp-optics-rain.ts';
 import { buildRoadBikeMirrors, sportMirrorFoot } from './road-bike-mirrors.ts';
 import { gpReservoirBody, gpReservoirCap } from './gp-brake-reservoir.ts';
@@ -547,6 +548,7 @@ export class BikeMaterials {
   readonly opticalRain = new GpOpticalRain();
   readonly fairingWear = { value: 0 };
   readonly gpRearRotorGlow = { value: 0 };
+  readonly gpExhaustFlow = { value: 0 };
   private readonly prints = new Map<string, GpRiderPrints>();
   private headlight?: T.MeshStandardMaterial;
   private roadGlass?: T.MeshStandardMaterial;
@@ -946,7 +948,7 @@ export class BikeModel {
       // of the former egg cowl and black belly pan (vehicle-art D5).
       sport = full && !gp,
       shell = gp || sport;
-    calibrateGpMaterials(m, definition.id);
+    if (calibrateGpMaterials(m, definition.id)) installGpExhaustFlow(m.titanium, m.gpExhaustFlow);
     m.tyreFinish.configure(definition.classId, b);
     const gpPrototype = authored || definition.id === 'gpr2';
     if (gpPrototype) m.gpCarcass ??= new GpTyreCarcass(m.rubber, m.band);
@@ -2068,6 +2070,7 @@ export class BikeModel {
     if (this.definition.classId === 'gp-bike') {
       this.m.opticalRain.set(v.time, v.liquidRain, v.speed, v.chassisLean, v.lateralG);
       this.m.fairingWear.value = gpFairingWear(v.frontFairingHealth);
+      this.m.gpExhaustFlow.value = gpExhaustFlow(v.rpm, this.definition.spec.limiterRPM, v.throttle);
     }
     this.cockpit?.update(v);
     this.roadClocks?.update(v);
@@ -2187,6 +2190,7 @@ export class BikeModel {
         clutch: v.clutch,
         throttle: v.throttle,
         gLong: v.gLong,
+        lateralG: v.lateralG,
         leanRate: v.leanRate,
         gpBody: v.gpBody,
         time: v.time,
@@ -2201,7 +2205,7 @@ export class BikeModel {
     const sparks = this.sliderSparks;
     if (!sparks) return;
     const lean = Math.abs(v.chassisLean);
-    if (lean < SLIDER_SPARKS.leanFrom || !(this.rider.kneeDown[0] || this.rider.kneeDown[1])) {
+    if (lean < SLIDER_SPARKS.leanFrom || !(this.rider.kneeLoad[0] || this.rider.kneeLoad[1])) {
       sparks.points.visible = false;
       return;
     }
@@ -2210,7 +2214,10 @@ export class BikeModel {
       this.rider.kneeSliderWorld(i, this.sparkOrigins[i]);
       this.rider.root.worldToLocal(this.sparkOrigins[i]);
     }
-    sparks.update(v.time ?? 0, v.chassisLean, this.sparkOrigins, this.rider.kneeDown);
+    sparks.update(
+      v.time ?? 0, v.chassisLean, this.sparkOrigins, this.rider.kneeLoad,
+      v.speed, this.rider.ground.plane?.normal, v.liquidRain,
+    );
   }
   dispose() {
     if (this.disposed) return;
@@ -2279,6 +2286,12 @@ export interface BikePoseValues extends GpTyreAppearance {
   mxJerseyAir?: MxJerseyAir;
   /** Interpolated tyre support in multiples of the MX bike's own weight. */
   dirtSupportG?: number;
+  /** Individual MX contact loads (N), including one-wheel landings. */
+  mxFrontLoad?: number;
+  mxRearLoad?: number;
+  /** Contact forces across the tyres, in the chassis lateral direction (N). */
+  mxFrontLateral?: number;
+  mxRearLateral?: number;
   /** Independent front and rear mudguard bending on recorded motocross runs. */
   mxFrontFlex?: number;
   mxRearFlex?: number;
@@ -2903,6 +2916,10 @@ export class BikeShells {
       v.shiftCover = sampleMxFootField(a, b, o, MX_FOOT.COVER, t);
       v.shiftClear = sampleMxFootField(a, b, o, MX_FOOT.CLEAR, t);
       v.dirtSupportG = sampleValue(a, b, o + F.G_VERT, t);
+      v.mxFrontLoad = sampleBikeField(a, b, o, B.FRONT_LOAD, t);
+      v.mxRearLoad = sampleBikeField(a, b, o, B.REAR_LOAD, t);
+      v.mxFrontLateral = wheelValue(a, b, o, front, W.FY, t);
+      v.mxRearLateral = wheelValue(a, b, o, rear, W.FY, t);
       v.mxFrontFlex = sampleMxFender(a, b, o, true, t);
       v.mxRearFlex = sampleMxFender(a, b, o, false, t);
       v.mxChainPull = model.detail !== 'far' && v.mxFrontFlex !== undefined

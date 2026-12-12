@@ -12,9 +12,9 @@ export const GP_TORSO_PROFILE = [
   [0.005, -0.005, 0.169, 0.105, 0.107],
   [0.05, 0, 0.164, 0.112, 0.108],
   [0.125, 0.006, 0.142, 0.105, 0.101],
-  [0.2, 0.012, 0.146, 0.113, 0.107],
-  [0.3, 0.018, 0.179, 0.133, 0.112],
-  [0.395, 0.018, 0.201, 0.129, 0.11],
+  [0.2, 0.012, 0.15, 0.113, 0.108],
+  [0.3, 0.018, 0.186, 0.133, 0.115],
+  [0.395, 0.018, 0.207, 0.129, 0.111],
   [0.44, 0.02, 0.204, 0.117, 0.103],
   [0.48, 0.022, 0.172, 0.094, 0.09],
   [0.515, 0.026, 0.108, 0.06, 0.062],
@@ -164,6 +164,60 @@ export function smoothGpSuitSeams(geometry: T.BufferGeometry) {
   }
   normal.needsUpdate = true;
   return geometry;
+}
+
+/** Precomputed shape deltas leave the sewn openings, protected joint ring and
+ * cuffs in place. Three applies them before skinning in colour and shadow
+ * passes; the CPU only supplies two bounded weights. */
+export function gpCompressionMorphs(geometry: T.BufferGeometry, deltas: readonly number[][], names: readonly string[]) {
+  const positions = geometry.getAttribute('position'),
+    normals = geometry.getAttribute('normal');
+  geometry.morphTargetsRelative = true;
+  geometry.morphAttributes.position = [];
+  geometry.morphAttributes.normal = [];
+  for (const [index, values] of deltas.entries()) {
+    const delta = new T.Float32BufferAttribute(values, 3),
+      target = new T.BufferGeometry(),
+      targetPositions = new Float32Array(positions.array.length);
+    delta.name = names[index];
+    for (let i = 0; i < targetPositions.length; i++)
+      targetPositions[i] = positions.array[i] + delta.array[i];
+    target.setAttribute('position', new T.BufferAttribute(targetPositions, 3));
+    target.setIndex(geometry.index);
+    target.computeVertexNormals();
+    smoothGpSuitSeams(target);
+    const targetNormals = target.getAttribute('normal'),
+      normalDelta = new Float32Array(normals.array.length);
+    for (let i = 0; i < normalDelta.length; i++)
+      normalDelta[i] = targetNormals.array[i] - normals.array[i];
+    geometry.morphAttributes.position.push(delta);
+    geometry.morphAttributes.normal.push(new T.BufferAttribute(normalDelta, 3));
+    target.dispose();
+  }
+}
+
+/** The leathers gather above the seat as the rider folds over the tank.
+ * Two load channels let the outside seam pull straight in a corner. Model
+ * the larger tension lines in the silhouette and leave the stitched ribs
+ * to the material. The rigid airbag, seat and shoulder openings stay fixed. */
+export function gpWaistMorphs(geometry: T.BufferGeometry) {
+  const positions = geometry.getAttribute('position');
+  const left: number[] = [];
+  const right: number[] = [];
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
+    const flank = T.MathUtils.smoothstep(Math.abs(x), .038, .124);
+    const band = T.MathUtils.smoothstep(y, .063, .124) *
+      (1 - T.MathUtils.smoothstep(y, .235, .331));
+    const along = y + .29 * z + .065 * Math.abs(x);
+    const relief = (.0033 * Math.sin(70 * along) + .0016 * Math.sin(107 * along + .4)) *
+      flank * band;
+    const dx = Math.sign(x) * relief;
+    const dz = z * 5 * relief;
+    left.push(x > 0 ? dx : 0, 0, x > 0 ? dz : 0);
+    right.push(x < 0 ? dx : 0, 0, x < 0 ? dz : 0);
+  }
+  gpCompressionMorphs(geometry, [left, right], ['left waist compression', 'right waist compression']);
 }
 
 /** Stationary, sparsely spaced compression folds. No per-frame deformation,

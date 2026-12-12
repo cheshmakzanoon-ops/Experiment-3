@@ -1,5 +1,6 @@
 import { installVenueFinish } from './venue-materials.ts';
 import * as T from 'three';
+import { installGlazing } from './studio/glazing.ts';
 import { box, rod } from './geometry.ts';
 
 /** Original paddock materials. These are authored presentation values, not
@@ -9,14 +10,10 @@ export function paddockMaterials() {
     concrete: new T.MeshStandardMaterial({ color: 0xb5b7ac, roughness: 0.93 }),
     steel: new T.MeshStandardMaterial({ color: 0x505b5d, metalness: 0.62, roughness: 0.49 }),
     cladding: new T.MeshStandardMaterial({ color: 0xcdd2ce, metalness: 0.38, roughness: 0.5 }),
-    glass: new T.MeshPhysicalMaterial({
-      color: 0x62797c,
-      metalness: 0,
-      roughness: 0.18,
-      clearcoat: 0.85,
-    }),
+    glass: new T.MeshPhysicalMaterial({ name: 'Race operations window glass' }),
     interior: new T.MeshStandardMaterial({ color: 0x303936, roughness: 0.88 }),
   };
+  installGlazing(materials.glass);
   installVenueFinish(materials.concrete, 'stone');
   installVenueFinish(materials.steel, 'metal');
   installVenueFinish(materials.cladding, 'metal');

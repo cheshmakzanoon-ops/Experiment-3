@@ -5,7 +5,10 @@ import { carvedGroundHeight } from '../../simulation/open-world/ground-height.ts
 import type { OpenWorld } from '../../simulation/open-world/world.ts';
 import { trackPoint } from '../../simulation/track.ts';
 import type { QualityPreset } from '../options.ts';
-import { installCanopyNormals } from '../canopy-normals.ts';
+import { installMeadowMotion, MeadowFloor } from './meadow-floor.ts';
+import { guidePostPlan, GuidePosts } from './guide-posts.ts';
+import { portTerraces, terraceParasol } from './port-terraces.ts';
+import type { TerrainStreamer } from './terrain.ts';
 import { bindHarbourCloth, harbourPennant } from './harbour-pennants.ts';
 import { TrackGrass, type GrassClump } from '../vegetation/grass.ts';
 import { PhotoForest, type PhotoPlant } from '../vegetation/forest.ts';
@@ -263,6 +266,7 @@ export class HorizonDressing {
     meadowClumps: 0,
     meadowPlanMs: 0,
     planters: 0,
+    terraceTables: 0,
     boats: 0,
     lanterns: 0,
   };
@@ -297,7 +301,8 @@ export class HorizonDressing {
     side: T.DoubleSide,
     roughness: 0.94,
   });
-  private readonly windTime = { value: 0 };
+  private readonly groundCover?: MeadowFloor;
+  private readonly guides: GuidePosts;
   private readonly meadowRange = { value: 110 };
   private readonly clumps: GrassClump[] = [];
   private photoGrass: TrackGrass | null = null;
@@ -312,6 +317,7 @@ export class HorizonDressing {
   constructor(
     readonly world: OpenWorld,
     readonly structures: readonly Structure[],
+    terrain?: TerrainStreamer,
   ) {
     this.root.name = 'Solvane Horizon reference art pass';
     this.materials = {
@@ -355,6 +361,7 @@ export class HorizonDressing {
     bindHarbourCloth(this.clothDepth, false);
     bindHarbourCloth(this.clothDistance, false);
     this.shopfronts();
+    this.terraces();
     this.harbourStrings();
     this.batchScope = 'legacy-boats ';
     this.coastalBoats();
@@ -383,6 +390,12 @@ export class HorizonDressing {
     this.stats.chunks = this.chunks.size;
     this.chunks.clear();
     this.root.add(this.meadow);
+    this.guides = new GuidePosts(guidePostPlan(world, structures));
+    this.root.add(this.guides.mesh);
+    if (terrain) {
+      this.groundCover = new MeadowFloor(world, structures, terrain);
+      this.root.add(this.groundCover.mesh);
+    }
     for (const geometry of Object.values(this.primitives)) geometry.dispose();
   }
 
@@ -623,6 +636,57 @@ export class HorizonDressing {
     }
   }
 
+  private terraces() {
+    const canvas = terraceParasol();
+    const iron = 0x454e4c;
+    for (const { x, y, z, yaw, shade } of portTerraces(this.world, this.structures)) {
+      this.stats.terraceTables++;
+      // The decorative furniture shares the shop batches and their range
+      // limits. Caps and chairs retain their silhouette in the sun pass.
+      const pole = (h: number, r: number, height: number, tint: number) =>
+        this.part('stone', this.primitives.cylinder, x, y + h, z, r, height, r, tint, yaw);
+      pole(0.05, 0.31, 0.15, iron);
+      pole(1.52, 0.036, 2.99, 0x69533f);
+      pole(0.764, 0.49, 0.078, 0xb29468);
+      pole(2.98, 0.081, 0.12, 0x66584a);
+      this.part('cloth', canvas, x, y, z, 1, 1, 1, shade, yaw);
+      // A shallow rain cap forms the ventilating gap at the crown.
+      pole(2.897, 0.31, 0.102, 0xe5d6ac);
+      for (const side of [-1, 1]) {
+        const angle = yaw + side * 0.12 + (side > 0 ? Math.PI : 0);
+        const c = Math.cos(angle),
+          s = Math.sin(angle);
+        const slat = (
+          u: number,
+          v: number,
+          w: number,
+          width: number,
+          height: number,
+          depth: number,
+          tint: number,
+        ) =>
+          this.box(
+            'stone',
+            x + c * u + s * w,
+            y + v,
+            z - s * u + c * w,
+            width,
+            height,
+            depth,
+            tint,
+            angle,
+          );
+        for (const hand of [-1, 1]) {
+          slat(hand * 0.19, 0.201, 0.64, 0.042, 0.54, 0.044, iron);
+          slat(hand * 0.19, 0.41, 1.02, 0.042, 0.95, 0.044, iron);
+          slat(0, 0.467, 0.83 + hand * 0.106, 0.49, 0.047, 0.202, 0x936644);
+          slat(0, 0.77 + hand * 0.061, 1.02, 0.49, 0.107, 0.049, 0xac8058);
+        }
+      }
+    }
+    canvas.dispose();
+  }
+
   private harbourStrings() {
     // Hanging decoration over Harbour Front uses wall-height anchors. Its
     // lowest point is >7 m above the road, with no post in a driving lane.
@@ -836,30 +900,7 @@ export class HorizonDressing {
       if (group) group.push(clump);
       else groups.set(key, [clump]);
     }
-    this.meadowMaterial.onBeforeCompile = (shader) => {
-      shader.uniforms.solvaneTime = this.windTime;
-      shader.uniforms.solvaneGrassRange = this.meadowRange;
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          '#include <common>',
-          '#include <common>\nuniform float solvaneTime;\nuniform float solvaneGrassRange;',
-        )
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-vec3 solvaneWorld = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
-float solvaneDistance = distance(cameraPosition.xz, solvaneWorld.xz);
-float solvaneFade = 1.0 - smoothstep(solvaneGrassRange * 0.65, solvaneGrassRange, solvaneDistance);
-transformed.y *= solvaneFade;
-transformed.x += sin(solvaneTime * 1.7 + solvaneWorld.x * 0.11 + solvaneWorld.z * 0.04) * position.y * position.y * 0.11 * solvaneFade;
-transformed.z += cos(solvaneTime * 1.2 + solvaneWorld.z * 0.08) * position.y * position.y * 0.05 * solvaneFade;`,
-        );
-    };
-    this.meadowMaterial.customProgramCacheKey = () => 'solvane-meadow-seedhead-v2';
-    // These authored tuft normals describe the aggregate upward leaf light,
-    // not each flat ribbon's front face. Keep that light on both sides rather
-    // than turning half of every green base into black back-facing strips.
-    installCanopyNormals(this.meadowMaterial);
+    installMeadowMotion(this.meadowMaterial, this.meadowRange, false);
     const transform = new T.Object3D(),
       color = new T.Color();
     for (const [key, clumps] of groups) {
@@ -981,8 +1022,7 @@ if (diffuseColor.a < 0.01) discard;`,
     this.stats.lanterns = positions.length / 3;
   }
 
-  update(time: number, night: number, camera: T.Camera, preset: QualityPreset) {
-    this.windTime.value = time;
+  update(time: number, night: number, camera: T.Camera, preset: QualityPreset, density = 1) {
     this.lanternTime.value = time;
     this.materials.sign.emissiveIntensity = 0.015 + night * 0.78;
     this.materials.bulb.emissiveIntensity = 0.04 + night * 4.5;
@@ -991,6 +1031,8 @@ if (diffuseColor.a < 0.01) discard;`,
       (this.lanterns.material as T.PointsMaterial).opacity = night * 0.9;
     }
     camera.getWorldPosition(this.eye);
+    this.groundCover?.update(this.eye, preset, density);
+    this.guides?.update(this.eye, preset, night);
     // Small storefront hardware has no silhouette value kilometres away.
     // Cull by chunk bounds as well as the camera frustum; the collision-
     // backed building shells and their skyline remain in Buildings.
@@ -1024,6 +1066,8 @@ if (diffuseColor.a < 0.01) discard;`,
   }
 
   dispose() {
+    this.groundCover?.dispose();
+    this.guides.dispose();
     this.photoGrass?.dispose();
     this.photoGrass = null;
     this.photoPocket?.dispose();

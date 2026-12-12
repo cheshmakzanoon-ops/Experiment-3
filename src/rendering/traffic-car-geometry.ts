@@ -44,10 +44,11 @@ function add(parts: Parts, geometry: T.BufferGeometry, tint: number) {
   g.setAttribute('color', new T.BufferAttribute(colors, 3));
   parts.push(g);
 }
-function patch(parts: Parts, points: Point[], index: number[], tint: number) {
+function patch(parts: Parts, points: Point[], index: number[], tint: number, pane?: Point[]) {
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(points.flat(), 3));
   g.setIndex(index);
+  if (pane) g.setAttribute('trafficPane', new T.Float32BufferAttribute(pane.flat(), 3));
   g.computeVertexNormals();
   add(parts, g, tint);
 }
@@ -80,12 +81,14 @@ function box(
 function merge(parts: Parts) {
   const count = parts.reduce((sum, g) => sum + g.getAttribute('position').count, 0),
     out = new T.BufferGeometry();
-  for (const name of ['position', 'normal', 'color']) {
+  const attributes = ['position', 'normal', 'color'];
+  if (parts.some((g) => g.hasAttribute('trafficPane'))) attributes.push('trafficPane');
+  for (const name of attributes) {
     const values = new Float32Array(count * 3);
     let offset = 0;
     for (const g of parts) {
-      values.set(g.getAttribute(name).array as Float32Array, offset);
-      offset += g.getAttribute(name).count * 3;
+      if (g.hasAttribute(name)) values.set(g.getAttribute(name).array as Float32Array, offset);
+      offset += g.getAttribute('position').count * 3;
     }
     out.setAttribute(name, new T.BufferAttribute(values, 3));
   }
@@ -164,7 +167,18 @@ export function trafficBodyGeometry({
     for (let i = 0; i <= 12; i++) stations.push(axle + Math.cos((i * Math.PI) / 12) * arch);
   }
   stations.sort((a, b) => a - b);
-  const shoulder = [-0.98, -0.82, -0.45, 0, 0.45, 0.82, 0.98];
+  const shoulder = [-0.975, -0.91, -0.63, 0, 0.63, 0.91, 0.975];
+  const crown = (x: number) => 0.048 * (1 - x * x) + 0.019 * (1 - x ** 12);
+  // A rolled sill, shallow door scallop, highlight below the handles and
+  // radiused return into the deck. The cap copies these exact edge rows.
+  const flank = [
+    [0, 0.918, 0.47],
+    [0.105, 0.981, 0.74],
+    [0.38, 0.976, 0.89],
+    [0.78, 1.003, 1],
+    [0.944, 1, 1],
+    [1, 0.975, 1],
+  ];
   const top: Point[] = [],
     topIndex: number[] = [];
   for (const z of stations) {
@@ -176,8 +190,8 @@ export function trafficBodyGeometry({
           ? 0.24
           : 0;
     for (const x of shoulder) {
-      const inset = Math.abs(x) < 0.82 ? recess : 0;
-      top.push([x * p.width, p.belt + 0.035 * (1 - (x / 0.98) ** 2) - inset, z]);
+      const inset = Math.abs(x) < 0.91 ? recess : 0;
+      top.push([x * p.width, p.belt + crown(x / 0.975) - inset, z]);
     }
   }
   for (let row = 0; row < stations.length - 1; row++)
@@ -197,19 +211,28 @@ export function trafficBodyGeometry({
         const d = Math.abs(z - axle);
         if (d < arch - 0.00001) sill = Math.max(sill, axleY + Math.sqrt(arch * arch - d * d));
       }
-      points.push(
-        [side * p.width * 0.94, sill, z],
-        [side * p.width, sill + (p.belt - sill) * 0.58, z],
-        [side * p.width * 0.98, p.belt, z],
-      );
+      const atArch = Math.min(Math.abs(z - rear), Math.abs(z - front)) <= arch + 0.00001;
+      for (const [t, w] of flank)
+        points.push([
+          side * p.width * (atArch ? Math.max(w, 1 - 0.025 * t ** 8) : w),
+          sill + (p.belt - sill) * t,
+          z,
+        ]);
     }
     for (let row = 0; row < stations.length - 1; row++)
-      for (let col = 0; col < 2; col++) {
-        const a = row * 3 + col,
-          b = a + 3;
+      for (let col = 0; col < flank.length - 1; col++) {
+        const a = row * flank.length + col,
+          b = a + flank.length;
         index.push(...(side > 0 ? [a, a + 1, b + 1, a, b + 1, b] : [a, b + 1, a + 1, a, b, b + 1]));
       }
     patch(paint, points, index, white);
+    // Baked rocker occlusion lives in the common colour stream, so every
+    // morph keeps the same registration without nine extra GPU targets.
+    const colour = paint[paint.length - 1].getAttribute('color');
+    for (let i = 0; i < index.length; i++) {
+      const k = flank[index[i] % flank.length][2];
+      colour.setXYZ(i, k, k, k);
+    }
     for (const axle of [rear, front]) {
       const lip: Point[] = [],
         well: Point[] = [],
@@ -239,19 +262,19 @@ export function trafficBodyGeometry({
       patch(trim, well, indices, rubber);
     }
   }
-  // Join the deck, shoulder and sill at the same three heights as the side
+  // Join the deck, shoulder and sill at the same heights as the side
   // panels. The intermediate vertices carry real bumper curvature across the
   // pressed face rather than triangulating a flat cap from its first corner.
   for (const z of [tail, nose]) {
     const p = profile(z),
       points: Point[] = [],
       indices: number[] = [];
-    const heights = z === tail ? [0, 0.2, 0.29, 0.42, 0.58, 1] : [0, 0.29, 0.58, 1];
-    for (const t of heights) {
-      const width = t < 0.58 ? 0.94 + (0.06 * t) / 0.58 : 1 - (0.02 * (t - 0.58)) / 0.42;
+    const heights = flank.slice();
+    if (z === tail) heights.splice(2, 0, [0.22, 0.979], [0.3, 0.9775]);
+    for (const [t, width] of heights) {
       for (const x of shoulder) {
-        const across = x / 0.98;
-        const top = p.belt + 0.035 * (1 - across * across);
+        const across = x / 0.975;
+        const top = p.belt + crown(across);
         points.push([across * width * p.width, floor + t * (top - floor), z]);
       }
     }
@@ -267,11 +290,32 @@ export function trafficBodyGeometry({
   }
   box(trim, 0, floor + 0.024, (nose + tail) / 2, hx * 1.5, 0.045, length * 0.9, rubber);
 
+  const beltAt = (z: number) => profile(z).belt;
   const roofWidth = hx * s.roofWidth,
     roofY = y(s.roof),
-    frontBaseY = y(s.cowl);
-  const rearBaseY = y(truck ? s.belt : s.deck),
-    sideBaseY = y(s.belt + 0.025);
+    frontBaseY = Math.max(Math.min(y(s.cowl), beltAt(screen) + 0.093), beltAt(screen) + 0.06);
+  const rearBaseY = Math.max(y(truck ? s.belt : s.deck), beltAt(back) + 0.055),
+    sideBaseY = Math.max(y(s.belt + 0.025), beltAt((roofFront + roofRear) / 2) + 0.035);
+  // Return the raised scuttle and parcel shelf into the arched deck. Their
+  // width follows the gasket so low bonnets cannot expose the seat backs.
+  for (const [z, h, w, d] of [
+    [screen, frontBaseY, 0.87, 1],
+    [back, rearBaseY, 0.88, -1],
+  ]) {
+    const seam: Point[] = [],
+      indices: number[] = [];
+    for (let j = 0; j < shoulder.length; j++) {
+      const u = shoulder[j] / 0.975,
+        x = hx * w * u;
+      seam.push([x, h, z], [x * 1.012, beltAt(z) - 0.008, z + d * 0.048]);
+      const k = 2 * j;
+      if (j > 0)
+        indices.push(
+          ...(d > 0 ? [k - 2, k - 1, k, k, k - 1, k + 1] : [k - 2, k, k - 1, k, k + 1, k - 1]),
+        );
+    }
+    patch(paint, seam, indices, white);
+  }
   const roof: Point[] = [],
     roofIndex: number[] = [],
     across = [-1, -0.7, 0, 0.7, 1];
@@ -280,8 +324,8 @@ export function trafficBodyGeometry({
       z = roofRear + (roofFront - roofRear) * t;
     for (const x of across)
       roof.push([
-        x * roofWidth * (0.96 + Math.sin(t * Math.PI) * 0.04),
-        roofY - 0.028 * x * x - 0.024 * (2 * t - 1) ** 2,
+        x * roofWidth * (0.96 + 0.04 * (1 - Math.abs(2 * t - 1))),
+        row === 0 || row === 3 ? roofY - 0.05 : roofY - 0.04 * x * x - 0.024 / 9,
         z,
       ]);
   }
@@ -316,6 +360,7 @@ export function trafficBodyGeometry({
     // Automotive glass is crowned in both directions. Keep its perimeter at
     // the gasket and let a moving sky highlight travel across the actual pane.
     const vertices: Point[] = [],
+      pane: Point[] = [],
       indices: number[] = [];
     const left = new T.Vector3(),
       right = new T.Vector3(),
@@ -334,6 +379,7 @@ export function trafficBodyGeometry({
         const u = col / 4;
         p.lerpVectors(left, right, u).addScaledVector(n, 0.024 * 16 * u * (1 - u) * v * (1 - v));
         vertices.push([p.x, p.y, p.z]);
+        pane.push([u, v, normal[2] < 0 ? -1 : normal[2] > 0 ? 1 : 2]);
         if (row < 2 && col < 4) {
           const i = row * 5 + col;
           indices.push(
@@ -344,7 +390,7 @@ export function trafficBodyGeometry({
         }
       }
     }
-    patch(glazing, vertices, indices, white);
+    patch(glazing, vertices, indices, white, pane);
   };
   framedGlass(
     [
@@ -369,11 +415,13 @@ export function trafficBodyGeometry({
   const pillar = (roofRear + roofFront) / 2;
   for (const side of [-1, 1]) {
     const topY = open ? sideBaseY : roofY - 0.04;
+    const rearFoot: Point = [side * hx * 0.88, rearBaseY, back],
+      frontFoot: Point = [side * hx * 0.87, frontBaseY, screen];
     framedGlass(
       [
-        [side * hx * 0.88, rearBaseY, back],
-        [side * roofWidth * 0.96, open ? rearBaseY : roofY - 0.05, backRoofZ],
-        [side * roofWidth, topY, pillar - 0.035],
+        rearFoot,
+        open ? rearFoot : [side * roofWidth * 0.96, roofY - 0.05, backRoofZ],
+        [side * (open ? hx * 0.94 : roofWidth), topY, pillar - 0.035],
         [side * hx * 0.94, sideBaseY, pillar - 0.035],
       ],
       [side, 0.25, 0],
@@ -381,9 +429,9 @@ export function trafficBodyGeometry({
     framedGlass(
       [
         [side * hx * 0.94, sideBaseY, pillar + 0.035],
-        [side * roofWidth, topY, pillar + 0.035],
-        [side * roofWidth * 0.96, open ? sideBaseY : roofY - 0.05, roofFront],
-        [side * hx * 0.87, frontBaseY, screen],
+        [side * (open ? hx * 0.94 : roofWidth), topY, pillar + 0.035],
+        open ? frontFoot : [side * roofWidth * 0.96, roofY - 0.05, roofFront],
+        frontFoot,
       ],
       [side, 0.25, 0],
     );
@@ -398,18 +446,62 @@ export function trafficBodyGeometry({
       [side, 0.2, 0],
       dark,
     );
-    box(
-      trim,
-      side * hx * 0.947,
-      sideBaseY - 0.012,
-      (back + screen) / 2,
-      0.012,
-      0.018,
-      screen - back,
-      metal,
-    );
-    for (const z of [pillar - 0.34, screen - 0.32])
-      box(trim, side * hx * 0.982, sideBaseY - 0.12, z, 0.022, 0.035, 0.15, metal);
+    // Carry the sloping waistline down onto the shoulder, with a bright
+    // reveal set into the lower edge of the glass.
+    const waist = [
+      [0.88, rearBaseY, back],
+      [0.94, sideBaseY, pillar],
+      [0.87, frontBaseY, screen],
+    ];
+    const strip = (p: number[], dy: number, edge = false): Point => [
+      side * (edge ? profile(p[2]).width * 0.972 : hx * p[0] + 0.002),
+      edge ? beltAt(p[2]) + 0.003 : p[1] + dy,
+      p[2],
+    ];
+    for (let j = 0; j < 2; j++) {
+      const a = waist[j],
+        b = waist[j + 1];
+      face(
+        paint,
+        [strip(a, 0), strip(b, 0), strip(b, 0, true), strip(a, 0, true)],
+        [side, 0.15, 0],
+        white,
+      );
+      face(
+        trim,
+        [strip(a, -0.004), strip(a, 0.009), strip(b, 0.009), strip(b, -0.004)],
+        [side, 0, 0],
+        metal,
+      );
+    }
+    const rearGap = rear + arch + 0.06,
+      frontGap = front - arch - 0.06;
+    const sedan = s.style === 'saloon';
+    const centreGap = sedan ? T.MathUtils.clamp(pillar, rearGap + 0.26, frontGap - 0.26) : rearGap;
+    for (const z of [rearGap, centreGap, frontGap]) {
+      const points: Point[] = [],
+        index: number[] = [];
+      for (const [t, w] of flank) {
+        const j = points.length;
+        const zz = z + (z === frontGap ? -1 : 1) * 0.028 * (1 - t) ** 2;
+        const p = profile(zz);
+        for (const edge of [-1, 1])
+          points.push([
+            side * (p.width * w + 0.0024),
+            floor + (p.belt - floor) * t,
+            zz + edge * 0.0033,
+          ]);
+        if (j > 0) index.push(j - 2, j - 1, j, j, j - 1, j + 1);
+      }
+      patch(trim, points, index, 0x32393b);
+    }
+    for (const z of [rearGap + 0.17, centreGap + 0.17]) {
+      const p = profile(z),
+        x = side * (p.width * 1.003 + 0.003),
+        h = floor + (p.belt - floor) * 0.81;
+      box(trim, x, h, z, 0.013, 0.042, 0.16, dark);
+      box(trim, x + side * 0.009, h + 0.008, z, 0.015, 0.022, 0.147, metal);
+    }
     box(trim, side * hx * 0.94, frontBaseY + 0.02, screen - 0.08, 0.08, 0.035, 0.07, dark);
     add(
       paint,
@@ -420,7 +512,10 @@ export function trafficBodyGeometry({
     );
     box(glazing, side * hx * 0.96, frontBaseY + 0.07, screen - 0.223, 0.075, 0.05, 0.008, 0xa3b5bf);
     // Seats are visible in the roadster and enclosed by the other cabins.
-    box(trim, side * hx * 0.4, y(s.belt - 0.02), screen - 0.65, hx * 0.58, 0.22, 0.32, dark);
+    const seatZ = open ? (screen + back) * 0.5 : roofFront + (roofRear - roofFront) * 0.38;
+    const seatY = Math.min(sideBaseY - 0.04, roofY - 0.362);
+    box(trim, side * hx * 0.4, seatY, seatZ, hx * 0.54, 0.26, 0.14, dark);
+    box(trim, side * hx * 0.4, seatY + 0.185, seatZ - 0.026, hx * 0.28, 0.14, 0.107, dark);
   }
   // A recessed bed liner on the pickup; the same topology sits under the
   // enclosed boot on the other profiles, so morph target counts stay fixed.
@@ -461,9 +556,10 @@ export function trafficBodyGeometry({
       index: number[] = [];
     for (let r = 0; r < rows.length; r++) {
       const inset = r === 0 || r === rows.length - 1 ? bevel : 0;
+      const tuck = inset > 0 ? Math.min(width * 0.08, height * 0.21) : 0;
       for (let c = 0; c <= cols; c++) {
         points.push([
-          x + width * (c / cols - 0.5),
+          x + (width - 2 * tuck) * (c / cols - 0.5),
           h + rows[r],
           z + direction * (depth / 2 - inset),
         ]);
@@ -484,6 +580,7 @@ export function trafficBodyGeometry({
   panel(trim, 0, noseY - 0.23, nose + 0.012, frontWidth * 1.1, 0.21, 0.025, rubber, 8);
   for (let i = 0; i < 4; i++)
     panel(trim, 0, noseY - 0.155 - i * 0.048, nose + 0.028, frontWidth, 0.011, 0.015, 0x556168, 8);
+  panel(trim, 0, floor + 0.025, nose + 0.015, frontWidth * 1.73, 0.046, 0.029, rubber, 8);
   // A folded bumper insert and a recessed registration panel give the back
   // a readable waist even when the car ahead occupies only a few dozen pixels.
   const bumperY = floor + (tailY - floor) * 0.25;
@@ -496,12 +593,27 @@ export function trafficBodyGeometry({
     panel(trim, -0.105 + i * 0.042, plateY, tail - 0.046, 0.021, 0.051, 0.004, dark);
   for (const side of [-1, 1]) {
     const x = side * frontWidth * 0.67;
+    const inlet = side * frontWidth * 0.716;
+    panel(trim, inlet, noseY - 0.256, nose + 0.012, frontWidth * 0.264, 0.139, 0.022, dark, 3);
+    for (const offset of [-0.028, 0.028])
+      panel(
+        trim,
+        inlet,
+        noseY - 0.256 + offset,
+        nose + 0.028,
+        frontWidth * 0.228,
+        0.012,
+        0.008,
+        0x50565b,
+        3,
+      );
     panel(trim, x, noseY - 0.075, nose + 0.01, 0.34, 0.13, 0.03, dark, 4);
-    panel(trim, x, noseY - 0.075, nose + 0.028, 0.29, 0.09, 0.012, metal, 4);
+    panel(trim, x, noseY - 0.075, nose + 0.028, 0.29, 0.09, 0.012, 0x414e55, 4);
     for (const dx of [-0.07, 0.07])
       add(
         headlamps,
-        new T.CylinderGeometry(0.03, 0.03, 0.008, 10)
+        new T.SphereGeometry(1, 8, 2, 0, Math.PI * 2, 0, Math.PI / 2)
+          .scale(0.03, 0.012, 0.03)
           .rotateX(Math.PI / 2)
           .translate(x + dx, noseY - 0.08, nose + 0.039),
         0xfff3db,
@@ -669,12 +781,10 @@ export function distantTrafficWheelGeometry() {
     return [x, Math.cos(angle) * r, Math.sin(angle) * r];
   };
   const tyre = [
-    [0.7, -0.5],
-    [0.89, -0.5],
-    [1, -0.27],
-    [1, 0.27],
-    [0.89, 0.5],
-    [0.7, 0.5],
+    [0.69, -0.5],
+    [1, -0.33],
+    [1, 0.33],
+    [0.69, 0.5],
   ];
   add(
     parts,
@@ -686,7 +796,7 @@ export function distantTrafficWheelGeometry() {
   );
   for (const side of [-1, 1]) {
     const outward: Point = [side, 0, 0],
-      x = side * 0.465;
+      x = side * 0.508;
     for (let i = 0; i < segments; i++) {
       face(
         parts,
@@ -701,17 +811,17 @@ export function distantTrafficWheelGeometry() {
         points: Point[] = [];
       for (const [r, angle] of [
         [0.12, a - 0.42],
-        [0.68, a - 0.085],
-        [0.68, a + 0.085],
+        [0.68, a + 0.052],
+        [0.68, a + 0.218],
         [0.12, a + 0.42],
       ])
-        points.push([side * 0.472, r * Math.cos(angle), r * Math.sin(angle)]);
+        points.push([side * 0.514, r * Math.cos(angle), r * Math.sin(angle)]);
       face(parts, points, outward, 0x9aa7af);
     }
     const hub = Array.from(
       { length: 10 },
       (_, i): Point => [
-        side * 0.476,
+        side * 0.522,
         0.17 * Math.cos((i * Math.PI) / 5),
         0.17 * Math.sin((i * Math.PI) / 5),
       ],
@@ -730,42 +840,63 @@ export function trafficWheelGeometry() {
     dark = 0x252c30,
     metal = 0x9aa7af;
   const profile = [
-    [0.59, -0.5],
+    [0.665, -0.475],
     [0.88, -0.5],
     [0.97, -0.4],
     [1, -0.27],
     [1, 0.27],
     [0.97, 0.4],
     [0.88, 0.5],
-    [0.59, 0.5],
+    [0.665, 0.475],
   ].map(([r, x]) => new T.Vector2(r, x));
-  add(parts, new T.LatheGeometry(profile, 18).rotateZ(Math.PI / 2), rubber);
+  add(parts, new T.LatheGeometry(profile, 20).rotateZ(Math.PI / 2), rubber);
   for (const side of [-1, 1]) {
     add(
       parts,
-      new T.CylinderGeometry(0.67, 0.67, 0.045, 14)
-        .rotateZ(Math.PI / 2)
-        .translate(side * 0.405, 0, 0),
+      new T.CircleGeometry(0.67, 20).rotateY((side * Math.PI) / 2).translate(side * 0.394, 0, 0),
       dark,
     );
-    add(
-      parts,
-      new T.TorusGeometry(0.71, 0.045, 5, 18).rotateY(Math.PI / 2).translate(side * 0.46, 0, 0),
-      metal,
-    );
+    // Only the bead seat, machined lip and inner barrel are exposed. Use
+    // the saved back faces to bevel and sweep the spokes into a dished hub.
+    const rim = [
+      [0.606, 0.385],
+      [0.62, 0.505],
+      [0.675, 0.526],
+      [0.715, 0.48],
+    ].map(([r, x]) => new T.Vector2(r, -x * side));
+    add(parts, new T.LatheGeometry(side > 0 ? rim : rim.reverse(), 20).rotateZ(Math.PI / 2), metal);
     for (let k = 0; k < 5; k++) {
-      const a = (k * Math.PI * 2) / 5;
-      add(
-        parts,
-        new T.BoxGeometry(0.06, 0.64, 0.11)
-          .rotateX(a)
-          .translate(side * 0.465, Math.cos(a) * 0.32, Math.sin(a) * 0.32),
-        metal,
-      );
+      const a = (k * Math.PI * 2) / 5,
+        points: Point[] = [],
+        index: number[] = [];
+      for (const [r, offset, width, dish] of [
+        [0.105, 0, 0.68, 0.462],
+        [0.345, 0.05, 0.135, 0.536],
+        [0.648, 0.135, 0.084, 0.496],
+      ]) {
+        for (const edge of [-1, -0.73, 0.73, 1]) {
+          const angle = a + offset + edge * width;
+          points.push([
+            side * (dish - (Math.abs(edge) === 1 ? 0.052 : 0)),
+            Math.cos(angle) * r,
+            Math.sin(angle) * r,
+          ]);
+        }
+      }
+      for (let row = 0; row < 2; row++)
+        for (let i = 0; i < 3; i++) {
+          const p = row * 4 + i;
+          index.push(
+            ...(side > 0
+              ? [p, p + 4, p + 1, p + 1, p + 4, p + 5]
+              : [p, p + 1, p + 4, p + 1, p + 5, p + 4]),
+          );
+        }
+      patch(parts, points, index, metal);
     }
     add(
       parts,
-      new T.CylinderGeometry(0.18, 0.18, 0.065, 10)
+      new T.CylinderGeometry(0.17, 0.17, 0.084, 8)
         .rotateZ(Math.PI / 2)
         .translate(side * 0.465, 0, 0),
       metal,

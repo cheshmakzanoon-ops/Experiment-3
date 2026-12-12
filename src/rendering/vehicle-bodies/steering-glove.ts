@@ -11,7 +11,7 @@ export const drivingGloveMaterial = new T.MeshStandardMaterial({
 /** A glove in polar wheel coordinates. +X points out from the hub and +Z
  * towards the dashboard. Curled fingers wrap around the rim cross-section.
  * Mirroring the thumb and finger register keeps left and right hands distinct. */
-export function steeringGlove(side: -1 | 1) {
+export function steeringGlove(side: -1 | 1, regrip = false) {
   const pieces: T.BufferGeometry[] = [];
   const fabric = 0x313640,
     grip = 0x20252a,
@@ -54,6 +54,7 @@ export function steeringGlove(side: -1 | 1) {
     ]);
     add(new T.TubeGeometry(path, 6, 0.034, 5, false), binding);
   }
+  const digits = pieces.length;
   for (let i = 0; i < 4; i++) {
     const y = (0.65 - i * 0.405) * side;
     const size = i === 3 ? 0.165 : 0.205;
@@ -69,6 +70,7 @@ export function steeringGlove(side: -1 | 1) {
     padAt(tip.x, y * side, tip.z, size, size, size, grip);
     padAt(0.55, y * side, -0.34, 0.28, size * 1.02, 0.23, pad);
   }
+  const thumbStart = pieces.length;
   const thumb = new T.CatmullRomCurve3([
     new T.Vector3(0.19, 0.54 * side, -0.62),
     new T.Vector3(-0.25, 0.74 * side, -0.54),
@@ -78,6 +80,29 @@ export function steeringGlove(side: -1 | 1) {
   add(new T.TubeGeometry(thumb, 8, 0.245, 8, false), fabric);
   padAt(-0.61, 0.64, 0.02, 0.25, 0.235, 0.24, grip);
   const geometry = mergeGeometries(pieces)!;
+  if (regrip) {
+    // Ease the ring and little fingertips furthest out of contact while
+    // feeding the wheel. Move the thumb the other way. The palms and cuff
+    // retain exactly the same vertices and remain on the steering plane.
+    const released = geometry.getAttribute('position').clone();
+    let offset = 0;
+    for (const [k, part] of pieces.entries()) {
+      const count = part.getAttribute('position').count;
+      if (k >= digits) {
+        const thumb = k >= thumbStart;
+        for (let i = offset; i < offset + count; i++) {
+          const x = released.getX(i),
+            z = released.getZ(i);
+          const opening = T.MathUtils.smoothstep(z, -0.32, 0.56);
+          const slack = thumb ? -0.28 : 0.27 - 0.09 * side * released.getY(i);
+          released.setX(i, x + opening * slack);
+          released.setZ(i, z + opening * (thumb ? 0.12 : 0.18));
+        }
+      }
+      offset += count;
+    }
+    geometry.morphAttributes.position = [released];
+  }
   for (const piece of pieces) piece.dispose();
   geometry.name = 'Palm, bound cuff, wrapped fingers and thumb';
   return geometry;

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { FLAG_BEARER, flagGrip } from '../spectator-flag-grip.ts';
 import { chainShaderHook, injectAfter, injectDeclarations } from './shader-hooks.ts';
 import { useStudioUniforms } from './studio-frame.ts';
 
@@ -123,8 +124,8 @@ export function flagGeometry(gp = false) {
   g.computeBoundingSphere();
   g.boundingSphere!.radius += 0.25;
   if (gp) {
-    // The held pole pitches and the fly can stream in any horizontal direction.
-    g.boundingBox = new T.Box3(new T.Vector3(-1.24, -0.04, -1.08), new T.Vector3(1.24, 1.75, 1.08));
+    // Include the swinging arm from shoulder to hand as well as the fly.
+    g.boundingBox = new T.Box3(new T.Vector3(-1.78, -0.12, -1.20), new T.Vector3(1.24, 2.10, 1.20));
     g.boundingSphere = g.boundingBox.getBoundingSphere(new T.Sphere());
   }
   return g;
@@ -178,20 +179,46 @@ export function buildCrowdFlags(
   spectators: readonly T.Matrix4[],
   seed: number,
   material: T.Material,
-  gp = false,
+  held = false,
+  /** The close sculpts share their immutable style stream across all levels.
+   * Reserve hands during assembly, before the first upload to the GPU. */
+  bearers?: readonly T.InstancedMesh[],
 ) {
-  const picks = spectators.filter((_, i) => (i * 7 + seed) % FLAG_EVERY === 0);
+  const picks: number[] = [];
+  for (let i = 0; i < spectators.length; i++)
+    if ((i * 7 + seed) % FLAG_EVERY === 0) picks.push(i);
   if (!picks.length) return null;
-  const mesh = new T.InstancedMesh(flagGeometry(gp), material, picks.length);
+  if (held && bearers && bearers.reduce((sum, row) => sum + row.count, 0) !== spectators.length)
+    throw new Error('Flag bearers must match the stand seating order');
+  const mesh = new T.InstancedMesh(flagGeometry(held), material, picks.length);
   mesh.name = 'Spectator team flags';
   const m = new T.Matrix4(),
     lift = new T.Matrix4(),
     colour = new T.Color();
-  picks.forEach((matrix, i) => {
+  const grips = held
+    ? new T.InstancedBufferAttribute(new Float32Array(4 * picks.length), 4)
+    : null;
+  if (grips) mesh.geometry.setAttribute('supporterGrip', grips);
+  let row = 0,
+    first = 0;
+  picks.forEach((index, i) => {
+    const matrix = spectators[index];
     const h = (Math.imul(i + 1, 0x9e3779b1) ^ seed) >>> 0;
-    lift.makeRotationY(((h % 628) / 100) * 0.35 - 0.6).setPosition(0.12, 0.55, 0);
-    m.multiplyMatrices(matrix, lift);
-    mesh.setMatrixAt(i, m);
+    if (grips && bearers) {
+      while (row < bearers.length && first + bearers[row].count <= index)
+        first += bearers[row++].count;
+      const sculpt = bearers[row].geometry,
+        seat = index - first;
+      const style = sculpt.getAttribute('spectatorStyle');
+      const hold = flagGrip(matrix, style, seat, sculpt.getAttribute('spectatorPhase').getX(seat));
+      style.setW(seat, FLAG_BEARER);
+      grips.set(hold.grip, 4 * i);
+      mesh.setMatrixAt(i, hold.matrix);
+    } else {
+      lift.makeRotationY(((h % 628) / 100) * 0.35 - 0.6).setPosition(0.12, 0.55, 0);
+      m.multiplyMatrices(matrix, lift);
+      mesh.setMatrixAt(i, m);
+    }
     mesh.setColorAt(i, colour.setHex(CROWD_FLAG_COLOURS[h % CROWD_FLAG_COLOURS.length]));
   });
   mesh.castShadow = false;

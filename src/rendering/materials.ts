@@ -1,3 +1,4 @@
+import { RIPPLE_GLSL } from './materials/ripples.ts';
 import { LIGHT_FOOTPRINT_GLSL } from './light-footprint.ts';
 import { roadDustUniform, roadWeatherUniform } from './weather-presentation.ts';
 import { WET_REFLECTION_GLSL, type WetReflectionUniforms } from './wet-reflection.ts';
@@ -148,6 +149,9 @@ export function installWetRoad(
           ? 'uniform sampler2D wetReflection; uniform mat4 wetReflectionMatrix; uniform vec4 wetReflectionState, wetReflectionPlane;\n'
           : '') +
         LIGHT_FOOTPRINT_GLSL +
+        '\n#ifdef APEX_SCAN_HEX\n' +
+        RIPPLE_GLSL +
+        '\n#endif\n' +
         ROAD_MACRO_GLSL,
     );
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -183,6 +187,17 @@ export function installWetRoad(
       vec3 roadRippleX = mat3(viewMatrix)*vec3(1.,0.,0.);
       vec3 roadRippleZ = mat3(viewMatrix)*vec3(0.,0.,1.);
       vec3 roadRippleSlope = roadRippleX*roadRipple.x + roadRippleZ*roadRipple.y;
+      #ifdef APEX_SCAN_HEX
+      // Ripple rings are sampled in the same world space as the SSR trace.
+      // Keep the low-amplitude wind chop below the capillary wave train.
+      vec2 filmXZ = (cameraPosition - (vViewPosition * mat3(viewMatrix))).xz;
+      float dropPixel = max(length(dFdx(filmXZ)), length(dFdy(filmXZ)));
+      float dropWeight = 1. - smoothstep(.012,.045,dropPixel);
+      if (roadRippleGain > 0. && dropWeight > 0.) {
+        vec2 impact = apexRippleSlope(filmXZ / .35, roadWeather.y);
+        roadRippleSlope -= 18. * dropWeight * (roadRippleX * impact.x + roadRippleZ * impact.y);
+      }
+      #endif
       normal = normalize(normal + roadRippleGain*(roadRippleSlope-normal*dot(normal,roadRippleSlope)));`,
     );
     shader.fragmentShader = shader.fragmentShader.replace(

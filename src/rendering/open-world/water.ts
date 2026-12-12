@@ -35,9 +35,9 @@ export const FESTIVAL_SEA_FINISH = Object.freeze({
   glintRadius: Object.freeze([0.035, 0.13] as const),
   /** Footprint (m per pixel) over which the glints fade out. */
   glintFade: Object.freeze([0.16, 0.7] as const),
-  /** Wave-face slope (1 - n.up) at which whitecaps start, and their coverage. */
-  capSlope: 0.085,
-  capCoverage: 0.16,
+  /** Sine of the onset angle at full wind, then the admitted field range. */
+  capSlope: 0.107,
+  capCoverage: 0.37,
   /** Linear foam albedo. */
   foam: Object.freeze([0.78, 0.8, 0.8] as const),
 });
@@ -48,8 +48,8 @@ export interface FestivalSeaUniforms {
 export function installFestivalSeaFinish(material: T.MeshPhysicalMaterial): FestivalSeaUniforms {
   const uniforms: FestivalSeaUniforms = { owSeaDetail: { value: 0 } };
   const F = FESTIVAL_SEA_FINISH;
-  chainShaderHook(material, 'festival-open-sea-v2', (shader) => {
-    useStudioUniforms(shader, ['studioTime'], 'fragment');
+  chainShaderHook(material, 'festival-open-sea-v3', (shader) => {
+    useStudioUniforms(shader, ['studioTime', 'studioWind'], 'fragment');
     Object.assign(shader.uniforms, uniforms);
     injectAfter(
       shader,
@@ -60,6 +60,17 @@ float owSeaFoam = 0.0;
 vec2 owSeaWorld = vec2(0.0);`,
       'fragment',
     );
+    // Both lobes ride the actual wave normal. A perfectly flat clearcoat
+    // produced a second, stationary sun disc through the moving chop.
+    injectAfter(
+      shader,
+      'clearcoat_normal_fragment_maps',
+      /* glsl */ `
+#if defined(USE_CLEARCOAT) && defined(USE_NORMALMAP_TANGENTSPACE)
+if (owSeaDetail > 0.5) clearcoatNormal = normalize(mix(clearcoatNormal, normal, 0.82));
+#endif`,
+      'fragment',
+    );
     injectAfter(
       shader,
       'lights_physical_fragment',
@@ -68,18 +79,26 @@ vec2 owSeaWorld = vec2(0.0);`,
 if (owSeaDetail > 0.5) {
   owSeaWorld = vNormalMapUv / ${f4(160 / 5500)};
   vec3 seaUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-  float seaSlope = 1.0 - clamp(dot(normal, seaUp), 0.0, 1.0);
+  // Sine retains first-order sensitivity to small face angles.
+  float seaSlope = length(cross(normal, seaUp));
   float seaFootprint = max(length(dFdx(owSeaWorld)), length(dFdy(owSeaWorld)));
-  // Wind-clumped breaking crests: a slow field picks the few that break;
-  // the pores are streaked along the wind (+x) like blown foam.
-  float capField = owFbm(owSeaWorld * 0.016 + vec2(studioTime * 0.01, 0.0), 1.0);
-  float capPores = owNoise(owSeaWorld * vec2(0.45, 1.7) + vec2(studioTime * 0.06, 0.0));
-  float capAt = ${f4(F.capSlope)} + 0.06 * (1.0 - capField);
-  float capDetail = 1.0 - smoothstep(0.4, 2.0, seaFootprint);
-  owSeaFoam = smoothstep(capAt, capAt + 0.03, seaSlope)
-    * smoothstep(1.0 - ${f4(F.capCoverage)}, 1.0, capField + 0.18 * capPores)
-    * mix(0.6, smoothstep(0.25, 0.6, capPores), capDetail);
-  owSeaFoam = clamp(owSeaFoam * 1.6, 0.0, 0.9);
+  float breaking = smoothstep(0.13, 0.76, studioWind.w) * (1.0 - smoothstep(0.4, 1.6, seaFootprint));
+  if (breaking > 0.0) {
+    // Sea V increases toward -Z. Advect two patches out of phase so a
+    // change of wind never rotates or translates kilometres of texture.
+    vec2 wind = vec2(studioWind.x, -studioWind.y) / max(1.0, length(studioWind.xy));
+    float phase = fract(studioTime * 0.083);
+    vec2 trail = wind * 4.0;
+    vec2 scale = mix(vec2(1.7,0.52), vec2(0.52,1.7), wind.x * wind.x);
+    float capField = owFbm(owSeaWorld * 0.057 + vec2(studioTime * 0.016, 0.0), 1.0);
+    float a = owNoise((owSeaWorld - trail * phase) * scale);
+    float b = owNoise((owSeaWorld - trail * fract(phase + 0.5)) * scale);
+    float pores = mix(b, a, 1.0 - abs(phase * 2.0 - 1.0));
+    float capAt = ${f4(F.capSlope)} + 0.052 * (1.0 - breaking);
+    float crest = smoothstep(capAt, capAt + 0.077, seaSlope);
+    float runs = smoothstep(1.0 - ${f4(F.capCoverage)}, 0.94, capField + 0.19 * pores);
+    owSeaFoam = 0.86 * breaking * runs * crest * smoothstep(0.1, 0.74, pores);
+  }
   material.diffuseColor = mix(material.diffuseColor, vec3(${F.foam.map(f4).join(', ')}), owSeaFoam);
   // Roughen only where foam is dense, so thin foam stays on a reflective sea.
   material.roughness = mix(material.roughness, 0.62, smoothstep(0.45, 0.85, owSeaFoam));

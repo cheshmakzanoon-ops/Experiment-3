@@ -139,7 +139,8 @@ function resolve(style?: WordmarkStyle): Required<WordmarkStyle> {
     throw new Error('Invalid wordmark style');
   return s;
 }
-function glyph(character: string) {
+/** The same stroke paths, for lettering pressed into mesh surfaces. */
+export function wordmarkGlyph(character: string) {
   return GLYPHS[character] ?? GLYPHS[' '];
 }
 /** Width in pixels of `text` at cap height `height` (no slant overhang). */
@@ -148,7 +149,7 @@ export function wordmarkWidth(text: string, height: number, style?: WordmarkStyl
   const chars = [...text.toUpperCase()];
   if (!chars.length) return 0;
   let width = 0;
-  for (const c of chars) width += glyph(c).a * s.width * height;
+  for (const c of chars) width += wordmarkGlyph(c).a * s.width * height;
   return width + (chars.length - 1) * s.tracking * height;
 }
 
@@ -181,7 +182,7 @@ export function drawWordmark(
   context.lineJoin = 'miter';
   context.miterLimit = 6;
   for (const c of chars) {
-    const g = glyph(c);
+    const g = wordmarkGlyph(c);
     const advance = g.a * s.width * height;
     if (g.s.length) {
       context.save();

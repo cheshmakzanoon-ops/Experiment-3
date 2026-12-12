@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type { CarMaterials, DriverArmAnchor } from './common.ts';
 import { drivingGloveMaterial, steeringGlove } from './steering-glove.ts';
-import { sharedMaterials } from './materials.ts';
+import { sleeveSection } from '../driver-tailoring.ts';
 
 /** Two-bone driver arms share the steering wheel's presented angle, including
  * replay seeks. Road-car hands alternate a pull and a regrip at parking lock.
@@ -14,6 +14,32 @@ const REGRIP_SPAN = 0.78;
 const COLUMN_AXIS = new T.Vector3(0, 0, 1);
 const UP = new T.Vector3(0, 1, 0);
 
+/** Sample the suit's tapered, folded sections at catalogue resolution. The
+ * existing two-bone solver sets the longitudinal scale and joint centres.
+ * Rings meet at a single shared seam and overlap the elbow and glove cuff. */
+function sleeve(upper: boolean) {
+  const sides = 12,
+    rows = upper ? 10 : 14,
+    points: number[] = [],
+    indices: number[] = [];
+  for (let row = 0; row <= rows; row++) {
+    const t = row / rows;
+    for (let i = 0; i < sides; i++) {
+      const p = sleeveSection(upper, t, (2 * Math.PI * i) / sides);
+      points.push(p.x / 0.045, p.y * 1.04, p.z / 0.045);
+      if (!row) continue;
+      const a = (row - 1) * sides + i,
+        b = (row - 1) * sides + ((i + 1) % sides);
+      indices.push(a, a + sides, b, b, a + sides, b + sides);
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(points, 3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}
+
 interface Arm {
   side: -1 | 1;
   shoulder: T.Vector3;
@@ -23,7 +49,6 @@ interface Arm {
   /** Rest glove on the rim, in the steering column frame (polar). */
   angle: number;
   radius: number;
-  z: number;
   upperMesh: T.Mesh;
   foreMesh: T.Mesh;
   elbowMesh: T.Mesh;
@@ -49,12 +74,8 @@ export class DriverArms {
     private readonly roadGrip = false,
   ) {
     this.group.name = 'Driver arms (follow the steering wheel)';
-    const tube = new T.CylinderGeometry(
-        roadGrip ? 0.88 : 1,
-        roadGrip ? 1.08 : 1,
-        1,
-        roadGrip ? 14 : 10,
-      ),
+    const upperSleeve = sleeve(true),
+      lowerSleeve = sleeve(false),
       ball = new T.SphereGeometry(1, 10, 8);
     column.updateMatrix();
     const inverse = column.matrix.clone().invert();
@@ -80,13 +101,10 @@ export class DriverArms {
         fore,
         angle: Math.atan2(local.y, local.x),
         radius: Math.hypot(local.x, local.y),
-        z: local.z,
-        upperMesh: make(tube, mats.suit, 'Upper arm'),
-        foreMesh: make(tube, mats.suit, 'Forearm'),
+        upperMesh: make(upperSleeve, mats.suit, 'Upper arm'),
+        foreMesh: make(lowerSleeve, mats.suit, 'Forearm'),
         elbowMesh: make(ball, mats.suit, 'Elbow'),
-        gloveMesh: roadGrip
-          ? make(steeringGlove(a.side), drivingGloveMaterial, 'Glove')
-          : make(ball, sharedMaterials.trim(), 'Glove'),
+        gloveMesh: make(steeringGlove(a.side, roadGrip), drivingGloveMaterial, 'Glove'),
         thickness: a.radius,
       });
     }
@@ -118,27 +136,20 @@ export class DriverArms {
       const angle = arm.angle + travel;
       const radius = arm.radius + release * arm.thickness * 0.14;
       this.hand
-        .set(
-          Math.cos(angle) * radius,
-          Math.sin(angle) * radius,
-          arm.z - release * arm.thickness * 0.22,
-        )
+        .set(Math.cos(angle) * radius, Math.sin(angle) * radius, -release * arm.thickness * 0.22)
         .applyMatrix4(this.column.matrix);
       this.solve(arm);
       arm.gloveMesh.position.copy(this.hand);
-      if (this.roadGrip) {
-        this.wrist.setFromAxisAngle(COLUMN_AXIS, angle);
-        arm.gloveMesh.quaternion.copy(this.column.quaternion).multiply(this.wrist);
-      }
+      this.wrist.setFromAxisAngle(COLUMN_AXIS, angle);
+      arm.gloveMesh.quaternion.copy(this.column.quaternion).multiply(this.wrist);
+      if (arm.gloveMesh.morphTargetInfluences) arm.gloveMesh.morphTargetInfluences[0] = release;
       arm.gloveMesh.scale.setScalar(arm.thickness);
       arm.elbowMesh.position.copy(this.elbow);
       arm.elbowMesh.scale.setScalar(arm.thickness * 1.02);
       this.bone(arm.upperMesh, arm.shoulder, this.elbow, arm.thickness);
-      const end = this.roadGrip
-        ? this.cuff
-            .copy(this.hand)
-            .lerp(this.elbow, Math.min(0.4, (arm.thickness * 1.18) / arm.fore))
-        : this.hand;
+      const end = this.cuff
+        .copy(this.hand)
+        .lerp(this.elbow, Math.min(0.4, (arm.thickness * 0.94) / arm.fore));
       this.bone(arm.foreMesh, this.elbow, end, arm.thickness);
     }
   }

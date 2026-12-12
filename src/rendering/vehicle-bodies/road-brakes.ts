@@ -11,7 +11,7 @@ export function finishRoadRotor(
   mould: { value: T.Vector2 },
 ) {
   material.color.setHex(0x939391);
-  chainShaderHook(material, `road-brake-${slotted ? 'slotted' : 'plain'}-v1`, (shader) => {
+  chainShaderHook(material, `road-brake-${slotted ? 'slotted' : 'plain'}-v2`, (shader) => {
     shader.uniforms.rotorRadius = { value: radius };
     shader.uniforms.rotorMould = mould;
     injectDeclarations(shader, 'common', 'varying vec3 rotorLocal;', 'vertex');
@@ -53,7 +53,8 @@ export function finishRoadRotor(
     injectAfter(
       shader,
       'emissivemap_fragment',
-      'totalEmissiveRadiance*=.18+.82*padBand;',
+      `float sweptHeat=smoothstep(.61,.81,track)*(1.-.28*smoothstep(.92,1.,track));
+        totalEmissiveRadiance*=.08+(.42+.55*sweptHeat+.095*transfer)*padBand*(1.-.49*rotorSlot);`,
       'fragment',
     );
   });

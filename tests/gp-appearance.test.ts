@@ -3,6 +3,7 @@ import * as T from 'three';
 import {
   BikeMaterials,
   BikeModel,
+  staticSag,
   exhaustGeometry,
   GP_TITANIUM_OXIDE,
 } from '../src/rendering/bike.ts';
@@ -26,7 +27,7 @@ import { gpRainLenses } from '../src/rendering/gp-rear-chassis.ts';
 import { gpReservoirBody, gpReservoirCap } from '../src/rendering/gp-brake-reservoir.ts';
 import { studioHookKeys } from '../src/rendering/studio/shader-hooks.ts';
 import { SSR_MASK_HOOK, ssrMaskUniforms } from '../src/rendering/ultra/ssr-mask.ts';
-import { gpLiveryMaterial, gpWingPaint } from '../src/rendering/gp-race-bodywork.ts';
+import { gpLiveryMaterial, gpRaceBodywork, gpWingPaint } from '../src/rendering/gp-race-bodywork.ts';
 
 beforeAll(() => {
   const ctx = new Proxy(
@@ -351,6 +352,23 @@ describe('GP refined surface and mechanical contracts', () => {
       }
     },
   );
+  it.each(['gpr1', 'gpr2'] as const)('%s projects one continuous tail number across the symmetry plane', id => {
+    const materials = new BikeMaterials(6);
+    const { tail, root } = gpRaceBodywork(materials, 'high', id, 6);
+    try {
+      const down = new T.Vector3(0, -1, 0);
+      const hit = (x: number, z: number) =>
+        new T.Raycaster(new T.Vector3(x, 1, z), down).intersectObject(tail)[0].uv!;
+      const uvs = [-.024, -.001, .001, .024].map(x => hit(x, -.87));
+      expect(uvs[0].x).toBeCloseTo(uvs[3].x, 6);
+      expect(uvs[1].y).toBeCloseTo(uvs[2].y, 2);
+      expect(uvs[0].y - uvs[3].y).toBeGreaterThan(.025);
+      expect(hit(.012, -.9).x - hit(.012, -.83).x).toBeGreaterThan(.02);
+    } finally {
+      release(root);
+      materials.dispose();
+    }
+  });
   it.each(['gpr1', 'gpr2'])(
     '%s integrates the fender and silencer without exceeding the original complete-model gate',
     (id) => {
@@ -388,6 +406,32 @@ describe('GP refined surface and mechanical contracts', () => {
               (o instanceof T.InstancedMesh ? o.count : 1);
         });
         expect(triangles).toBeLessThan(110000);
+
+        // The fired gas mask must survive rigid batching without leaking
+        // emission onto the much larger titanium headers and silencer.
+        const mask: number[] = [];
+        model.root.traverse(object => {
+          if (!(object instanceof T.Mesh) || object.material !== m.titanium) return;
+          const bore = object.geometry.getAttribute('gpBore');
+          expect(bore.count).toBe(object.geometry.getAttribute('position').count);
+          for (let v = 0; v < bore.count; v++) mask.push(bore.getX(v));
+        });
+        expect(Math.min(...mask)).toBe(0);
+        expect(Math.max(...mask)).toBe(1);
+        expect(mask.filter(v => v === 0).length).toBeGreaterThan(mask.length / 2);
+        const { fork, shock } = staticSag(VEHICLES[id]);
+        const pose = {
+          fork, shock, steer: 0, frontRotation: 0, rearRotation: 0, chassisLean: 0,
+          riderOffset: 0, tuck: .8, brake: 0, rearBrake: 0, discTemp: 160,
+          compoundColour: 0xffffff, riding: true, speed: 40, throttle: 1,
+          rpm: VEHICLES[id].spec.limiterRPM,
+        };
+        model.pose(pose);
+        expect(m.gpExhaustFlow.value).toBe(1);
+        model.pose({ ...pose, rpm: 1200 });
+        expect(m.gpExhaustFlow.value).toBe(0);
+        model.pose({ ...pose, throttle: 0 });
+        expect(m.gpExhaustFlow.value).toBeCloseTo(.12);
       } finally {
         model.dispose();
         m.dispose();

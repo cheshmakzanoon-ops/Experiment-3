@@ -360,6 +360,19 @@ export class CockpitControls {
       -0.017,
     );
     label.rotation.y = Math.PI;
+    // Black mask and raised aluminium lip around the ten shift lenses.
+    box(staticParts, rubber, 0, 0.074, -0.016, 0.167, 0.012, 0.0025);
+    for (let j = 0; j < 10; j++) {
+      const rim = mesh(
+        staticParts,
+        new T.TorusGeometry(0.0043, 0.00052, 4, 16),
+        alloy,
+        -0.071 + j * 0.016,
+        0.074,
+        -0.0177,
+      );
+      rim.scale.set(1.28, 0.842, 1);
+    }
     // Display surround has a three-dimensional rubber seal, recessed screen and screws.
     mesh(staticParts, displaySurroundGeometry(), rubber, 0, 0.014, -0.02);
     for (const x of [-0.089, 0.089])

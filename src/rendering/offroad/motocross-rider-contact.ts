@@ -22,6 +22,31 @@ export interface MxRecoveryGrip {
 const bootEuler = new T.Euler();
 const gripAxis = new T.Vector3(1, 0, 0);
 const twist = new T.Quaternion();
+const legAxis = new T.Vector3();
+const legSide = new T.Vector3();
+const legForward = new T.Vector3();
+
+/** The equal-length thigh and shin place the knee on a circle halfway
+ * between hip and ankle. Choose its outward component to fit a padded
+ * knee against the radiator shroud. A fixed aim point loses that clearance
+ * whenever the rider stands up and the circle shrinks. */
+export function motocrossKneePole(
+  hip: T.Vector3, ankle: T.Vector3, length: number, side: number, turn: number, dab: number,
+  pole: T.Vector3,
+) {
+  legAxis.subVectors(ankle, hip);
+  const radius = Math.sqrt(Math.max(0, length * length - 0.25 * legAxis.lengthSq()));
+  legAxis.normalize();
+  legSide.set(side, 0, 0).addScaledVector(legAxis, -side * legAxis.x).normalize();
+  legForward.crossVectors(legAxis, legSide).multiplyScalar(side);
+  // The outside knee presses the tank, the inside knee clears the fairing
+  // and leads the boot forward in a dab. Keep bend reserve at full reach.
+  const target = 0.278 + 0.014 * turn + 0.073 * dab;
+  const distance = target - side * (hip.x + ankle.x) * 0.5;
+  const sine = T.MathUtils.clamp(distance / Math.max(0.001, radius * Math.abs(legSide.x)), 0.04, 0.86);
+  return pole.copy(hip).addScaledVector(legSide, sine)
+    .addScaledVector(legForward, Math.sqrt(1 - sine * sine));
+}
 
 /** Opening the quick-turn throttle rolls the palm back toward the rider.
  * Same twist for rubber and hand, around the steered grip's own X axis. */

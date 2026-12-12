@@ -126,8 +126,7 @@ export function buildGpSpectatorBank(
   const rng = new Random(7625 + Math.round(site.station)),
     pose = new T.Object3D();
   const peopleMatrices: T.Matrix4[] = [],
-    shirts: T.Color[] = [],
-    holders: T.Matrix4[] = [];
+    shirts: T.Color[] = [];
   const frontRow: number[] = [];
   const half = site.length * 0.38,
     cols = Math.floor((2 * half) / 1.05);
@@ -149,8 +148,6 @@ export function buildGpSpectatorBank(
       peopleMatrices.push(pose.matrix.clone());
       if (row === 0) frontRow.push(z);
       shirts.push(new T.Color(crowdColour(rng.next(), rng.next())));
-      const hand = new T.Matrix4().makeTranslation(-0.51, 0.43, 0.15);
-      holders.push(pose.matrix.clone().multiply(hand));
     }
   }
   const seed = Math.round(site.station);
@@ -165,7 +162,9 @@ export function buildGpSpectatorBank(
   );
   fans.add(cluster.root);
   clusters.push(cluster);
-  const flags = buildCrowdFlags(holders, seed, crowdFlagMaterial(true), true);
+  const flags = buildCrowdFlags(peopleMatrices, seed, crowdFlagMaterial(true), true, [
+    cluster.levels[0],
+  ]);
   if (flags) fans.add(flags);
   // Low crowd rail along the front aisle. Metal posts and spans in one draw.
   const bars: T.Matrix4[] = [],

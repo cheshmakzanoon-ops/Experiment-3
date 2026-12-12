@@ -16,6 +16,7 @@ import { wheelPhase, wheelValue } from './wheel-pose.ts';
 import { contactHubLength, sampleWheelContact, wheelContactPose } from './wheel-contact.ts';
 import { bindSuppliedTire, type RecordedTire } from './recorded-tire.ts';
 import { snapshotSource } from './snapshot-interpolation.ts';
+import { formulaServiceValue } from './formula-service.ts';
 import { serviceWheelOffset } from './pit-crew.ts';
 import { rearLampIntensity } from './rear-signal.ts';
 import manifest from './supplied-player.manifest.json' with { type: 'json' };
@@ -475,6 +476,7 @@ export class SuppliedPlayer {
   }
   update(a: Float32Array, b: Float32Array, o: number, t: number, cockpit: boolean) {
     const source = snapshotSource(a, b, t);
+    const serviceClock = formulaServiceValue(a, b, o, t, F.PIT_CLOCK);
     this.action.time = steeringSample(
       lerp(a[o + F.STEER], b[o + F.STEER], t),
       this.action.getClip().duration,
@@ -501,7 +503,11 @@ export class SuppliedPlayer {
       this.wheelBlur.blur[i].value = wheelBlur(wheelValue(a, b, o, p, W.OMEGA, t));
       this.spins[i].position.x =
         (i % 2 === 0 ? -1 : 1) *
-        serviceWheelOffset(source[o + F.PIT_PHASE], source[o + F.PIT_CLOCK], source[p + W.LOAD]);
+        serviceWheelOffset(
+          source[o + F.PIT_PHASE],
+          serviceClock,
+          Math.fround(wheelValue(a, b, o, p, W.LOAD, t)),
+        );
     }
     this.front.visible = source[o + F.FRONT_HEALTH] > WING_DETACH_HEALTH;
     this.rear.visible = source[o + F.REAR_HEALTH] > WING_DETACH_HEALTH;

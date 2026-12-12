@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { gateMxAtmosphere } from './mx-quality.ts';
+import { gateMxAtmosphere, gateMxDetail } from './mx-quality.ts';
 
 /** A single-scattering appearance for the existing MX dust point pool.
  * References 023/036/066/094–096: translucent, illuminated fines separate
@@ -158,6 +158,15 @@ void main() {
   // Cauliflower lumps in the puff's own frame: two value-noise octaves with
   // a per-puff offset, so no two clouds share a silhouette or a sine stripe.
   vec2 offset = vec2( vMxDustSeed * 37.0, vMxDustSeed * 91.0 );
+  #ifdef MX_HIGH_DETAIL
+    // A rising vortex rolls over as the puff expands. The point radius
+    // comes from recorded particle age, so scrubbing or holding a replay
+    // cannot advance the dust. Small, near-ground puffs start compact.
+    float growth = smoothstep( 0.08, 0.82, vMxDustRadius );
+    float twist = ( 2.0 * vMxDustSeed - 1.0 ) * growth * ( 1.0 - r2 ) * 2.7;
+    q = mat2( cos( twist ), -sin( twist ), sin( twist ), cos( twist ) ) * q;
+    q.y += growth * 0.38;
+  #endif
   float lumps = 0.64 * mxDustNoise( q * 2.4 + offset )
     + 0.36 * mxDustNoise( q * 5.3 - offset.yx );
   #else
@@ -169,7 +178,16 @@ void main() {
   // The chord through a sphere: a dense rounded body, feathered limb.
   float chord = sqrt( max( 0.0, 1.0 - r2 ) );
   float density = envelope * envelope * ( 0.55 + 0.7 * lumps ) * ( 0.45 + 0.55 * chord );
-  float opacity = vMxDustAlpha * clamp( density * 1.25, 0.0, 1.0 );
+  #ifdef MX_HIGH_DETAIL
+    // Broken edges entrain air. Modulate the column density at a
+    // finer scale than the cloud body without changing its footprint.
+    float fines = mxDustNoise( q * 12.4 + offset.yx - vec2( growth, 0.0 ) );
+    density *= max( 0.0, 1.0 + ( fines - 0.5 ) * ( 0.36 + r2 ) +
+      ( 0.5 - lumps ) * ( 0.83 + 0.68 * growth ) );
+    float opacity = vMxDustAlpha * ( 1.0 - exp( -1.64 * density ) );
+  #else
+    float opacity = vMxDustAlpha * clamp( density * 1.25, 0.0, 1.0 );
+  #endif
   #ifdef MX_ATMOSPHERE_DETAIL
   // A screen-facing sprite thrown from the ground would be cut by the soil
   // along a hard line. Its lower part is the soil's own surface: fade it
@@ -226,6 +244,7 @@ export class MxDustMaterial extends T.ShaderMaterial {
     // perspective and local weather pockets as terrain and other particles.
     this.userData.localWeatherPosition = 'position';
     gateMxAtmosphere(this);
+    gateMxDetail(this);
   }
 
   /** Match Three's PointsMaterial size/attenuation contract, including DPR

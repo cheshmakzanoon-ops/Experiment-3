@@ -8,7 +8,17 @@ import { mountAuthoredWing, mountAuthoredWheel, uprightSocketX } from './car-ass
 import type { DriverAsset } from './driver-asset.ts';
 import type { HeroShells } from './hero-shells.ts';
 import { installManufacturingFinish, ventilatedBrakeGeometry } from './manufacturing.ts';
-import { installRotorGlow, rotorGlowColour } from './car-brake-glow.ts';
+import { formulaServiceValue } from './formula-service.ts';
+import {
+  beamOutletClearance,
+  mountRearHardware,
+  mountHaloFlanges,
+  ExhaustRadiance,
+} from './formula-detail.ts';
+import { FormulaWingMotion } from './formula-wing-motion.ts';
+import { FormulaDriveline } from './formula-driveline.ts';
+import { mountLowerChassis, mountWingAdjusters } from './formula-keel.ts';
+import { BrakeReflections, installRotorGlow, rotorGlowColour } from './car-brake-glow.ts';
 import { installExhaustHeatTint } from './exhaust-heat-tint.ts';
 import { addSafetyCell, addAirbox, buildWing } from './car-architecture.ts';
 import { floorGeometry, floorFenceGeometry, wheelCoverGeometry } from './car-floor.ts';
@@ -19,7 +29,8 @@ import {
   sidepodPatch,
   ENGINE_SECTIONS,
   POD_OPENINGS,
-  bodySurfacePatch,
+  noseLiveryPatch,
+  bodySurface,
   suspensionMount,
 } from './car-surfaces.ts';
 import {
@@ -69,7 +80,7 @@ import { drawSteeringDisplay, shiftLight, SteeringDisplayClock } from './steerin
 import { carbonMaterial, treadMaterial } from './materials.ts';
 import { ReducedCar, carLod } from './lod.ts';
 import { box, canvasTexture, cockpitShell, mergeStatic, mesh, rod } from './geometry.ts';
-import { COMPOUNDS, LIVERIES, WING_DETACH_HEALTH } from '../simulation/config.ts';
+import { LIVERIES } from '../simulation/config.ts';
 import { F, H, R, RACE_BASE, W, WHEEL_BASE, WHEEL_STRIDE } from '../simulation/protocol.ts';
 import { frameLiquidRain } from '../simulation/weather.ts';
 import { DEFAULT_VEHICLE_ID, vehicleAt } from '../simulation/vehicles.ts';
@@ -101,11 +112,19 @@ export class FormulaCar {
   readonly discs: T.MeshStandardMaterial[] = [];
   readonly brakeRotors: T.Mesh[] = [];
   readonly treads: ReturnType<typeof treadMaterial>[] = [];
+  /** The tread shader owns both the sidewall printing and the compound rings. */
   readonly rings: T.MeshStandardMaterial[] = [];
-  /** Painted cover speed blur 0..1 (D12), shared by this car's four covers. */
-  readonly coverBlur = { value: 0 };
-  /** The painted wheel cover shared by this car's four wheels (follows the livery). */
-  private readonly coverPaint: ReturnType<typeof wheelCoverMaterial>;
+  readonly driveline = new FormulaDriveline();
+  private readonly wingMotion = new FormulaWingMotion();
+  readonly exhaust = new ExhaustRadiance();
+  private readonly reflections: BrakeReflections[] = [];
+  private readonly withdrawal = new Float64Array(4);
+  /** One speed per corner. A locked wheel can be sharp while the other
+   * three covers and their sidewall printing still show rotational blur. */
+  private readonly covers: ReturnType<typeof wheelCoverMaterial>[] = [];
+  get coverPaint() {
+    return this.covers[0];
+  }
   readonly links: { mesh: T.Object3D; anchor: T.Vector3; wheel: number; dy: number; dx: number }[] =
     [];
   private suspension: T.InstancedMesh;
@@ -146,10 +165,11 @@ export class FormulaCar {
       partners: liveryScheme(this.id).partners,
     });
     for (const material of this.reflectivePaint) repaintFlank(material, this.id, livery);
-    // The covers wear the same team colours as the body (one shared material).
-    this.coverPaint.material.color.set(livery.primary);
-    this.coverPaint.uniforms.coverSecondary.value.set(secondary);
-    this.coverPaint.uniforms.coverAccent.value.set(livery.accent);
+    for (const cover of this.covers) {
+      cover.material.color.set(livery.primary);
+      cover.uniforms.coverSecondary.value.set(secondary);
+      cover.uniforms.coverAccent.value.set(livery.accent);
+    }
     if (OWNER_BUILD && this.suppliedPlayer)
       setSuppliedLivery(this.suppliedPlayer.root, liveryCustomised(livery) ? livery : null);
     this.drawIdentity(
@@ -217,6 +237,9 @@ export class FormulaCar {
     const carbon = carbonMaterial();
     // Raw satin carbon for the floor (one extra submission per near car).
     const floorCarbon = carbonMaterial('satin');
+    // Exposed, unpainted prepreg scatters more light than the lacquered halo.
+    floorCarbon.color.setHex(0x30343a);
+    floorCarbon.roughness = 0.48;
     const dark = new T.MeshStandardMaterial({ color: 0x101416, roughness: 0.75 });
     // Turned alloy. The tailpipe's heat-tint oxide film lives inside this same
     // material (position-gated thin-film lobe), so the exhaust costs no draw.
@@ -226,16 +249,6 @@ export class FormulaCar {
         'turned-alloy',
       ),
     );
-    // D12: anthracite rims and painted covers (one for one, draw-neutral).
-    const rimAlloy = anthraciteRimMaterial();
-    const cover = wheelCoverMaterial(
-      LIVERIES[id % LIVERIES.length],
-      scheme.secondary,
-      scheme.accent,
-      this.coverBlur,
-    );
-    const wheelCover = cover.material;
-    this.coverPaint = cover;
     const ivory = new T.MeshPhysicalMaterial({
       color: scheme.accent,
       roughness: 0.3,
@@ -312,7 +325,7 @@ export class FormulaCar {
       // D18: a halo painted in the team primary (merges with the bodywork). The player's own
       // car (G15 hero) wears it in carbon instead: in the cockpit and chase views the halo is the
       // largest object in frame and a saturated livery colour made it read as a toy.
-      mesh(s, hero.copy('safety'), id === 0 ? carbon : this.paint);
+      mesh(s, hero.copy('safety'), id === 0 ? floorCarbon : this.paint);
     } else {
       addAirbox(s, this.paint, carbon, dark, 'high');
       addSafetyCell(s, carbon, 'high');
@@ -331,6 +344,7 @@ export class FormulaCar {
       this.root.attach(glass);
       this.mirrors.push(glass);
     }
+    mountHaloFlanges(s, floorCarbon, dark, metal);
     rod(s, metal, new T.Vector3(0.055, 0.13, 0.93), new T.Vector3(0.055, 0.52, 0.93), 0.004);
     if (hero) {
       // The authored wings' flap and main-plane elements are the assembly's 'alloy' role. Turned
@@ -344,13 +358,26 @@ export class FormulaCar {
       const materials = { paint: this.paint, carbon: wingCarbon, metal: wingCarbon, dark };
       mountAuthoredWing(this.frontWing, hero, 'front', materials);
       mountAuthoredWing(this.rearWing, hero, 'rear', materials, this.rearFlap.skin);
-      mesh(s, hero.copy('beam'), floorCarbon);
+      mesh(s, beamOutletClearance(hero.copy('beam')), floorCarbon);
+      mountWingAdjusters(this.frontWing, wingCarbon, this.paint);
+      mountRearHardware(s, metal, dark, ivory);
+      this.exhaust.install(dark);
     } else {
       buildWing(this.frontWing, 'front', 'high', this.paint, carbon);
       buildWing(this.rearWing, 'rear', 'high', this.paint, carbon, this.rearFlap.skin);
+      mountWingAdjusters(this.frontWing, carbon, this.paint);
       mesh(s, wingElement(1.41, 0.23, 0.018, 0.011, 0.015, 0.008), carbon, 0, -0.12, -2.06);
-      mesh(s, wingElement(1.36, 0.17, 0.018, 0.009, 0.02, 0.009), carbon, 0, -0.05, -2.18);
+      mesh(
+        s,
+        beamOutletClearance(
+          wingElement(1.36, 0.17, 0.018, 0.009, 0.02, 0.009).translate(0, -0.05, -2.18),
+          0.1,
+        ),
+        carbon,
+      );
     }
+    mountLowerChassis(s, floorCarbon, dark, metal, 'high');
+    this.root.add(...this.driveline.shafts);
     mountFormulaCameraPod(s, this.paint, carbon, dark, 'high');
     mountTailLampHousing(s, carbon);
     const tailLamp = mountTailLamp(this.root);
@@ -374,22 +401,12 @@ export class FormulaCar {
       scheme.secondary,
       scheme.accent,
     );
-    mesh(
-      s,
-      bodySurfacePatch(NOSE_SECTIONS, { z0: 0.7, z1: 0.815, u0: 0.365, u1: 0.635 }, 0, 0.32),
-      logo,
-    );
+    mesh(s, noseLiveryPatch({ z0: 0.7, z1: 0.815, u0: 0.365, u1: 0.635 }, Boolean(authored)), logo);
     for (const side of [-1, 1]) {
       const u = side < 0 ? 0.66 : 0.326;
       mesh(
         s,
-        bodySurfacePatch(
-          NOSE_SECTIONS,
-          { z0: 0.44, z1: 1.42, u0: u, u1: u + 0.014 },
-          0,
-          0.32,
-          0.0016,
-        ),
+        noseLiveryPatch({ z0: 0.44, z1: 1.42, u0: u, u1: u + 0.014 }, Boolean(authored)),
         ivory,
       );
     }
@@ -405,11 +422,26 @@ export class FormulaCar {
       const half = i < 2 ? 0.155 : 0.19;
       const tread = treadMaterial(half);
       this.treads.push(tread);
-      const ringMaterial = new T.MeshStandardMaterial({
-        color: COMPOUNDS.medium.color,
-        roughness: 0.82,
-      });
-      this.rings.push(ringMaterial);
+      this.rings.push(tread.material);
+      const coverPaint = wheelCoverMaterial(
+        LIVERIES[id % LIVERIES.length],
+        scheme.secondary,
+        scheme.accent,
+      );
+      this.covers.push(coverPaint);
+      const wheelCover = coverPaint.material;
+      const bounce = new BrakeReflections();
+      this.reflections.push(bounce);
+      const rimAlloy = bounce.install(anthraciteRimMaterial(), 'rim');
+      const caliper = bounce.install(
+        new T.MeshStandardMaterial({
+          name: 'Graphite brake caliper',
+          color: 0x373a3c,
+          metalness: 0.52,
+          roughness: 0.54,
+        }),
+        'caliper',
+      );
       if (!hero) {
         const wheel = mesh(
           spin,
@@ -483,7 +515,7 @@ export class FormulaCar {
         mesh(disc, hero.copy(i < 2 ? 'front_hat' : 'rear_hat', p[0] < 0 ? -1 : 1), metal);
       }
       this.brakeRotors.push(disc);
-      if (!hero) box(carrierDetails, dark, 0, 0.05, -0.19, 0.11, 0.14, 0.055);
+      if (!hero) box(carrierDetails, caliper, 0, 0.05, -0.19, 0.11, 0.14, 0.055);
       for (const dy of [-0.075, 0.055])
         for (const dz of [-0.3, 0.3]) {
           const anchor = suspensionMount(p[0], p[2], dy, dz),
@@ -498,6 +530,26 @@ export class FormulaCar {
             dx: hero ? uprightSocketX(i < 2, p[0] < 0 ? -1 : 1) : 0,
           });
         }
+      // Pushrods rise from the lower wishbone joints to the inboard rockers.
+      // They share the wishbone draw and follow the same steered axle frame.
+      const front = i < 2;
+      const mount = bodySurface(
+        front ? NOSE_SECTIONS : ENGINE_SECTIONS,
+        p[2] + (front ? -0.42 : 0.28),
+        p[0] > 0 ? 0.365 : 0.635,
+        0,
+        front ? 0.32 : 0.18,
+        -0.003,
+      );
+      const pushrod = new T.Object3D();
+      pushrod.scale.set(0.68, 1, 1.23);
+      this.links.push({
+        mesh: pushrod,
+        anchor: mount,
+        wheel: i,
+        dy: -0.075,
+        dx: hero ? uprightSocketX(front, p[0] < 0 ? -1 : 1) : 0,
+      });
       // The opaque cover sits OUTSIDE the spoke envelope (8mm rod radius),
       // rather than intersecting it and exposing a false spoked-cover pattern.
       // Rigid aero cover and machined hub detail spin with the rim, never with
@@ -510,7 +562,7 @@ export class FormulaCar {
           hero,
           i < 2 ? 'front' : 'rear',
           outside < 0 ? -1 : 1,
-          { carbon, dark, metal, paint: this.paint, rim: rimAlloy, cover: wheelCover },
+          { carbon, dark: caliper, metal, paint: this.paint, rim: rimAlloy, cover: wheelCover },
         );
       } else {
         const cover = mesh(spin, wheelCoverGeometry(), wheelCover, outside * (half + 0.014), 0, 0);
@@ -549,12 +601,13 @@ export class FormulaCar {
       const carcass = new TireCarcass(
         half,
         tread.material,
-        ringMaterial,
+        undefined,
         hero?.copy(i < 2 ? 'tire_front' : 'tire_rear'),
       );
       this.carcasses.push(carcass);
       spin.add(carcass.root);
     });
+    this.driveline.pose(this.wheelPivots, this.wheelSpins);
     this.suspension = new T.InstancedMesh(
       hero?.copy('suspension_link') ??
         new T.CylinderGeometry(0.013, 0.017, 1, 8).scale(1.8, 1, 0.45),
@@ -562,6 +615,7 @@ export class FormulaCar {
       this.links.length,
     );
     this.suspension.name = 'Shared articulated suspension';
+    this.suspension.instanceMatrix.setUsage(T.DynamicDrawUsage);
     this.suspension.castShadow = true;
     this.root.add(this.suspension);
     // Driver and steering assembly; hands are attached to the rotating wheel.
@@ -588,14 +642,25 @@ export class FormulaCar {
     // Identical controls share geometry/material submissions, not state. Each
     // LED retains its own linear-space colour and each button its exact pose.
     this.shiftLeds = new T.InstancedMesh(
-      new T.BoxGeometry(0.01, 0.005, 0.003),
+      new T.SphereGeometry(1, 12, 6).scale(0.0053, 0.0033, 0.0021),
       new T.MeshBasicMaterial(),
       10,
     );
     this.shiftLeds.name = 'Individual RPM LEDs (one submission)';
     this.wheelButtons = new T.InstancedMesh(
-      new T.CylinderGeometry(0.009, 0.009, 0.009, 12),
-      new T.MeshStandardMaterial(),
+      new T.LatheGeometry(
+        [
+          [0, -0.0046],
+          [0.006, -0.0046],
+          [0.0081, -0.0041],
+          [0.009, -0.0027],
+          [0.009, 0.003],
+          [0.008, 0.0045],
+          [0, 0.0045],
+        ].map(([r, y]) => new T.Vector2(r, y)),
+        18,
+      ),
+      new T.MeshStandardMaterial({ roughness: 0.38, metalness: 0.09 }),
       6,
     );
     this.wheelButtons.name = 'Original wheel buttons (one submission)';
@@ -604,11 +669,8 @@ export class FormulaCar {
       indicator.position.set(-0.071 + j * 0.016, 0.074, -0.018);
       indicator.updateMatrix();
       this.shiftLeds.setMatrixAt(j, indicator.matrix);
-      this.shiftLeds.setColorAt(
-        j,
-        this.indicatorColor.setHex(j < 5 ? 0x6fec9b : j < 8 ? 0xed6540 : 0xaabef8),
-      );
     }
+    this.updateShiftLights(0);
     this.shiftLeds.instanceColor!.setUsage(T.DynamicDrawUsage);
     let button = 0;
     indicator.rotation.x = Math.PI / 2;
@@ -629,6 +691,9 @@ export class FormulaCar {
       controls.computeBoundingSphere();
       this.steering.add(controls);
     }
+    this.wheelButtons.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    this.wheelButtons.boundingBox!.expandByScalar(0.0035);
+    this.wheelButtons.boundingSphere!.radius += 0.0035;
     // D16: the driver wears the team's kit and helmet.
     const kit = {
       primary: LIVERIES[id % LIVERIES.length],
@@ -646,7 +711,15 @@ export class FormulaCar {
     } else addTailMechanicalDetail(s, { carbon, dark, metal, paint: this.paint });
     mergeStatic(s);
     mergeStatic(this.frontWing);
-    this.rearFlap.buildDrive(this.rearWing, carbon, metal, 'high');
+    // Hard chrome hydraulic rod and clevis. The exhaust's turned-alloy
+    // finish and iridescent oxide film belong on the chassis.
+    const chrome = new T.MeshStandardMaterial({
+      name: 'Flap actuator chrome',
+      color: 0x939da1,
+      roughness: 0.32,
+      metalness: 0.81,
+    });
+    this.rearFlap.buildDrive(this.rearWing, carbon, chrome, 'high');
     mergeStatic(this.rearWing);
     this.rearFlap.mount(this.rearWing);
     const highChildren = [...this.root.children].filter(
@@ -704,7 +777,13 @@ export class FormulaCar {
       this.cockpitControls.staticParts,
       this.helmet,
       this.driver.body,
-      ...this.reduced.flatMap((car) => [car.body, car.front, car.rear, car.rearFlap.skin, ...car.spins]),
+      ...this.reduced.flatMap((car) => [
+        car.body,
+        car.front,
+        car.rear,
+        car.rearFlap.skin,
+        ...car.spins,
+      ]),
     ];
   }
   setLod(
@@ -790,19 +869,25 @@ export class FormulaCar {
     const compoundIndex = Math.round(source[o + F.COMPOUND]);
     const rain = frameLiquidRain(source);
     const tyreSpeed = sampleValue(a, b, o + F.SPEED, t);
+    const phase = source[o + F.PIT_PHASE];
+    const clock = formulaServiceValue(a, b, o, t, F.PIT_CLOCK);
     for (let i = 0; i < 4; i++) {
       const p = o + WHEEL_BASE + i * WHEEL_STRIDE;
       sampleFormulaTread(this.treads[i], a, b, o, p, t, compoundIndex, rain, tyreSpeed);
-      this.rings[i].color.copy(this.treads[i].band.value);
+      this.covers[i].uniforms.coverBlur.value = this.treads[i].side.value.x;
+      this.withdrawal[i] =
+        phase === 3 || phase === 4
+          ? Math.sign(WHEEL_POSITIONS[i][0]) *
+            serviceWheelOffset(phase, clock, Math.fround(wheelValue(a, b, o, p, W.LOAD, t)))
+          : 0;
       // The reduced wheels share these rotor materials, including during a replay seek.
       const discTemp = wheelValue(a, b, o, p, W.DISC_TEMP, t);
       this.discs[i].emissiveIntensity = clamp((discTemp - 500) / 450, 0, 2);
       // Blackbody hue: cherry red as the glow begins, orange at race heat.
       rotorGlowColour(discTemp, this.discs[i].emissive);
+      this.reflections[i].sample(this.discs[i], this.withdrawal[i]);
     }
-    let coverBlur = -Infinity;
-    for (const tread of this.treads) coverBlur = Math.max(coverBlur, tread.side.value.x);
-    this.coverBlur.value = coverBlur;
+    this.wingMotion.sample(a, b, o, t);
     // Reduced representations a mirror may show (never more detailed than the
     // main view's) stay posed and damaged like the car.
     for (let level = Math.max(1, this.lodLevel); level <= this.reduced.length; level++)
@@ -825,7 +910,6 @@ export class FormulaCar {
     this.reduced.forEach((car, index) => (car.root.visible = level === index + 1));
   }
   private poseReduced(reduced: ReducedCar, a: Float32Array, b: Float32Array, o: number, t: number) {
-    const source = snapshotSource(a, b, t);
     for (let i = 0; i < 4; i++) {
       const p = o + WHEEL_BASE + i * WHEEL_STRIDE;
       const contact = sampleWheelContact(a, b, o, i, t, this.contactPose);
@@ -842,17 +926,11 @@ export class FormulaCar {
       reduced.wheels[i].rotation.y = lerp(a[p + W.STEER], b[p + W.STEER], t);
       reduced.wheels[i].rotation.z = -lerp(a[p + W.CAMBER], b[p + W.CAMBER], t);
       reduced.spins[i].rotation.x = wheelPhase(a, b, o, p, t);
-      reduced.spins[i].position.x =
-        Math.sign(WHEEL_POSITIONS[i][0]) *
-        serviceWheelOffset(source[o + F.PIT_PHASE], source[o + F.PIT_CLOCK], source[p + W.LOAD]);
+      reduced.spins[i].position.x = this.withdrawal[i];
       reduced.brakes[i].rotation.x = reduced.spins[i].rotation.x;
     }
     reduced.rearFlap.setTravel(sampleValue(a, b, o + RACE_BASE + R.DRS_FLAP, t));
-    reduced.front.visible = source[o + F.FRONT_HEALTH] > WING_DETACH_HEALTH;
-    reduced.rear.visible = source[o + F.REAR_HEALTH] > WING_DETACH_HEALTH;
-    reduced.front.scale.x = 0.35 + 0.65 * source[o + F.FRONT_HEALTH];
-    reduced.front.rotation.z = (1 - source[o + F.FRONT_HEALTH]) * 0.12;
-    reduced.rear.rotation.z = (1 - source[o + F.REAR_HEALTH]) * 0.09;
+    this.wingMotion.pose(reduced.front, reduced.rear);
   }
   private poseDetailed(
     a: Float32Array,
@@ -879,6 +957,7 @@ export class FormulaCar {
       lerp(a[o + F.G_VERT], b[o + F.G_VERT], t),
       cornerGaze(sampleValue(a, b, o + F.SPEED, t), steer, yawRate),
     );
+    this.helmet.position.copy(this.driver.neck);
     this.helmet.rotation.set(this.driver.headPitch, this.driver.headYaw, this.driver.headRoll);
     this.visorRain.set(
       time,
@@ -888,6 +967,8 @@ export class FormulaCar {
       sampleValue(a, b, o + F.G_LAT, t),
     );
     this.cockpitControls.update(source, o);
+    this.updateButtons(this.driver.actions.button);
+    this.updateShiftLights(sampleValue(a, b, o + F.RPM, t));
     this.helmet.visible = !cockpit;
     for (let i = 0; i < 4; i++) {
       const p = o + WHEEL_BASE + i * WHEEL_STRIDE,
@@ -899,9 +980,7 @@ export class FormulaCar {
       // axle uses the opposite local-Z rotation. Negative setup camber leans in.
       pivot.rotation.z = -lerp(a[p + W.CAMBER], b[p + W.CAMBER], t);
       this.wheelSpins[i].rotation.x = wheelPhase(a, b, o, p, t);
-      this.wheelSpins[i].position.x =
-        Math.sign(WHEEL_POSITIONS[i][0]) *
-        serviceWheelOffset(source[o + F.PIT_PHASE], source[o + F.PIT_CLOCK], source[p + W.LOAD]);
+      this.wheelSpins[i].position.x = this.withdrawal[i];
       this.brakeRotors[i].rotation.x = this.wheelSpins[i].rotation.x;
       this.carcasses[i].update(
         this.wheelSpins[i].rotation.x,
@@ -913,33 +992,48 @@ export class FormulaCar {
       );
     }
     this.updateSuspension(this.wheelPivots);
+    this.driveline.pose(this.wheelPivots, this.wheelSpins);
+    this.exhaust.sample(sampleValue(a, b, o + F.RPM, t), sampleValue(a, b, o + F.ENGINE_TORQUE, t));
     this.rearFlap.setTravel(sampleValue(a, b, o + RACE_BASE + R.DRS_FLAP, t));
-    this.frontWing.visible = source[o + F.FRONT_HEALTH] > WING_DETACH_HEALTH;
-    this.rearWing.visible = source[o + F.REAR_HEALTH] > WING_DETACH_HEALTH;
-    this.frontWing.scale.x = 0.35 + 0.65 * source[o + F.FRONT_HEALTH];
-    this.frontWing.rotation.z = (1 - source[o + F.FRONT_HEALTH]) * 0.12;
-    this.rearWing.rotation.z = (1 - source[o + F.REAR_HEALTH]) * 0.09;
+    this.wingMotion.pose(this.frontWing, this.rearWing);
     if (
       (this.id === 0 || cockpit || this.followedInstruments) &&
       this.displayClock.due(time, source[o + F.GEAR])
     ) {
       drawSteeringDisplay(this.ctx, source, o);
-      for (let j = 0; j < this.shiftLeds.count; j++)
-        this.shiftLeds.setColorAt(
-          j,
-          this.indicatorColor.setHex(
-            shiftLight(sampleValue(a, b, o + F.RPM, t), j)
-              ? j < 5
-                ? 0x6fec9b
-                : j < 8
-                  ? 0xed6540
-                  : 0xaabef8
-              : 0x20292a,
-          ),
-        );
-      this.shiftLeds.instanceColor!.needsUpdate = true;
       this.display.needsUpdate = true;
     }
+  }
+  private lastPress = 0;
+  private readonly buttonMatrix = new T.Matrix4();
+  private updateButtons(press: number) {
+    if (press === this.lastPress) return;
+    this.lastPress = press;
+    // The teal middle buttons share the thumb's travel, with 0.6 mm of
+    // glove compression before the switch begins to move.
+    for (let index = 1; index < 6; index += 3) {
+      this.wheelButtons.getMatrixAt(index, this.buttonMatrix);
+      this.buttonMatrix.elements[14] = -0.027 + Math.max(0, 0.0035 * press - 0.0006);
+      this.wheelButtons.setMatrixAt(index, this.buttonMatrix);
+    }
+    this.wheelButtons.instanceMatrix.needsUpdate = true;
+  }
+  private lastLamps = -1;
+  private updateShiftLights(rpm: number) {
+    // The lamp bank follows each measured engine sample, independent of
+    // the lower-rate dashboard texture. Paused frames require no upload.
+    let lit = 0;
+    while (lit < this.shiftLeds.count && shiftLight(rpm, lit)) lit++;
+    if (this.lastLamps === lit) return;
+    this.lastLamps = lit;
+    for (let j = 0; j < this.shiftLeds.count; j++) {
+      const c = j < 5 ? 0x49f083 : j < 8 ? 0xff5837 : 0x8ca5ff;
+      this.shiftLeds.setColorAt(
+        j,
+        this.indicatorColor.setHex(j < lit ? c : 0x253139).multiplyScalar(j < lit ? 1.85 : 1),
+      );
+    }
+    this.shiftLeds.instanceColor!.needsUpdate = true;
   }
   private updateSuspension(pivots: readonly T.Group[]) {
     for (let j = 0; j < this.links.length; j++) {

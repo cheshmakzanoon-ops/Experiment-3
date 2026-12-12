@@ -184,3 +184,32 @@ export function sidepodPatch(area: LoftOpening, offset: number) {
   geometry.computeVertexNormals();
   return geometry;
 }
+
+/** Project paint onto the shallow paired longitudinal ridges of the A61
+ * crown. The flat-sided number panel and pinstripes require very different
+ * sampling to follow the loft without dropping beneath its triangles. */
+export function noseLiveryPatch(area: LoftOpening, ridged: boolean) {
+  const long = area.z1 - area.z0 > 0.25;
+  const patch = bodySurfacePatch(
+    NOSE_SECTIONS,
+    area,
+    0,
+    0.32,
+    0.0024,
+    long ? 32 : 8,
+    long ? 3 : 32,
+  );
+  if (!ridged) return patch;
+  const p = patch.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const z = p.getZ(i);
+    if (z <= 0.72 || z >= 1.4 || p.getY(i) <= 0) continue;
+    const width = (Math.abs(p.getX(i)) - 0.12) / 0.06;
+    const crown = 0.011 * Math.sin((Math.PI * (z - 0.72)) / 0.68) ** 2 * Math.exp(-width * width);
+    p.setY(i, p.getY(i) + crown);
+  }
+  patch.computeVertexNormals();
+  patch.computeBoundingBox();
+  patch.computeBoundingSphere();
+  return patch;
+}

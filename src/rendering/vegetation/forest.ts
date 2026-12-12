@@ -4,7 +4,7 @@ import type { VegetationLibrary, VegetationSpecies } from './library.ts';
 import { VEGETATION, vegetationUniforms } from './materials.ts';
 import type { SpeciesId } from './species.ts';
 
-/** One placed plant (plant space scaled uniformly, turned about +Y). */
+/** One placed plant. The same root transform carries every foliage LOD, trunk and shadow. */
 export interface PhotoPlant {
   species: SpeciesId;
   x: number;
@@ -12,6 +12,9 @@ export interface PhotoPlant {
   z: number;
   scale: number;
   yaw: number;
+  /** Crown spread relative to height and local trunk inclination, radians. */
+  spread?: number;
+  lean?: number;
   /** Linear albedo multiplier. */
   tint: readonly [number, number, number];
 }
@@ -166,8 +169,9 @@ export class PhotoForest {
           mesh.name = `${options.label} ${species.id} ${part} ${key}`;
           members.forEach((plant, i) => {
             transform.position.set(plant.x, plant.y, plant.z);
-            transform.rotation.set(0, plant.yaw, 0);
-            transform.scale.setScalar(plant.scale);
+            const spread = plant.scale * (plant.spread ?? 1);
+            transform.rotation.set(plant.lean ?? 0, plant.yaw, 0, 'YXZ');
+            transform.scale.set(spread, plant.scale, spread);
             transform.updateMatrix();
             mesh.setMatrixAt(i, transform.matrix);
             mesh.setColorAt(i, color.setRGB(plant.tint[0], plant.tint[1], plant.tint[2]));
@@ -246,7 +250,7 @@ export class PhotoForest {
       scale = new T.Vector3();
     list.forEach((plant, i) => {
       const info = this.library.get(plant.species)!.info;
-      const r = Math.max(0.6, info.radius * plant.scale * CONTACT.radius);
+      const r = Math.max(0.6, info.radius * plant.scale * (plant.spread ?? 1) * CONTACT.radius);
       // Ground slope across the disc tilts it onto the terrain.
       const d = Math.min(2, r);
       const hx = ground(plant.x + d, plant.z) - ground(plant.x - d, plant.z),

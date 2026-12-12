@@ -1,3 +1,4 @@
+import { gateMxDetail } from './mx-quality.ts';
 import { MX_WIPER_Y } from './mx-fork-surface.ts';
 import * as T from 'three';
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
@@ -345,6 +346,10 @@ export function installMotocrossFabricFinish(
   material: T.MeshStandardMaterial,
   kind: 'jersey' | 'limb',
 ) {
+  // Sheen weight alone leaves the physical material's default black lobe.
+  // The pale cut ends of the fibres catch skylight most on the dark panels.
+  if (material instanceof T.MeshPhysicalMaterial) material.sheenColor.setHex(0x928f89);
+  gateMxDetail(material);
   chainShaderHook(material, `motocross-textile-${kind}-v1`, (shader) => {
     injectDeclarations(
       shader,
@@ -383,14 +388,24 @@ float mxFabricLine(float d, float w) { return 1. - smoothstep(w * .5, w, abs(d))
   float around = uv.x;
   float seams = max(mxFabricLine(fract(around * 2. + .5) - .5, .02),
     mxFabricLine(uv.y - .9, .016) * .8);
-  float joint = exp(-pow((uv.y - .12) / .07, 2.));`
+  float gather = (q.y - .115) / .065;
+  float joint = exp(-gather * gather);
+  // Contact shadows under the harness, high collar and armholes, held
+  // in the jersey's unskinned frame so they travel with the cloth.
+  float belt = (q.y - .158) / .034;
+  float pit = (q.y - .35) / .082;
+  float side = smoothstep(.078, .146, abs(q.x));
+  diffuseColor.rgb *= 1. - .44 * exp(-belt * belt) - .36 * exp(-pit * pit) * side
+    - .32 * smoothstep(.393, .466, q.y);`
         : `
   // Inseam and outseam, and the articulated panel joins either side of the
   // elbow/knee (the joint sits a little past the middle of the limb).
   float around = uv.x;
   float seams = max(mxFabricLine(fract(around * 2. + .5) - .5, .024),
     max(mxFabricLine(uv.y - .46, .018), mxFabricLine(uv.y - .64, .018)) * .85);
-  float joint = exp(-pow((uv.y - .55) / .09, 2.));`;
+  float gather = (uv.y - .55) / .09;
+  float joint = exp(-gather * gather);
+  diffuseColor.rgb *= .76 + .24 * smoothstep(.015, .11, uv.y);`;
     injectAfter(
       shader,
       'color_fragment',
@@ -410,6 +425,12 @@ float mxFabricLine(float d, float w) { return 1. - smoothstep(w * .5, w, abs(d))
     * (.4 + .6 * mxFabricNoise(q * 6. + 3.7));
   crease = crease * crease * 1.6;
   mxFabricCrease = crease * (.35 + .65 * joint);
+  #ifdef MX_HIGH_DETAIL
+    // A knit puckers on both sides of a seam. Offset shallow rolls by
+    // the cut of each panel, then fade before their frequency aliases.
+    float puckers = sin(270. * q.y + 39. * q.z + 5. * crease);
+    mxFabricCrease += (.10 * joint + .055 * seams) * puckers * near;
+  #endif
   mxFabricSeam = seams;
   mxFabricHeight = (-.0016 * seams - .0004 * stitch) * near
     + (mxFabricCrease - .3) * .009 * (1. - smoothstep(.03, .12, footprint));
@@ -493,6 +514,22 @@ export function motocrossGraphics(
         ],
         primary,
       );
+      // Die-cut trim follows the nominal tilt of the plate. Keep the
+      // centre flood clear through the returns and fastener locations.
+      for (const edge of [0, 1]) {
+        c.save();
+        if (edge) {
+          c.translate(512, 512);
+          c.rotate(Math.PI);
+        }
+        polygon([[0, 57], [512, 79], [512, 87], [72, 67]], accent);
+        polygon([[0, 70], [288, 85], [128, 91], [0, 148]], secondary);
+        for (let i = 0; i < 4; i++) {
+          const x = 396 + i * 22;
+          polygon([[x, 19], [x + 14, 19], [x + 4, 58], [x - 8, 58]], i === 0 ? accent : primary);
+        }
+        c.restore();
+      }
       c.fillStyle = '#ffffff';
       c.font = '800 29px "Saira Variable", sans-serif';
       c.textAlign = 'center';
@@ -500,6 +537,13 @@ export function motocrossGraphics(
       c.fillStyle = '#171a1d';
       c.font = 'italic 950 334px "Saira Variable", sans-serif';
       c.textBaseline = 'middle';
+      c.lineJoin = 'round';
+      c.strokeStyle = secondary;
+      c.lineWidth = 18;
+      c.strokeText(String(number), 247, 278, 416);
+      c.strokeStyle = '#eeeae1';
+      c.lineWidth = 11;
+      c.strokeText(String(number), 247, 278, 416);
       c.fillText(String(number), 247, 278, 416);
       c.fillStyle = '#ffffff';
       c.font = '700 21px "Saira Variable", sans-serif';
@@ -610,6 +654,26 @@ export function motocrossGraphics(
             accent,
           );
         }
+        // Ventilated side gussets taper from the underarm into the hem.
+        // The staggered holes merge to a darker mesh at racing distance.
+        for (const side of [-1, 1]) {
+          c.save();
+          c.translate(centre, 0);
+          c.scale(side, 1);
+          polygon([[256, 67], [256, 512], [188, 512], [203, 290], [181, 202]], '#23262c');
+          polygon([[185, 220], [199, 280], [184, 512], [175, 512]], secondary);
+          polygon([[180, 227], [185, 244], [171, 461], [168, 408]], '#ece7da');
+          c.fillStyle = '#101216';
+          for (let j = 0; j < 38; j++)
+            for (let i = 0; i < 5; i++)
+              c.fillRect(211 + 9 * i + (j % 2) * 4, 176 + 8 * j, 4, 5);
+          // Bound shoulder seam and its interrupted contrast stitching.
+          polygon([[71, 38], [230, 73], [222, 95], [150, 70]], secondary);
+          c.rotate(0.225);
+          c.fillStyle = '#ddd8c9';
+          for (let i = 0; i < 18; i++) c.fillRect(92 + i * 8, 25, 5, 2);
+          c.restore();
+        }
         if (raceBib) {
           polygon([
             [centre - 250, 0], [centre + 250, 0], [centre + 218, 89],
@@ -708,6 +772,16 @@ export function motocrossGraphics(
           ],
           primary,
         );
+        // The large external stretch panel wraps the outseam. Keep
+        // the ink symmetric over the wrap, clear of the leather insert.
+        draw([[-79, 470], [-59, 359], [66, 432], [88, 474], [32, 452]], '#242831');
+        draw([[-74, 438], [-58, 353], [63, 424], [-36, 398]], primary);
+        draw([[-70, 438], [-47, 393], [21, 423], [-43, 407]], accent);
+        for (let i = 0; i < 5; i++) {
+          const u = i * 13;
+          draw([[u - 7, 399], [u + 3, 405], [u + 38, 354], [u + 28, 349]],
+            i === 0 ? '#e2e0d4' : '#353944');
+        }
         draw(
           [
             [-95, 365],
@@ -933,6 +1007,13 @@ export function motocrossGraphics(
         ],
         accent,
       );
+      // Tapered side pinlines follow the lower cheek and visor cut.
+      for (const side of [0, 256, 512]) {
+        polygon([[side - 85, 352], [side - 18, 326], [side + 59, 287],
+          [side + 19, 323], [side - 18, 333]], '#eeebdf');
+        polygon([[side - 76, 349], [side - 25, 341], [side + 42, 321],
+          [side + 22, 337], [side - 66, 358]], accent);
+      }
       // A separate rear race mark stays on the crown above the goggle strap.
       polygon(
         [
@@ -1008,6 +1089,20 @@ export function motocrossGraphics(
           ],
           '#eeeae1',
         );
+      }
+      // Two sewn reinforcements follow the shoulder and elbow.
+      for (const x of [0, 256, 512]) {
+        c.save();
+        c.translate(x, 0);
+        polygon([[-98, 442], [-56, 338], [68, 370], [106, 465], [26, 395]], primary);
+        polygon([[-84, 417], [-54, 350], [53, 374], [76, 414], [31, 380], [-48, 362]], accent);
+        polygon([[-80, 437], [-47, 378], [17, 396], [-36, 391]], '#f3f0e2');
+        for (let i = 0; i < 9; i++) {
+          const u = -66 + i * 14;
+          polygon([[u, 315], [u + 9, 317], [u + 23, 292 - i * 4], [u + 15, 291 - i * 4]],
+            i < 2 ? accent : '#353942');
+        }
+        c.restore();
       }
       // The wrist lies at the top of the print. A continuous cuff and two
       // forearm panels remain visible from the rider's eye when hands turn.
@@ -1184,7 +1279,13 @@ export function motocrossRadiatorShroud(side: number, detail: RiderDetail) {
     const u = T.MathUtils.clamp((z + 0.2) / 0.538, 0, 1),
       v = T.MathUtils.clamp((y + 0.3) / 0.558, 0, 1);
     return (
-      0.03 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI) -
+      // Pressed diagonal spine over a recessed knee pocket. The long
+      // intake lip rolls outward over the radiator in the upper third.
+      0.022 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI) +
+      0.021 * T.MathUtils.smoothstep(v - 0.26 * u, 0.315, 0.43) *
+        T.MathUtils.smoothstep(u, 0.23, 0.78) -
+      0.012 * T.MathUtils.smoothstep(v, 0.24, 0.42) *
+        (1 - T.MathUtils.smoothstep(u, 0.29, 0.59)) -
       0.021 * (1 - T.MathUtils.smoothstep(u, 0, 0.38)) +
       0.008 * T.MathUtils.smoothstep(v, 0.42, 0.7) * T.MathUtils.smoothstep(u, 0.35, 0.75) -
       // The shoulder rolls in over the tank instead of ending as a free edge.

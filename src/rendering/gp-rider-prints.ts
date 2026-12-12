@@ -97,6 +97,44 @@ export function gpTorsoPrint(colours: RiderColours, number: number, team: Livery
       c.lineWidth = 2;
       c.stroke();
       if (mid === 768) {
+        // The rear bib sits between the armholes and bends over the
+        // airbag. Two cuts follow its contour into the lumbar pleats.
+        for (const sign of [-1, 1]) {
+          c.save();
+          c.scale(sign, 1);
+          c.beginPath();
+          c.moveTo(47, 24);
+          c.bezierCurveTo(140, 56, 117, 114, 101, 151);
+          c.quadraticCurveTo(98, 165, 108, 188);
+          c.bezierCurveTo(87, 163, 89, 140, 99, 111);
+          c.quadraticCurveTo(111, 65, 47, 24);
+          c.fillStyle = hide;
+          c.fill();
+          c.beginPath();
+          c.moveTo(53, 32);
+          c.quadraticCurveTo(101, 69, 96, 105);
+          c.strokeStyle = hex(colours.accent);
+          c.lineWidth = 4;
+          c.stroke();
+          c.beginPath();
+          c.moveTo(1, 325);
+          c.lineTo(128, 317);
+          c.lineTo(164, 265);
+          c.lineTo(163, 304);
+          c.lineTo(138, 352);
+          c.lineTo(18, 334);
+          c.closePath();
+          c.fillStyle = hide;
+          c.fill();
+          c.beginPath();
+          c.moveTo(31, 326);
+          c.lineTo(127, 320);
+          c.lineTo(116, 332);
+          c.closePath();
+          c.fillStyle = hex(colours.accent);
+          c.fill();
+          c.restore();
+        }
         // Transverse concertina above the seat. The bend shortens each rib
         // toward the hip and leaves an uninterrupted central sponsor panel.
         const pleats = GP_LUMBAR_PLEATS;
@@ -115,11 +153,11 @@ export function gpTorsoPrint(colours: RiderColours, number: number, team: Livery
         c.save();
         c.scale(-1, 1);
         const style = { weight: .22, slant: .14, width: 1.04, tracking: .08 };
-        const h = fitHeight(digits, 178, 86, style);
+        const h = fitHeight(digits, 160, 80, style);
         c.strokeStyle = rubber;
-        drawWordmark(c, digits, 0, 137, h, { ...style, weight: .37 });
+        drawWordmark(c, digits, 0, 145, h, { ...style, weight: .37 });
         c.strokeStyle = chalk;
-        drawWordmark(c, digits, 0, 137, h, style);
+        drawWordmark(c, digits, 0, 145, h, style);
         c.restore();
       } else {
         c.fillStyle = rubber;
@@ -184,10 +222,35 @@ export function gpLimbPrint(colours: RiderColours, team: LiveryScheme) {
         c.strokeStyle = hex(colours.accent);
         c.lineWidth = sleeve ? 5 : 7;
         c.stroke();
+        // Reinforcement stitched over the outer crook. This follows
+        // both sides of the hinge even at full elbow or knee flexion.
+        c.beginPath();
+        c.moveTo(-59, 318);
+        c.bezierCurveTo(-51, 239, -46, 204, 8, 196);
+        c.bezierCurveTo(48, 215, 60, 287, 24, 298);
+        c.quadraticCurveTo(-22, 309, -59, 318);
+        c.closePath();
+        c.fillStyle = hide;
+        c.fill();
+        c.lineWidth = 3;
+        c.strokeStyle = '#474c52';
+        c.stroke();
+        c.beginPath();
+        c.moveTo(-44, 296);
+        c.quadraticCurveTo(-5, 296, 30, 280);
+        c.lineTo(23, 291);
+        c.lineTo(-46, 304);
+        c.fillStyle = hex(colours.accent);
+        c.fill();
         c.restore();
       }
       for (const x of [124, 380]) {
-        badge(c, sleeve ? team.partners[0] : team.title, x, sleeve ? 360 : 385, 112, 24);
+        // V increases away from the torso on both limb wraps.
+        c.save();
+        c.translate(x, sleeve ? 360 : 385);
+        c.rotate(Math.PI);
+        badge(c, sleeve ? team.partners[0] : team.title, 0, 0, 112, 24);
+        c.restore();
       }
       c.restore();
     }

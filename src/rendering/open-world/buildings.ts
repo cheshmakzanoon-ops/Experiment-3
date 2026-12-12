@@ -16,6 +16,8 @@ import { addFarmGable } from './farm-gable.ts';
 import { addQuayWarehouse } from './quay-warehouse.ts';
 import { AirfieldTower } from './airfield-tower.ts';
 import { HeadlandLantern } from './headland-lantern.ts';
+import { addCondenser, addEaves, addHouseEntrance, ROTOR_TAG } from './rooftops.ts';
+import { useStudioUniforms } from '../studio/studio-frame.ts';
 import type { QualityPreset } from '../options.ts';
 import { FACADE_INTERIORS_GLSL } from './facade-interiors.ts';
 
@@ -79,8 +81,9 @@ class Mesher {
     n: readonly [number, number, number],
     color: number,
     facade: readonly [number, number, number, number],
+    uvs?: readonly (readonly [number, number])[],
   ) {
-    const base = this.faceVertices(corners, n, undefined, color, facade);
+    const base = this.faceVertices(corners, n, uvs, color, facade);
     this.index.push(base, base + 1, base + 2);
   }
   private faceVertices(
@@ -169,7 +172,24 @@ function facadeMaterial(
         '#include <common>',
         '#include <common>\nattribute vec4 facade;\nvarying vec4 vFacade;',
       )
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacade = facade;');
+      .replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>
+mat2 fanTurn = mat2(1.0);
+if (facade.z == ${ROTOR_TAG}) {
+  float angle = studioTime * (7.4 + 5.3 * facade.x);
+  float s = sin(angle), c = cos(angle);
+  fanTurn = mat2(c,s,-s,c);
+  objectNormal.xz = fanTurn * objectNormal.xz;
+}`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vFacade = facade;
+if (facade.z == ${ROTOR_TAG}) transformed.xz += fanTurn * uv - uv;`,
+      );
+    useStudioUniforms(shader, ['studioTime'], 'vertex');
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
@@ -212,7 +232,7 @@ vec2 owPaneTilt;`,
   float streak = owNoise(vec2(q.x * 1.7, q.y * 0.08 + style * 13.0));
   float grime = 1.0 - smoothstep(0.0, 1.6, q.y);
   if (!physicalPane) diffuseColor.rgb *= physicalWall
-    ? (0.945 + 0.055 * streak) * (1.0 - 0.14 * grime)
+    ? (0.898 + 0.102 * streak) * (1.0 - 0.26 * grime)
     : (0.86 + 0.18 * streak) * (1.0 - 0.25 * grime);
   if (physicalPane) {
     // Geometry supplies the actual reveal depth. This inset pane adds a
@@ -273,6 +293,22 @@ vec2 owPaneTilt;`,
     diffuseColor.rgb *= 1.0 + (grit-0.5)*0.055*gritFade;
     owWallRelief = (grit-0.5)*0.0012*gritFade;
     owWallRoughness = 0.87 + (grit-0.5)*0.08*gritFade;
+    if (kind > 0.5 && kind < 2.5) {
+      // Shopfronts and dwellings above share a rain-stained string course.
+      // Ground-floor rustication and irregular washed lime under the sill
+      // are tied to real storey heights in the recessed and skyline LODs.
+      float floorY = mod(q.y, 3.2);
+      float ashlar = 1.0 - smoothstep(3.06, 3.19, q.y);
+      float course = fract((q.y - 0.51) / 0.39);
+      float groove = (1.0 - smoothstep(0.008,0.008+aa.y,min(course,1.0-course)*0.39))
+                   * (1.0-smoothstep(0.025,0.16,aa.y)) * ashlar;
+      float mould = smoothstep(2.63,3.2,floorY);
+      float stain = owNoise(vec2(q.x * 0.74, q.y * 0.27) + style * 19.2);
+      vec3 plinth = mix(vec3(0.55,0.63,0.65),vec3(0.89,0.76,0.63),fract(style * 17.4));
+      diffuseColor.rgb *= mix(vec3(1.0),plinth,ashlar) * (0.89+0.18*stain)
+                        * (1.0 - 0.29*mould - 0.32*groove);
+      owWallRelief -= 0.011 * groove;
+    }
     if (facade.w > 0.5) {
       bool stone = facade.w > 1.5;
       vec2 course = stone ? vec2(0.61,0.285) : vec2(0.245,0.078);
@@ -308,6 +344,17 @@ vec2 owPaneTilt;`,
     diffuseColor.rgb *= 0.91 + 0.12*patina + 0.08*fold;
     owWallRelief = 0.018*fold;
     owWallRoughness = 0.53 + 0.16*patina;
+  } else if (roof && ((kind > 0.5 && kind < 2.5) || kind > 4.5)) {
+    // Flat service decks use rolled membrane and hangars have folded seams.
+    float roll = q.x / (shed ? 0.75 : 1.12);
+    float aa = max(0.001, footprint.x);
+    float seam = min(fract(roll), 1.0 - fract(roll));
+    float resolved = 1.0 - smoothstep(0.06, 0.4, aa);
+    float lap = (1.0 - smoothstep(0.021, 0.021 + aa, seam)) * resolved;
+    float weather = owNoise(q * vec2(0.52,0.32) + 7.3 * style);
+    diffuseColor.rgb *= 0.74 + 0.23 * weather - 0.22 * lap + 0.16 * owHash(vec2(floor(roll), style));
+    owWallRelief = (shed ? 0.023 : 0.006) * lap;
+    owWallRoughness = (shed ? 0.53 : 0.82) + 0.1 * weather;
   } else if (roof) {
     vec2 tile = vec2(q.x * 2.0, q.y * 3.3);
     tile.x += mod(floor(tile.y), 2.0) * 0.5;
@@ -410,6 +457,20 @@ vec2 owPaneTilt;`,
   float reflectionBand = pow(clamp(1.0 - abs(roomUv.y - 0.67) * 2.0, 0.0, 1.0), 3.0);
   vec3 glass = mix(vec3(0.032, 0.047, 0.052), vec3(0.075, 0.115, 0.13), reflectionBand);
   glass *= 0.68 + 0.45 * roomId;
+  if (physicalPane && facade.w < 0.5) {
+    // Half-drawn timber blinds and side curtains sit behind the glazing.
+    // Filter each slat and keep the exterior frame uncovered.
+    float shade = 1.0 - smoothstep(0.41,0.69,roomId);
+    float draw = 0.22 + 0.71 * fract(roomId * 29.41);
+    float fabric = smoothstep(draw,draw+footprint.y+0.012,roomUv.y);
+    float slats = cos(roomUv.y * 144.0) * (1.0 - smoothstep(0.012,0.047,footprint.y));
+    float pull = 1.0 - smoothstep(0.07,0.22,min(roomUv.x,1.0-roomUv.x));
+    float drape = max(fabric, 0.78 * pull) * shade;
+    vec3 cotton = mix(vec3(0.21,0.17,0.12),vec3(0.135,0.18,0.185),fract(roomId * 8.1));
+    glass = mix(glass,cotton * (0.89 + 0.14 * slats),drape);
+    interiorVisibility *= 1.0 - drape;
+    owLit *= 1.0 - 0.48 * drape;
+  }
   glass = mix(glass, vec3(0.17, 0.155, 0.125), blind * 0.72);
   glass = mix(glass,interiorColor,interiorVisibility);
   diffuseColor.rgb = mix(diffuseColor.rgb, glass, owGlass);
@@ -484,7 +545,7 @@ if (owGlass > 0.001) {
 }`,
       );
   };
-  material.customProgramCacheKey = () => 'festival-facades-v14-quay-metal';
+  material.customProgramCacheKey = () => 'festival-facades-v15-rooftops';
   return material;
 }
 
@@ -908,7 +969,7 @@ export class Buildings {
     if (
       !s.frontSide &&
       this.roads &&
-      (s.kind === 'shop' || s.kind === 'block' || s.kind === 'terminal')
+      (s.kind === 'shop' || s.kind === 'block' || s.kind === 'terminal' || s.kind === 'house')
     ) {
       this.roads.nearest(s.x, s.z, this.nearestRoad);
       streetSide = (this.nearestRoad.x - s.x) * -n + (this.nearestRoad.z - s.z) * c >= 0 ? 2 : 0;
@@ -925,6 +986,8 @@ export class Buildings {
         e = local(x0, eave, z0);
       const layout = facadeLayout(s, len, sideIndex, sideIndex === streetSide);
       if (layout) {
+        if (s.kind === 'house' && sideIndex === streetSide)
+          addHouseEntrance(s, nz, layout.bays, layout.bayWidth, box);
         this.stats.openings += layout.openings.length;
         addRecessedFacade(
           m,
@@ -1021,15 +1084,18 @@ export class Buildings {
         }
       }
     } else if (pitched) {
-      // Gable roof along local x, ridge rising 0.45 × half depth, eaves overhang.
+      // Tile courses follow the true slope and extend beyond the fascia.
       const ridge = top + hz * 0.55,
-        o = 0.45;
+        o = 0.45,
+        edge = top - 0.086,
+        fall = Math.hypot(hz + o, ridge - edge);
+      addEaves(m, local, hx + o, hz + o, ridge, edge, detailFacade);
       const ra = local(-hx - o, ridge, 0),
         rb = local(hx + o, ridge, 0);
       for (const side of [-1, 1]) {
-        const ea = local(-hx - o, top - 0.15, side * (hz + o)),
-          eb = local(hx + o, top - 0.15, side * (hz + o));
-        const slope = Math.atan2(ridge - top, hz),
+        const ea = local(-hx - o, edge, side * (hz + o)),
+          eb = local(hx + o, edge, side * (hz + o));
+        const slope = Math.atan2(ridge - edge, hz + o),
           ny = Math.cos(slope),
           nl = Math.sin(slope) * side;
         const corners = side > 0 ? [ea, eb, rb, ra] : [eb, ea, ra, rb];
@@ -1038,9 +1104,9 @@ export class Buildings {
           [-n * nl, ny, c * nl],
           [
             [0, 0],
-            [2 * hx, 0],
-            [2 * hx, hz],
-            [0, hz],
+            [2 * (hx + o), 0],
+            [2 * (hx + o), fall],
+            [0, fall],
           ],
           roof,
           roofFacade,
@@ -1053,7 +1119,8 @@ export class Buildings {
             : [local(hx, top, hz), local(hx, top, -hz), local(hx, ridge, 0)],
           [c * side, 0, n * side],
           wall,
-          [style, kind, -3, s.height],
+          [style, kind, -3, facadeFinish(wall)],
+          [[0, s.height], [2 * hz, s.height], [hz, ridge - base]],
         );
       }
       if (s.kind === 'farm') {
@@ -1079,8 +1146,6 @@ export class Buildings {
             box(x + side * 0.07, y, (hand * width) / 2, 0.15, height + 0.19, 0.11, 0xb3a18b);
           box(x + side * 0.11, y + height / 2 + 0.07, 0, 0.39, 0.12, width + 0.34, 0x66594c);
         }
-        for (const side of [-1, 1])
-          box(0, top - 0.18, side * (hz + o - 0.08), 2 * (hx + o), 0.18, 0.14, 0x766758);
       }
       if (s.kind === 'chapel') {
         // Bell tower at the west end.
@@ -1152,7 +1217,10 @@ export class Buildings {
         hz * 2 + 0.12,
         0x736f66,
       );
-      box(0, top - 0.08, 0, hx * 2 + 0.5, 0.25, hz * 2 + 0.5, trim);
+      // Keep the solid cornice below the deck. Its top previously obscured
+      // the whole flat roof and intersected the pitched tiles.
+      const lip = pitched ? 0.28 : 0.5;
+      box(0, top - 0.155, 0, hx * 2 + lip, 0.25, hz * 2 + lip, trim);
       for (const side of [-1, 1]) {
         box(side * (hx - 0.1), base + s.height / 2, -hz - 0.035, 0.32, s.height, 0.13, trim);
         box(side * (hx - 0.1), base + s.height / 2, hz + 0.035, 0.32, s.height, 0.13, trim);
@@ -1177,7 +1245,7 @@ export class Buildings {
         // Roof parapets: the upper skyline now has thickness and returns.
         for (const side of [-1, 1]) {
           box(0, top + 0.25, side * (hz - 0.1), hx * 2, 0.5, 0.2, wall);
-          box(side * (hx - 0.1), top + 0.25, 0, 0.2, 0.5, hz * 2, wall);
+          box(side * (hx - 0.1), top + 0.25, 0, 0.2, 0.5, hz * 2 - 0.4, wall);
         }
         if (s.kind === 'block' && (s.style & 3) !== 0) {
           // Setback service floor and overhanging metal cap vary the skyline
@@ -1195,18 +1263,7 @@ export class Buildings {
           );
           box(0, top + 2.23, hz * 0.12, rx * 2 + 0.4, 0.16, rz * 2 + 0.4, 0x3a4548);
         }
-        // Roof services make scale readable from taller chase/photo views.
-        box(-hx * 0.6, top + 0.5, hz * 0.45, Math.min(2.1, hx * 0.42), 0.9, 1.4, 0x839093);
-        for (let rib = 0; rib < 4; rib++)
-          box(
-            -hx * 0.6,
-            top + 0.5,
-            hz * 0.45 - 0.69 + rib * 0.22,
-            Math.min(2.15, hx * 0.44),
-            0.11,
-            0.06,
-            0x424b4d,
-          );
+        addCondenser(m, s, local, box, detailFacade);
       } else if (farm) {
         const ridge = top + hz * 0.55;
         const length = Math.min(4.4, hx * 0.42);

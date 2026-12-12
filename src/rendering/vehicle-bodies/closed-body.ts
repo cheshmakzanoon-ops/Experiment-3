@@ -44,6 +44,7 @@ import { cutFestivalBodyPockets, warpFestivalNose } from './festival-nose.ts';
 import { roadSplitter, addRoadUndertray, addHatchVisor } from './road-underbody.ts';
 import { addFarReversingOptics, warpFestivalRear } from './festival-rear.ts';
 import { cutFestivalDoorJoints, shapeFestivalSide } from './festival-side.ts';
+import { deckSpoiler, uprightSeat, wingEndplate, wingUpright } from './deck-aero.ts';
 
 /** Closed-wheel bodies (GT, prototype, saloon, roadster, rally, truck, road
  * supercar) generated from a ClosedSheet. The lower body is one loft of
@@ -669,9 +670,7 @@ function wing(
     y = f.y(w.height);
   const group = new Parts();
   if (w.kind === 'ducktail' || w.kind === 'lip') {
-    const lip = aerofoil(w.chord, 0.05, -0.04, span, detail === 0 ? 12 : 6);
-    lip.rotateX(-0.25);
-    parts.add(lip, mats.paint, placed(0, y, z));
+    parts.add(deckSpoiler(model, w, detail), mats.paint);
     return;
   }
   const steps = detail === 0 ? 14 : detail === 1 ? 8 : 4;
@@ -684,42 +683,25 @@ function wing(
     );
   // Endplates.
   for (const side of [-1, 1]) {
-    const plate = roundedBox(0.012, 0.2 + (w.flap ? 0.06 : 0), w.chord * 1.45, 0.004, 1);
-    group.add(plate, carbon, placed(side * (span / 2 + 0.006), y + 0.02, z - w.chord * 0.6));
+    group.add(wingEndplate(w, detail), carbon, placed(side * (span / 2 + 0.006), y, z));
   }
   const deckAt = (zz: number, x: number) => model.surfaceY(zz, x);
-  if (w.kind === 'swan-neck' && detail < 2)
+  if (w.kind === 'pedestal' || w.kind === 'swan-neck') {
+    const seat = uprightSeat(model, w);
     for (const side of [-1, 1]) {
-      const x = side * span * 0.22,
-        z0 = z + 0.05,
-        y0 = deckAt(z0, Math.abs(x)) - 0.01;
       group.add(
-        tubeGeometry(
-          [
-            [x, y0, z0],
-            [x, y + 0.1, z0 - 0.05],
-            [x, y + 0.13, z - w.chord * 0.35],
-            [x, y + 0.03, z - w.chord * 0.55],
-          ],
-          0.012,
-          detail === 0 ? 16 : 8,
-          6,
-        ),
+        wingUpright(w, z - seat.z, Math.max(0.03, y - seat.y + 0.014), detail),
         carbon,
+        placed(side * seat.x, y, z),
       );
+      if (detail < 2)
+        group.add(
+          roundedBox(0.057, 0.018, 0.143, 0.005, 1),
+          carbon,
+          placed(side * seat.x, seat.y, seat.z),
+        );
     }
-  else if (w.kind === 'pedestal' || w.kind === 'swan-neck')
-    for (const side of [-1, 1]) {
-      const x = side * span * 0.28,
-        zz = z - w.chord * 0.4;
-      const y0 = deckAt(zz, Math.abs(x)) - 0.01;
-      group.add(
-        roundedBox(0.014, Math.max(0.05, y - y0), 0.12, 0.004, 1),
-        carbon,
-        placed(x, (y + y0) / 2, zz),
-      );
-    }
-  else if (w.kind === 'full-width')
+  } else if (w.kind === 'full-width')
     for (const side of [-1, 1]) {
       // Endplates run down to the rear bodywork.
       const x = side * (span / 2 + 0.006),

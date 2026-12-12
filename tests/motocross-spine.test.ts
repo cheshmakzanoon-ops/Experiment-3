@@ -120,6 +120,48 @@ describe('motocross articulated torso and corner gaze', () => {
     },
   );
 
+  it('maintains the shoulder flare and padded helmet opening through turns and landings', () => {
+    const rider = new Rider(colours, 'high', 'motocross');
+    const head = rider.root.getObjectByName('Rider head and helmet')!;
+    const chest = rider.root.getObjectByName('Motocross upper chest')!;
+    const gaiter = rider.root.getObjectByName('Motocross neck liner above textile collar')!;
+    const collar = rider.root.getObjectByName('Motocross rib-knit jersey collar')!;
+    const ray = new T.Raycaster();
+    const contact = (frame: T.Object3D, parts: T.Object3D[], y: number, z: number, side: number) => {
+      ray.ray.origin.set(0.21 * side, y, z).applyMatrix4(frame.matrixWorld);
+      ray.ray.direction.set(-side, 0, 0).transformDirection(frame.matrixWorld);
+      const hit = ray.intersectObjects(parts)[0];
+      return hit ? 0.21 - hit.distance : 0;
+    };
+    try {
+      for (const pose of [
+        { ...base, standing: 0 },
+        base,
+        { ...base, lean: -0.64, steer: 0.08, compression: 0.7 },
+        { ...base, lean: 0.5, steer: -0.11, compression: 1, body: 0.8 },
+      ]) {
+        rider.ride(pose);
+        rider.root.updateMatrixWorld(true);
+        for (const side of [-1, 1]) {
+          // Measure real surface intersections in the two moving frames.
+          // The gaiter overlaps both the turned hem and helmet padding.
+          const shoulder = contact(chest, [collar], 0.529, 0.027, side);
+          const throat = contact(chest, [gaiter], 0.562, 0.031, side);
+          expect(shoulder).toBeGreaterThan(0.093);
+          expect(throat).toBeGreaterThan(0.066);
+          expect(shoulder - throat).toBeGreaterThan(0.018);
+          expect(contact(head, [head], 0.033, 0.01, side)).toBeGreaterThan(0.074);
+          for (let i = 0; i <= 10; i++) {
+            const radius = contact(chest, [collar, gaiter, head], 0.529 + i * 0.008, 0.031, side);
+            expect(radius).toBeGreaterThan(0.056);
+          }
+        }
+      }
+    } finally {
+      rider.dispose();
+    }
+  });
+
   it('keeps the collar and neck liner seated on the upper jersey through compression and countersteering', () => {
     const rider = new Rider(colours, 'mid', 'motocross'),
       helmet = rider.root.getObjectByName('Rider head and helmet')!,

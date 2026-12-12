@@ -1301,7 +1301,9 @@ export const BODY_SHEETS: Readonly<Record<string, BodySheet>> = Object.freeze({
     cabin: [0.2, 0.4, 0.84, 1.06],
     roofWidth: 0.66,
     flare: [0.15, 0.15],
-    wing: { kind: 'swan-neck', at: 1.08, height: 1.38, chord: 0.34, span: 0.96, flap: true },
+    // The electric rallycross car carries its swan neck low over the deck.
+    // Keep the top flap near the roofline, clear of the lifted RC-X6 roof wing.
+    wing: { kind: 'swan-neck', at: 1.08, height: 1.26, chord: 0.34, span: 0.96, flap: true },
     splitter: 0.07,
     diffuser: 0.05,
     mirrors: true,

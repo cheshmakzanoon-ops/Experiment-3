@@ -4,6 +4,7 @@ import { racingLineFor } from '../../simulation/racing-line.ts';
 import { gpGridSlot } from '../../simulation/gp-grid.ts';
 import type { Track } from '../../simulation/track.ts';
 import { ROAD_REPAIR_GLSL, ROAD_SEALANT } from '../road-macro.ts';
+import { pavingFinish, PAVING_NORMAL } from './paving.ts';
 import { tyreMarkZones } from '../tyre-marks.ts';
 import { chainShaderHook, injectAfter, injectBefore, injectDeclarations } from './shader-hooks.ts';
 
@@ -489,7 +490,8 @@ export function installRoadDetail(
       injectDeclarations(
         shader,
         'map_fragment',
-        `float apexLineMask = 0.0, apexSealant = 0.0, apexRepair = 0.0, apexDust = 0.0;`,
+        `float apexLineMask = 0.0, apexSealant = 0.0, apexRepair = 0.0, apexDust = 0.0;
+        float apexPavingRough = 0.0, apexPavingSlope = 0.0;`,
       );
       // After every map-stage term (finish, macro, water, marbles): the line is
       // laid rubber on top of the surface, and needs the physics state sample.
@@ -606,15 +608,18 @@ export function installRoadDetail(
         vec3 apexRepairState = apexRoadRepair(vRoadMetres, ${g(lapLength)});
         apexRepair = apexRepairState.x;
         diffuseColor.rgb *= mix(1.0, apexRepairState.y, apexRepair);
+        ${pavingFinish(lapLength)}
         apexSealant = max(apexRoadSealant(vAsphaltWorld)${gpVenue ? ` * ${g(V.sealant)}` : ''}, apexRepairState.z);
         diffuseColor.rgb = mix(diffuseColor.rgb, apexSealantColour, apexSealant * 0.85);
       }`,
       );
+      injectAfter(shader, 'normal_fragment_maps', PAVING_NORMAL, 'fragment');
       // Roughness before the water film takes over (the wet mix follows).
       injectAfter(
         shader,
         'roughnessmap_fragment',
         `roughnessFactor -= ${g(R.lineRoughness)} * apexLineMask;
+      roughnessFactor += apexPavingRough;
       roughnessFactor -= 0.05 * apexRepair;
       roughnessFactor += 0.05 * apexDust;
       roughnessFactor = mix(roughnessFactor, ${g(ROAD_SEALANT.roughness)}, apexSealant);`,

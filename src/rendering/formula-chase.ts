@@ -39,3 +39,27 @@ export class FormulaChaseSightline {
     gaze.y += gain * clamp(gradeChange * FORMULA_CHASE.lookAhead, -0.32, 0.32);
   }
 }
+
+/**
+ * Local boom deflection in metres. Load comes from the simulated chassis
+ * accelerometer (positive X left, Z forwards), including ABS and traction
+ * limits. The eye trails acceleration and moves up under braking so the
+ * driver can still see the corner entrance. The chase spring damps the
+ * requested deflection along with the boom in a single integration.
+ */
+export function formulaBoomLoad(
+  out: Vector3,
+  speed: number,
+  lateralG: number,
+  longitudinalG: number,
+  gain: number,
+) {
+  if (!Number.isFinite(speed + lateralG + longitudinalG + gain)) return out.set(0, 0, 0);
+  const amount = smooth(4, 22, speed) * Math.sqrt(clamp(gain, 0, 1));
+  const surge = Math.tanh(longitudinalG / 2);
+  return out.set(
+    -0.18 * amount * Math.tanh(lateralG / 3),
+    -0.045 * amount * surge,
+    -0.13 * amount * surge,
+  );
+}

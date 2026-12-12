@@ -1,4 +1,4 @@
-import { HelmetTethers } from './driver-restraints.ts';
+import { HelmetTethers, HANS_ANCHOR } from './driver-restraints.ts';
 import { ShiftFinger, shiftPaddleGeometry, PADDLE_PULL } from './driver-controls.ts';
 import type { DriverAsset, DriverSkin } from './driver-asset.ts';
 import { ElbowSleeve } from './elbow-sleeve.ts';
@@ -107,6 +107,7 @@ export class DriverRig {
   readonly tethers: HelmetTethers;
   private paddleMatrix = new T.Matrix4();
   private paddleOffset = new T.Matrix4();
+  readonly neck = new T.Vector3(0, 0.17, -0.4);
   headRoll = 0;
   headPitch = 0;
   headYaw = 0;
@@ -208,7 +209,15 @@ export class DriverRig {
     this.headRoll = T.MathUtils.clamp(pose.headRoll * HEAD_ROLL_GAIN, -0.105, 0.105);
     this.headPitch = pose.headPitch;
     this.headYaw = gaze;
-    this.tethers.update(this.headPitch, this.headRoll, this.headYaw);
+    // The shoulder harness arrests the chest first. Give the head its
+    // residual displacement under braking, cornering and kerb compression.
+    // Sample the filtered accelerometer directly, with finite collar travel.
+    const sideLoad = Math.tanh(lateralG / 3.25);
+    const driveLoad = Math.tanh(longitudinalG / 2.8);
+    const heave = Math.tanh((verticalG - 1) / 2.1);
+    this.neck.set(-0.009 * sideLoad, 0.17 - 0.008 * heave, -0.4 - 0.012 * driveLoad);
+    const restraintHeight = HANS_ANCHOR.y * this.body.scale.y + this.body.position.y;
+    this.tethers.update(this.headPitch, this.headRoll, this.headYaw, this.neck, restraintHeight);
     this.actions.sample(time, gear, mode);
     this.steering.updateMatrix();
     for (const [index, arm] of this.arms.entries()) {
@@ -217,6 +226,13 @@ export class DriverRig {
         .copy(arm.hand.position)
         .add(this.delta.set(0, -0.043, -0.038))
         .applyMatrix4(this.steering.matrix);
+      // Brace against the steering rim through the elbow plane. The wheel
+      // retains both wrists and the IK still preserves both bone lengths.
+      arm.pole.set(
+        arm.side * (0.24 - 0.021 * driveLoad) - 0.016 * sideLoad,
+        -0.32 - 0.018 * heave,
+        -0.23 - 0.012 * driveLoad,
+      );
       arm.pose.solve(arm.shoulder, this.target, arm.pole, UPPER, LOWER);
       if (this.skin)
         this.skin.pose(

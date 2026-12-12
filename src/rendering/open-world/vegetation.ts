@@ -11,6 +11,7 @@ import { TILE_TREE_STRIDE } from './tile-data.ts';
 import { FESTIVAL_PALETTE } from '../assets/sky-catalogue.ts';
 import type { QualityPreset } from '../options.ts';
 import { PhotoForest, type PhotoPlant } from '../vegetation/forest.ts';
+import { installCircuitCanopy } from '../vegetation/materials.ts';
 import type { VegetationLibrary } from '../vegetation/library.ts';
 import { photoPlants } from '../vegetation/planting.ts';
 import { plantHash, plantTint, SPECIES, treeRole } from '../vegetation/species.ts';
@@ -113,6 +114,14 @@ export class Vegetation {
   setPhotoLibrary(library: VegetationLibrary | null, ground?: (x: number, z: number) => number) {
     this.photo = library;
     this.ground = ground;
+    // Preserve leaf sky exposure and alpha-weighted impostor colour all
+    // the way down a street. The same hook runs for both foliage LODs.
+    if (library) {
+      for (const tree of library.trees) {
+        if (tree.cardMaterial) installCircuitCanopy(tree.cardMaterial);
+        if (tree.impostorMaterial) installCircuitCanopy(tree.impostorMaterial);
+      }
+    }
   }
   private ground: ((x: number, z: number) => number) | undefined;
   get photographic() {
@@ -170,10 +179,20 @@ export class Vegetation {
         z = trees[i + 1],
         y = trees[i + 6];
       if (kind === TREE_SPECIES.STREET && avenueSpecies) {
+        // The linden atlas is a dark forest exposure. Street trees have
+        // open crowns and receive reflected light from the pale paving.
+        // Match both LODs with the existing linear instance tint.
+        const [r, g, b] = plantTint(plantHash(x, z, 79), 'city');
         street.push({
-          species: avenueSpecies.id, x, y: y - 0.04, z,
-          scale: h / avenueSpecies.info.height, yaw: trees[i + 4],
-          tint: plantTint(plantHash(x, z, 79), 'city'),
+          species: avenueSpecies.id,
+          x,
+          y: y - 0.04,
+          z,
+          scale: h / avenueSpecies.info.height,
+          yaw: trees[i + 4],
+          spread: 0.96 + trees[i + 5] * 0.23,
+          lean: (plantHash(x, z, 218) - 0.5) * 0.065,
+          tint: [r * 1.93, g * 2.27, b * 1.86],
         });
         continue;
       }

@@ -14,6 +14,7 @@ import { tagWeatherSurface } from '../weather-presentation.ts';
 import { Rider, type RiderDetail } from '../rider.ts';
 import { installMudOn, tagMudExposure, type MudUniforms } from './mud.ts';
 import { installMxForkSurface, MX_STANCHION_LENGTH, MX_WIPER_Y } from './mx-fork-surface.ts';
+import { MxTyreContact } from './mx-tyre-contact.ts';
 import { MxPresentationRoot } from './mx-presentation-root.ts';
 import {
   MotocrossAxles,
@@ -153,6 +154,7 @@ export class DirtBikeModel {
   private readonly plastics: T.MeshStandardMaterial[] = [];
   private readonly chain?: MotocrossChainDrive;
   private readonly tyreFinish?: MotocrossTyreFinish;
+  private readonly tyreContact?: MxTyreContact;
   private disposed = false;
   constructor(
     readonly definition: VehicleDefinition,
@@ -323,6 +325,11 @@ export class DirtBikeModel {
       supermoto ? 'road' : 'knobby',
       detail !== 'far',
     );
+    if (!supermoto && detail === 'high') {
+      this.tyreContact = new MxTyreContact(
+        tyreMaterial, frontRim, rearRim, frontR, rearR, this.axles,
+      );
+    }
     // Both the knobby and the 17-inch supermoto wheels use crossed stainless wire.
     // Keep the moving-wire shader off the shared steel used by fixed hardware.
     const spokeMetal = detail === 'far' ? m.steel : new T.MeshStandardMaterial({
@@ -821,20 +828,34 @@ export class DirtBikeModel {
       const shroud = add(this.sprung, duct, shroudMaterial, side * 0.184, 0, 0);
       shroud.rotation.y = side * 0.12;
       shroud.name = 'Motocross folded radiator shroud';
-      if (detail === 'high')
+      if (detail === 'high') {
+        // Locate each shouldered screw on the finished triangulated duct.
+        // The knee pocket, lip and tank return have different local normals.
+        shroud.updateMatrix();
+        const local = new T.Mesh(duct, shroudMaterial);
+        const ray = new T.Raycaster();
+        const axis = new T.Vector3(0, 1, 0);
         for (const [z, y] of [
           [-0.122, 0.09],
           [0.156, -0.242],
           [0.277, 0.094],
-        ])
-          add(
-            this.sprung,
-            new T.CylinderGeometry(0.006, 0.006, 0.007, 6),
-            this.m.steel,
-            side * 0.194,
-            y,
-            z,
-          ).rotation.z = Math.PI / 2;
+        ]) {
+          ray.set(new T.Vector3(side * 0.15, y, z), new T.Vector3(-side, 0, 0));
+          const hit = ray.intersectObject(local)[0];
+          if (!hit?.face) continue;
+          const n = hit.face.normal.transformDirection(shroud.matrix);
+          const point = hit.point.applyMatrix4(shroud.matrix);
+          const seal = add(this.sprung, new T.CylinderGeometry(0.011, 0.012, 0.003, 12), this.m.dark);
+          seal.quaternion.setFromUnitVectors(axis, n);
+          seal.position.copy(point);
+          const washer = add(this.sprung, new T.CylinderGeometry(0.008, 0.009, 0.002, 12), this.m.steel);
+          washer.quaternion.copy(seal.quaternion);
+          washer.position.copy(point).addScaledVector(n, 0.002);
+          const head = add(this.sprung, new T.CylinderGeometry(0.005, 0.0055, 0.004, 6), this.m.aluminium);
+          head.quaternion.copy(seal.quaternion);
+          head.position.copy(point).addScaledVector(n, 0.004);
+        }
+      }
     }
     // Tank and upper shroud body from the seat nose to the steering head,
     // its filler cap and breather, the airbox behind the frame and the seat.
@@ -1122,6 +1143,19 @@ export class DirtBikeModel {
       applyMxAssemblyOcclusion(`${definition.id}/bars/${detail}`, this.steer,
         [this.forkLower, this.throttleTube, this.frontBrakeLever, this.brakeHose?.root], 0.008, 0.09);
     }
+    const contact = this.tyreContact;
+    if (contact) {
+      // Batching replaces the source meshes. Bind the two final tyre
+      // draws so the silhouette and the shadows deform together.
+      for (const spin of [this.frontSpin, this.rearSpin]) {
+        spin.traverse((mesh) => {
+          if (mesh instanceof T.Mesh && mesh.material === tyreMaterial) {
+            mesh.customDepthMaterial = contact.depth;
+            mesh.customDistanceMaterial = contact.distance;
+          }
+        });
+      }
+    }
     installMudOn(this.root, this.mud);
   }
   pose(v: BikePoseValues) {
@@ -1189,6 +1223,7 @@ export class DirtBikeModel {
     this.mud.offroadMud.value = T.MathUtils.clamp(v.mud ?? 0, 0, 1);
     this.mud.offroadMudWet.value = T.MathUtils.clamp((v.mudWet ?? 0) * 1.6, 0, 1);
     this.tyreFinish?.update(v);
+    this.tyreContact?.update(v, this.root, this.rider.ground.dirt);
     const forkStroke = T.MathUtils.clamp(
       (fork - this.axles.sag.fork) / (b.forkTravel - this.axles.sag.fork),
       0,
@@ -1238,6 +1273,7 @@ export class DirtBikeModel {
       // Suspension travel separately drives the rider's compression response.
       this.scratch.set(0, 0, 1).applyQuaternion(this.root.quaternion);
       const chassisPitch = -Math.asin(T.MathUtils.clamp(this.scratch.y, -1, 1));
+      const frontLoad = Math.max(0, v.mxFrontLoad ?? 0), rearLoad = Math.max(0, v.mxRearLoad ?? 0);
       this.rider.ride({
         lean: v.chassisLean,
         leanRate: v.leanRate,
@@ -1263,6 +1299,7 @@ export class DirtBikeModel {
         compression: (forkStroke + rearStroke) / 2,
         compressionBias: bias,
         supportG: v.dirtSupportG,
+        mxAxleBalance: (frontLoad - rearLoad) / Math.max(1, frontLoad + rearLoad),
         motocrossRace: this.definition.classId === 'motocross',
         mxBottoming: v.mxBottoming,
         mxFlightTime: v.mxFlightTime,
@@ -1275,6 +1312,7 @@ export class DirtBikeModel {
     this.disposed = true;
     this.rider.root.removeFromParent();
     this.rider.dispose();
+    this.tyreContact?.dispose();
     this.rearBrakeLine?.skeleton.dispose();
     this.root.traverse((o) => {
       if (o instanceof T.InstancedMesh) o.dispose();

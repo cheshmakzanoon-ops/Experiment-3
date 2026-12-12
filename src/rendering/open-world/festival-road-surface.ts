@@ -153,6 +153,8 @@ const SURFACE_COLOR = /* glsl */ `
 float festivalPolish = 0.0;
 float festivalRepair = 0.0;
 float festivalSeal = 0.0;
+float festivalRelief = 0.0;
+float festivalGrain = 0.0;
 {
   vec2 q = vFestivalRoadMetres;
   vec2 footprint = max(fwidth(q), vec2(0.0005));
@@ -168,15 +170,39 @@ float festivalSeal = 0.0;
   float age = clamp(festivalSurfaceAge, 0.0, 1.0);
   float wearNoise = owNoise(vec2(q.x * 0.42 + seed, q.y * 0.095));
 
-  // Two wheel paths in each real lane. Broad, slight polish provides a
-  // directional cue without painting a racing line through every corner.
+  // Traffic wanders about a lane centre. A shallow compacted trough is
+  // wider than the two polished contact bands and collects water first.
   float laneX = mod(q.x + halfRoad, max(lanePitch, 1.0)) - lanePitch * 0.5;
+  float laneIndex = floor((q.x + halfRoad) / max(lanePitch, 1.0));
+  float laneSeed = seed + laneIndex * 7.1;
+  if (roadUse > 0.5) laneX += (owNoise(vec2(q.y * 0.035, laneSeed)) - 0.5) * 0.25;
   float wheelDistance = abs(abs(laneX) - ${f(S.wheelOffset)});
-  festivalPolish = (1.0 - smoothstep(${f(S.wheelHalfWidth * 0.45)}, ${f(S.wheelHalfWidth)} + footprint.x, wheelDistance));
-  festivalPolish *= (0.45 + 0.55 * wearNoise) * roadUse * admission;
-  festivalPolish *= 1.0 - smoothstep(0.16, 0.45, footprint.x);
-  festivalPolish *= (1.0 - smoothstep(halfRoad - 0.3, halfRoad, abs(q.x)));
-  diffuseColor.rgb *= 1.0 - festivalPolish * mix(0.025, 0.075, age);
+  float rut = (1.0 - smoothstep(0.02, 0.64, wheelDistance)) * roadUse * admission;
+  float laneFade = (1.0 - smoothstep(0.16, 0.54, footprint.x))
+                 * (1.0 - smoothstep(halfRoad - 0.3, halfRoad, abs(q.x)));
+  float contact = 1.0 - smoothstep(0.02, ${f(S.wheelHalfWidth * 1.3)} + footprint.x, wheelDistance);
+  festivalPolish = mix(rut, contact * roadUse * admission, 0.45) * (0.64 + 0.36 * wearNoise) * laneFade;
+  diffuseColor.rgb *= 1.0 - festivalPolish * mix(0.076, 0.173, age);
+
+  if (festivalRoadDetail > 0.5) {
+    // Filter small chips by their projected footprint. Their slope is
+    // added to the scanned normal, never to the physical running surface.
+    float aggregate = owNoise(q * 25.7 + seed) - 0.5;
+    if (pixel < 0.055) {
+      festivalGrain = aggregate * (1.0 - smoothstep(0.012, 0.055, pixel));
+      festivalGrain += (owNoise(q * 65.1) - 0.5) * (1.0 - smoothstep(0.003, 0.019, pixel));
+      diffuseColor.rgb *= 1.0 + festivalGrain * mix(0.205, 0.085, festivalPolish);
+    }
+    if (roadUse > 0.5) {
+      float sweep = owNoise(vec2(q.x * 4.5 + laneSeed, q.y * 0.12)) - 0.5;
+      float traffic = admission * laneFade;
+      float verge = smoothstep(0.27, 0.50, abs(laneX) / lanePitch);
+      float fines = (0.38 + 0.62 * wearNoise) * verge * traffic;
+      diffuseColor.rgb *= 1.0 + (sweep * 0.125 + (owHash(vec2(laneSeed,5.2)) - 0.5) * 0.065) * traffic
+                        + vec3(0.16,0.116,0.081) * fines;
+    }
+    festivalRelief = aggregate * 0.00075 - rut * mix(0.002, 0.008, age);
+  }
 
   if (vFestivalSurfaceData.x < -0.5 && vFestivalSurfaceData.y > 0.0) {
     float threshold = vFestivalSurfaceData.y;
@@ -238,6 +264,7 @@ float festivalSeal = 0.0;
   vec2 repairP = vec2(q.x - centreX, mod(q.y, ${f(S.repairCell)}) - centreY);
   vec2 repairD = abs(repairP) - vec2(halfWidth, halfLength);
   float boundary = max(repairD.x, repairD.y);
+  festivalRelief += (1.0 - smoothstep(0.0, 0.035, abs(boundary))) * 0.0025 * repairEnabled;
   // Chipping fades by pixel footprint; it cannot shimmer as the road recedes.
   boundary += (owNoise(q * 13.0 + vec2(seed, 0.0)) - 0.5) * 0.038 * fine;
   festivalRepair = (1.0 - smoothstep(-pixel, pixel, boundary)) * repairEnabled;
@@ -273,6 +300,7 @@ float festivalSeal = 0.0;
       bool ckSealed = owHash(vec2(ckCell + 23.7, seed + 4.4)) < ${f(S.crackSealed)};
       float ckW = mix(${f(S.crackSealHalfWidth[0])}, ${f(S.crackSealHalfWidth[1])}, owNoise(vec2(q.x * 1.3, ckCell + 0.5)));
       float ckHalf = ckSealed ? ckW : ${f(S.crackHalfWidth)};
+      festivalRelief += (1.0 - smoothstep(0.0, ckHalf, abs(ckS))) * ckRun * (ckSealed ? 0.002 : -0.001);
       float ckCover = clamp((min(ckHalf, ckS + ckAa * 0.5) - max(-ckHalf, ckS - ckAa * 0.5)) / ckAa, 0.0, 1.0) * ckRun;
       if (ckSealed) ckSeal = ckCover; else ckOpen = ckCover;
     }
@@ -309,6 +337,8 @@ float festivalSeal = 0.0;
   if (wet > 0.25) {
     vec3 roadWorldNormal = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz);
     float incline = length(roadWorldNormal.xz) / max(0.1, abs(roadWorldNormal.y));
+    float troughWater = rut * laneFade * smoothstep(0.29, 0.82, wet) * (0.4 + 0.6 * wearNoise);
+    apexPuddle = max(apexPuddle, troughWater * apexPuddleAmount);
     apexPuddle *= 1.0 - smoothstep(0.035, 0.12, incline) * 0.88;
   }
 }
@@ -317,8 +347,22 @@ float festivalSeal = 0.0;
 const SURFACE_ROUGHNESS = /* glsl */ `
 {
   float festivalDry = 1.0 - smoothstep(0.05, 0.65, clamp(apexSurfaceWetness * apexWetAmount, 0.0, 1.0));
-  roughnessFactor = clamp(roughnessFactor - festivalPolish * 0.032 * festivalDry + festivalRepair * 0.025 * festivalDry, 0.04, 1.0);
+  roughnessFactor = clamp(roughnessFactor + (festivalGrain * 0.155 - festivalPolish * 0.096 + festivalRepair * 0.025) * festivalDry, 0.04, 1.0);
   roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.53), festivalSeal * festivalDry);
+}
+`;
+
+// Surface gradient in view space. Differentiating the height before
+// applying its distance filter avoids second derivatives of fwidth.
+const SURFACE_NORMAL = /* glsl */ `
+if (festivalRoadDetail > 0.5) {
+  vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+  vec3 x = cross(dy, normal), y = cross(normal, dx);
+  float det = dot(dx, x);
+  vec3 slope = dFdx(festivalRelief) * x + dFdy(festivalRelief) * y;
+  float pixel = max(length(dx), length(dy));
+  float weight = (1.0 - smoothstep(0.015, 0.055, pixel)) * (1.0 - apexPuddle * 0.85);
+  normal = normalize(normal - slope * weight * sign(det) / max(1e-8, abs(det)));
 }
 `;
 
@@ -328,7 +372,7 @@ export function installFestivalRoadSurface(material: T.MeshPhysicalMaterial, age
   if (!material.userData.wetSurface)
     throw new Error('Festival road surfacing needs the existing library wet-surface material');
   const ageUniform = { value: age };
-  return chainShaderHook(material, 'festival-road-surface-v3', (shader) => {
+  return chainShaderHook(material, 'festival-road-surface-v4', (shader) => {
     shader.uniforms.festivalSurfaceAge = ageUniform;
     shader.uniforms.festivalRoadDetail = festivalRoadDetail;
     injectDeclarations(
@@ -365,5 +409,6 @@ ${OW_NOISE_GLSL}`,
     );
     injectAfter(shader, 'color_fragment', SURFACE_COLOR, 'fragment');
     injectAfter(shader, 'roughnessmap_fragment', SURFACE_ROUGHNESS, 'fragment');
+    injectAfter(shader, 'normal_fragment_maps', SURFACE_NORMAL, 'fragment');
   });
 }

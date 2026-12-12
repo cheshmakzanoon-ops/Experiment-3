@@ -178,14 +178,19 @@ describe('Festival surfacing integration', () => {
       expect(sa.uniforms.festivalSurfaceAge.value).toBe(0.9);
       expect(sb.uniforms.festivalSurfaceAge.value).toBe(0.32);
       expect(sa.uniforms.festivalSurfaceAge).not.toBe(sb.uniforms.festivalSurfaceAge);
-      expect(studioHookKeys(a).filter((key) => key === 'festival-road-surface-v3')).toHaveLength(1);
+      expect(studioHookKeys(a).filter((key) => key === 'festival-road-surface-v4')).toHaveLength(1);
       expect(a.customProgramCacheKey()).toContain('library-wet-surface-v1');
-      expect(a.customProgramCacheKey()).toContain('festival-road-surface-v3');
+      expect(a.customProgramCacheKey()).toContain('festival-road-surface-v4');
       // Clearcoat consumes the drainage-modified puddle after the original
       // weather sample. A reordering would silently detach it from rain.
       const f = sa.fragmentShader;
       expect(f.indexOf('apexPuddle *=')).toBeGreaterThan(f.indexOf('apexPuddle = wet'));
       expect(f.indexOf('apexPuddle *=')).toBeLessThan(f.indexOf('material.clearcoatRoughness'));
+      expect(f.indexOf('float troughWater')).toBeGreaterThan(f.indexOf('apexPuddle = wet'));
+      expect(f.indexOf('float troughWater')).toBeLessThan(f.indexOf('apexPuddle *='));
+      expect(f.indexOf('dFdx(festivalRelief)')).toBeGreaterThan(
+        f.indexOf('#include <normal_fragment_maps>'),
+      );
       expect(f).toContain('fwidth(q)');
       expect(sa.vertexShader).toContain('vFestivalRoadMetres = uv;');
       expect(sa.vertexShader).toContain('attribute vec2 festivalSurfaceData;');

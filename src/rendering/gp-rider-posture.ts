@@ -15,6 +15,10 @@ export interface GpRiderBodyState {
   plant: number;
   /** Deflection of the upper body relative to the seat under normal load, metres. */
   compression: number;
+  /** Apparent acceleration across the seat in g, positive toward rider left. */
+  crossLoad?: number;
+  /** Fraction of the boot-release stroke demanded by the braking load. */
+  legLift?: number;
 }
 
 const finite = (value: number | undefined, fallback = 0) =>
@@ -44,6 +48,17 @@ export function gpBodyTargets(pose: RiderPose, out: GpRiderBodyState): GpRiderBo
   // Deceleration throws the upper body forward against braced arms; drive
   // pushes it back until the rider loads the tank (handled by `drive`).
   out.surge = T.MathUtils.clamp(-gLong * 0.028, -0.03, 0.045);
+  // In a balanced corner lateral acceleration cancels the component of
+  // gravity across the machine. Only a transient imbalance should pull the
+  // shoulders sideways. Free flight and uninstrumented poses have no load.
+  const lean = T.MathUtils.clamp(finite(pose.lean), -1.3, 1.3);
+  out.crossLoad = pose.roadAirborne || !Number.isFinite(pose.lateralG)
+    ? 0
+    : T.MathUtils.clamp(Math.sin(lean) - finite(pose.lateralG) * Math.cos(lean), -1, 1)
+      * T.MathUtils.smoothstep(speed, 2, 12);
+  out.legLift = pose.roadAirborne ? 0 :
+    T.MathUtils.smoothstep(-gLong, .58, .98) * T.MathUtils.smoothstep(braking, .42, .78) *
+    T.MathUtils.smoothstep(speed, 11, 23);
   // The hips lead a flick: they cross the seat while the chassis still rolls.
   out.sway = T.MathUtils.clamp(offset + leanRate * 0.035, -0.34, 0.34);
   return out;
@@ -73,6 +88,7 @@ export class GpRiderPosture {
   sitUp = 0;
   hang = 0;
   drive = 0;
+  compression = 0;
   /** 0 open chest .. 1 rounded upper back (lowers the neck base). */
   hunch = 0;
   inside = [0, 0];
@@ -102,21 +118,19 @@ export class GpRiderPosture {
         clamp01(0.35 + finite(pose.gLong) * 0.9) *
         (1 - tuck * 0.7),
       surge = T.MathUtils.clamp(body.surge, -0.05, 0.06) * (1 - plant),
-      compression = T.MathUtils.clamp(finite(body.compression), -0.02, 0.046) * (1 - plant);
+      compression = T.MathUtils.clamp(finite(body.compression), -0.02, 0.046) * (1 - plant),
+      crossLoad = T.MathUtils.clamp(finite(body.crossLoad), -1, 1) * (1 - plant);
     // A loaded stop and weight already moving to one side distinguish a
     // corner entry from an upright straight-line stop. Return the boot before
     // the loaded shoulder reaches the apex and keep the rear-brake foot available.
     const release = pose.roadAirborne
       ? 0
-      : sitUp *
-        T.MathUtils.smoothstep(-finite(pose.gLong), 0.58, 0.98) *
-        T.MathUtils.smoothstep(braking, 0.42, 0.78) *
-        T.MathUtils.smoothstep(speed, 11, 23) *
-        (1 - T.MathUtils.smoothstep(bank, 0.21, 0.58));
+      : sitUp * clamp01(finite(body.legLift)) * (1 - T.MathUtils.smoothstep(bank, 0.21, 0.58));
     this.tuck = tuck;
     this.sitUp = sitUp;
     this.hang = hang;
     this.drive = drive;
+    this.compression = compression;
     const hangAbs = Math.min(1, Math.abs(hang));
     // Pelvis: back against the seat hump in a tuck, slid back and lifted
     // slightly onto the pegs under braking, forward at the tank on exit and at
@@ -146,8 +160,8 @@ export class GpRiderPosture {
       // under braking starts looking through the turn before the hips move.
       glance = finite(pose.sight?.yaw) * finite(pose.sight?.weight),
       chestYaw = into * (.20 + .20 * loadedBank) + finite(pose.steer) * .25 * (1 - corner)
-        + glance * .16 * sitUp,
-      chestRoll = -into * (.12 + .20 * loadedBank);
+        + glance * .16 * sitUp + .054 * crossLoad,
+      chestRoll = -into * (.12 + .20 * loadedBank) - .078 * crossLoad;
     this.chestAngles.set(chestPitch, chestYaw, chestRoll, 'ZYX');
     // The pelvis bends less than the chest and turns its inside knee out.
     const flex = 0.07 + tuck * 0.19 + corner * 0.04 - sitUp * 0.05;
@@ -161,7 +175,7 @@ export class GpRiderPosture {
     // tank; the head itself tips up to look ahead), rises over an upright
     // braking chest, leans to the inside in a turn.
     const neckPitch = T.MathUtils.clamp(chestPitch - 0.16 - sitUp * 0.18 - plant * 0.2, 0.2, 1.32),
-      neckRoll = -into * 0.75;
+      neckRoll = -into * 0.75 - .15 * crossLoad;
     this.hunch = tuck * (1 - sitUp) + corner * 0.5 * (1 - tuck);
     this.neck.set(0, 1, 0).applyEuler(neckAngles.set(neckPitch, chestYaw * 0.5, neckRoll, 'ZYX'));
     this.reach.set(0, -0.012 * tuck - compression * 0.2, 0.02 * tuck + 0.015 * drive);
@@ -185,7 +199,7 @@ export class GpRiderPosture {
         .set(side * 0.2, -0.36, -0.03)
         .lerp(tmp.set(side * 0.13, -0.42, 0.04), tuck);
       elbow.lerp(tmp.set(side * 0.34, -0.12, -0.16), sitUp);
-      elbow.x += side * compression * 0.8;
+      elbow.x += side * compression * 0.8 + .024 * crossLoad;
       elbow.lerp(tmp.set(side * 0.62, -0.32, 0.02), inside * (1 - tuck));
       elbow.lerp(tmp.set(side * 0.14, -0.1, -0.16), outside * (1 - tuck));
       elbow.lerp(tmp.set(side * 0.55, -0.12, -0.04), plant);

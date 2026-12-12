@@ -301,9 +301,10 @@ describe('festival traffic visual geometry', () => {
       if (circuit.getX(i) === 2) sites.add([Math.sign(position.getX(i)), Math.sign(position.getZ(i))].join(','));
     }
     expect(sites.size).toBe(4);
-    const shader = { vertexShader: T.ShaderLib.basic.vertexShader } as T.WebGLProgramParametersWithUniforms;
+    const shader = { ...T.ShaderLib.standard, uniforms:{} } as T.WebGLProgramParametersWithUniforms;
     (cars.lamps.material as T.Material).onBeforeCompile(shader, {} as T.WebGLRenderer);
     expect(shader.vertexShader).toContain('position.x * trafficSignalSide < 0.0');
+    expect(shader.fragmentShader).toContain('totalEmissiveRadiance += vColor.rgb');
     cars.dispose();
   });
 

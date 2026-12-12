@@ -215,6 +215,7 @@ export class FestivalRenderer {
   private readonly euler = new T.Euler();
   private initialized = false;
   private lastTime = NaN;
+  private readonly lastBoom = new T.Vector3();
   private readonly lastSubject = new T.Vector3(NaN, NaN, NaN);
   private lastVehicle = -1;
   private disposed = false;
@@ -295,7 +296,7 @@ export class FestivalRenderer {
     this.streetLights = new StreetLightPools(this.roads.lampSockets);
     scene.add(this.streetLights.root);
     this.buildings = new Buildings(structures, world.network);
-    this.dressing = new HorizonDressing(world, structures);
+    this.dressing = new HorizonDressing(world, structures, this.terrain);
     this.practicalLights = new FestivalPracticalLights(this.dressing.lightSockets);
     scene.add(this.practicalLights.root);
     this.water = new Water(world.field);
@@ -841,7 +842,7 @@ export class FestivalRenderer {
           yawRate: presented[o + F.WY],
           longitudinalG: presented[o + F.G_LONG],
         },
-        Math.max(0, Math.min(elapsed, dt)),
+        cut ? 0 : elapsed,
         cut,
       );
       const yaw = bodyYaw + motion.yaw;
@@ -866,13 +867,18 @@ export class FestivalRenderer {
       this.gaze.copy(this.target).addScaledVector(this.temp, rig.lookAhead + motion.lookAhead);
       this.gaze.y += rig.lift;
       const fov = rig.fov + motion.fov;
-      this.camera.fov += (fov - this.camera.fov) * (cut ? 1 : 1 - Math.exp(-dt * 4));
+      this.camera.fov += (fov - this.camera.fov) * (cut ? 1 : -Math.expm1(-elapsed * 4));
       if (cut) {
         this.camera.position.copy(this.desired);
         this.velocity.set(0, 0, 0);
       } else {
         this.temp.subVectors(this.target, this.lastSubject);
-        advanceChaseSpring(this.camera.position, this.velocity, this.desired, 9, dt, this.temp);
+        // Follow the presentation clock. A held frame must not keep
+        // easing the eye or zooming the lens with each wall-clock redraw.
+        this.temp.y = 0;
+        advanceChaseSpring(
+          this.camera.position, this.velocity, this.desired, 9, elapsed, this.temp, this.lastBoom,
+        );
         const floor =
           this.groundHeight(this.camera.position.x, this.camera.position.z, this.target.y) + 0.8;
         if (this.camera.position.y < floor) {
@@ -880,6 +886,7 @@ export class FestivalRenderer {
           this.velocity.y = Math.max(0, this.velocity.y);
         }
       }
+      this.lastBoom.copy(this.desired);
     }
     if (!this.photo && !onboard) {
       if (
@@ -932,7 +939,7 @@ export class FestivalRenderer {
     this.trails.update(presented, this.heightAt);
     this.roads.setNight(night, this.camera.position, this.preset);
     this.buildings.setNight(night, time, this.camera.position);
-    this.dressing.update(time, night, this.camera, this.preset);
+    this.dressing.update(time, night, this.camera, this.preset, this.graphics.vegetationDensity);
     this.details?.update(
       time,
       night,

@@ -1,5 +1,9 @@
 import * as T from 'three';
 import { describe, expect, it } from 'vitest';
+import {
+  motocrossExpansionChamber,
+  motocrossFourStrokeHeader,
+} from '../src/rendering/offroad/motocross-castings.ts';
 import { motocrossHandguard } from '../src/rendering/offroad/motocross-handguard.ts';
 import { mxCrossbarPad } from '../src/rendering/offroad/motocross-bar-pad.ts';
 import { prepareMxFenderFlex } from '../src/rendering/offroad/mx-fender-flex.ts';
@@ -160,6 +164,29 @@ describe('motocross formed bodywork', () => {
             if (side > 0) {
               expect(tail.point.x).toBeLessThan(0.2);
               continue;
+            }
+            // The stinger rises beneath the leading corner of the plate
+            // before it reaches the can. Check the actual swept pipe wall
+            // against the inward-facing skin, including the rolled welds.
+            const pipe = compact
+              ? motocrossExpansionChamber(detail)
+              : motocrossFourStrokeHeader(detail);
+            try {
+              const wall = pipe.getAttribute('position');
+              let gap = Infinity;
+              let samples = 0;
+              for (let i = 0; i < wall.count; i++) {
+                const z = wall.getZ(i);
+                if (z > -0.226 || z < -0.455) continue;
+                const inside = sample(z, wall.getY(i), false);
+                if (!inside) continue;
+                gap = Math.min(gap, wall.getX(i) - inside.point.x);
+                samples++;
+              }
+              expect(samples).toBeGreaterThan(15);
+              expect(gap).toBeGreaterThan(0.004);
+            } finally {
+              pipe.dispose();
             }
             // Independent conservative envelope of the actual tilted can, including its
             // two rolled retaining bands. Check between mesh stations and around the cap.

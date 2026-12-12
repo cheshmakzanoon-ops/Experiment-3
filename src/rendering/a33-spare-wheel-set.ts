@@ -212,9 +212,16 @@ export class A33WheelBatches {
   }
   /** +X is outboard in the prototype; rotate left-side wheels, never use a
    * negative instance scale that would reverse winding and shadow facing. */
-  putCarLocal(wheel: number, center: T.Vector3, car: T.Matrix4, level: A33Level) {
+  putCarLocal(
+    wheel: number,
+    center: T.Vector3,
+    car: T.Matrix4,
+    level: A33Level,
+    alignment?: T.Quaternion,
+  ) {
     a33HalfWidth(wheel);
     this.rotation.setFromAxisAngle(Y, wheel % 2 === 0 ? Math.PI : 0);
+    if (alignment) this.rotation.premultiply(alignment);
     this.local.compose(center, this.rotation, UNIT);
     this.world.multiplyMatrices(car, this.local);
     this.put(wheel, this.world, level);

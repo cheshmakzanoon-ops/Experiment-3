@@ -13,8 +13,10 @@ export const GP_RIDER_BODY_SPRINGS = Object.freeze({
   sway: [9, 0.62],
   plant: [7, 1],
   compression: [23, 0.78],
+  crossLoad: [15, .68],
+  legLift: [14, .93],
 } as const);
-const CHANNELS = ['sitUp', 'surge', 'sway', 'plant', 'compression'] as const;
+const CHANNELS = ['sitUp', 'surge', 'sway', 'plant', 'compression', 'crossLoad', 'legLift'] as const;
 type Channel = (typeof CHANNELS)[number];
 /** Integration step bound and the longest gap treated as continuous motion. */
 const MAX_STEP = 1 / 240;
@@ -25,6 +27,10 @@ function targetsAt(frame: Float32Array, car: number, out: GpRiderBodyState) {
   scratchPose.braking = frame[car + F.BRAKE];
   scratchPose.speed = frame[car + F.SPEED];
   scratchPose.gLong = frame[car + F.G_LONG];
+  scratchPose.lateralG = frame[car + F.G_LAT];
+  // Dynamic lean is measured on the contact-to-CG line, before the
+  // extra visual tyre crown roll. This is the force balance angle.
+  scratchPose.lean = frame[car + BIKE_BASE + B.LEAN];
   const supportedRoadPose = hasRoadBikeContact(frame, car);
   scratchPose.roadSupportG = supportedRoadPose ? frame[car + F.G_VERT] : undefined;
   scratchPose.roadAirborne = supportedRoadPose &&
@@ -33,7 +39,9 @@ function targetsAt(frame: Float32Array, car: number, out: GpRiderBodyState) {
   scratchPose.leanRate = frame[car + BIKE_BASE + B.LEAN_RATE];
   return gpBodyTargets(scratchPose, out);
 }
-const blank = (): GpRiderBodyState => ({ sitUp: 0, surge: 0, sway: 0, plant: 0, compression: 0 });
+const blank = (): Required<GpRiderBodyState> => ({
+  sitUp: 0, surge: 0, sway: 0, plant: 0, compression: 0, crossLoad: 0, legLift: 0,
+});
 
 /** Spring-damped rider mass for one GP entrant, shared by all of its LODs.
  *

@@ -2,15 +2,9 @@ import * as T from 'three';
 import type { Track } from '../simulation/track.ts';
 import { GP_ROAD_AIR_GLSL, GpRoadAir, roadAirUniforms } from './gp-road-air.ts';
 import { F, H, R, RACE_BASE, carBase } from '../simulation/protocol.ts';
-import { vehicleIndex } from '../simulation/vehicles.ts';
+import { vehicleAt } from '../simulation/vehicles.ts';
 import { STUDIO_MAX_CARS } from './studio/studio-frame.ts';
-import { GP_EXHAUST_MOUTHS } from './gp-exhaust-datums.ts';
-
-const gpR1 = vehicleIndex('gpr1'), gpR2 = vehicleIndex('gpr2');
-function gpMouth(presented: Float32Array, offset: number) {
-  const kind = presented[offset + RACE_BASE + R.VEHICLE];
-  return kind === gpR1 ? GP_EXHAUST_MOUTHS.gpr1 : kind === gpR2 ? GP_EXHAUST_MOUTHS.gpr2 : undefined;
-}
+import { exhaustSources, type ExhaustSource } from './exhaust-sources.ts';
 
 /**
  * Exhaust heat haze (High and Ultra): a refractive shimmer of the air behind a
@@ -185,7 +179,7 @@ export class HeatHaze {
   private readonly air = new T.Vector3();
   private readonly flow = new T.Vector3(...HEAT_HAZE.flow).normalize();
   private readonly outlet = new T.Vector3(...HEAT_HAZE.outlet);
-  private readonly candidates: { id: number; distance: number }[] = [];
+  private readonly candidates: { id: number; distance: number; mouth: ExhaustSource | null }[] = [];
 
   /** No haze this frame (menu, showroom, disabled): the composite skips it. */
   clear() {
@@ -220,26 +214,26 @@ export class HeatHaze {
     for (let id = 0; id < total; id++) {
       const o = carBase(id);
       if (presented[o + F.RETIRED] > 0.5) continue;
-      const mouth = gpMouth(presented, o);
-      if (mouth && presented[o + F.RPM] < 200) continue;
-      if (mouth) this.origin.fromArray(mouth.position);
-      else this.origin.copy(this.outlet);
-      this.origin.applyMatrix4(carNow[id]).applyMatrix4(view);
-      // Behind the camera or too far away: nothing to see.
-      const distance = -this.origin.z;
-      if (distance < -4 || distance > HEAT_HAZE.fadeFar) continue;
-      this.candidates.push({ id, distance: Math.max(0, distance) });
+      const def = vehicleAt(presented[o + RACE_BASE + R.VEHICLE]);
+      for (const mouth of exhaustSources(def)) {
+        if (mouth && presented[o + F.RPM] < 200) continue;
+        if (mouth) this.origin.fromArray(mouth.position);
+        else this.origin.copy(this.outlet);
+        this.origin.applyMatrix4(carNow[id]).applyMatrix4(view);
+        const distance = -this.origin.z;
+        if (distance < -4 || distance > HEAT_HAZE.fadeFar) continue;
+        this.candidates.push({ id, distance: Math.max(0, distance), mouth });
+      }
     }
     this.candidates.sort((a, b) => a.distance - b.distance);
     const count = Math.min(HEAT_HAZE.maxSources, this.candidates.length);
     for (let i = 0; i < count; i++) {
-      const { id, distance } = this.candidates[i];
+      const { id, distance, mouth } = this.candidates[i];
       const o = carBase(id);
       const speed = Math.max(0, presented[o + F.SPEED] || 0);
       const throttle = Math.min(1, Math.max(0, presented[o + F.THROTTLE] || 0));
       const fade = 1 - smooth(HEAT_HAZE.fadeNear, HEAT_HAZE.fadeFar, distance);
       const strength = (HEAT_HAZE.idle + (HEAT_HAZE.full - HEAT_HAZE.idle) * throttle) * fade;
-      const mouth = gpMouth(presented, o);
       if (mouth) {
         this.origin.fromArray(mouth.position);
         // Model the jet close to the pipe and its entrainment into the air

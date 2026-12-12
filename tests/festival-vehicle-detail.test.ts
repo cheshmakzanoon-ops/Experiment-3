@@ -188,6 +188,10 @@ describe('Festival vehicle exterior construction', () => {
       body.root.traverse((object) => {
         if (object instanceof T.Mesh) resources.add(object.geometry);
       });
+      // Each non-Formula corner owns its heated rim and caliper receivers.
+      if (body.wheelFinishes)
+        for (const corner of body.wheelFinishes)
+          for (const metal of corner.ownedMetals()) resources.add(metal);
       for (const wheels of body.wheels)
         for (const wheel of wheels) {
           for (const material of Array.isArray(wheel.tyre.material)

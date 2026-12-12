@@ -120,7 +120,7 @@ export function addRoadsterScreen(
       topZ: midFoot - rake,
       rise,
       halfWidth: half,
-    });
+    }, parts);
     if (lod.wipers) lod.group.add(lod.wipers.mesh);
   }
 }

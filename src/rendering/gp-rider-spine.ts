@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { gpWaistMorphs } from './gp-rider-suit.ts';
 import type { RiderPose } from './rider.ts';
 
 const LUMBAR_HEIGHT = 0.15;
@@ -18,6 +19,7 @@ export class GpRiderSpine {
   readonly chest = new T.Group();
   readonly skeleton?: T.Skeleton;
   readonly meshes: T.SkinnedMesh[] = [];
+  private waist?: number[];
   private readonly euler = new T.Euler();
   private readonly chestAngles = new T.Euler();
   private readonly pivot = new T.Vector3();
@@ -47,9 +49,9 @@ export class GpRiderSpine {
   }
 
   /** Reuse the original torso's material batches and triangle count. Collar,
-   * shoulder armour, zip and side panels receive the same skin transform as
+   * shoulder armour and zip receive the same skin transform as
    * the underlying suit, so none can float off when the waist bends. */
-  bindTorso() {
+  bindTorso(leathers: T.Mesh) {
     if (!this.skeleton) return;
     const buckets = new Map<T.Material, T.Mesh[]>();
     for (const child of [...this.pelvis.children]) {
@@ -89,7 +91,10 @@ export class GpRiderSpine {
       }
       geometry.setAttribute('skinIndex', new T.BufferAttribute(indices, 4));
       geometry.setAttribute('skinWeight', new T.BufferAttribute(weights, 4));
+      const suit = parts.length === 1 && parts[0] === leathers;
+      if (suit) gpWaistMorphs(geometry);
       const mesh = new T.SkinnedMesh(geometry, material);
+      if (suit) this.waist = mesh.morphTargetInfluences;
       mesh.name = parts.length === 1 ? parts[0].name : `GP articulated torso ${material.name}`;
       mesh.castShadow = parts[0].castShadow;
       mesh.receiveShadow = parts[0].receiveShadow;
@@ -126,7 +131,14 @@ export class GpRiderSpine {
 
   /** Explicit pelvis and chest attitudes from the GP posture solver. The
    * lumbar frame shares their bend; both frames keep the spine continuous. */
-  pose(position: T.Vector3, pelvis: T.Euler, chest: T.Euler) {
+  pose(position: T.Vector3, pelvis: T.Euler, chest: T.Euler, loads?: T.Vector3, compression = 0) {
+    if (this.waist) {
+      // The torso's measured shortening also loads both sides on landing.
+      const fold = loads ? .42 * loads.x + .12 * loads.z + 7 * compression : 0;
+      const inside = loads ? .72 * loads.y : 0;
+      this.waist[0] = T.MathUtils.clamp(fold + inside, 0, 1);
+      this.waist[1] = T.MathUtils.clamp(fold - inside, 0, 1);
+    }
     this.pelvis.position.copy(position);
     this.pelvis.quaternion.setFromEuler(pelvis);
     this.chest.quaternion.setFromEuler(chest);
@@ -138,6 +150,7 @@ export class GpRiderSpine {
   /** Recovery is the existing rigid slide/jog/remount pose. Reset every frame
    * explicitly so a replay seek cannot retain the previous riding flexion. */
   reset() {
+    this.waist?.fill(0);
     for (const frame of [this.lumbar, this.chest]) {
       frame.position.copy(this.pelvis.position);
       frame.quaternion.copy(this.pelvis.quaternion);

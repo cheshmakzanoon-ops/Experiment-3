@@ -8,6 +8,7 @@ import {
 } from '../simulation/open-world/ambient-traffic.ts';
 import { vehicleAt } from '../simulation/vehicles.ts';
 import { installSpecularIBL } from './studio/ibl-energy.ts';
+import { chainShaderHook, injectAfter } from './studio/shader-hooks.ts';
 import {
   TRAFFIC_BODY_PARTS,
   TRAFFIC_VISUAL_PROFILES,
@@ -29,22 +30,107 @@ const X_AXIS = new T.Vector3(1, 0, 0),
  * lens vertices. The instance stores independent running, stop and signal
  * intensities in its RGB components instead of tinting the whole car. */
 function trafficLampMaterial() {
-  const material = new T.MeshBasicMaterial({ vertexColors: true });
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float trafficLampCircuit;\nattribute float trafficSignalSide;')
-      .replace(
-        '#include <color_vertex>',
-        `#include <color_vertex>
+  const material = new T.MeshStandardMaterial({
+    vertexColors: true,
+    color: 0x63585b,
+    roughness: 0.175,
+  });
+  chainShaderHook(material, 'festival-traffic-optics-v3', (shader) => {
+    injectAfter(
+      shader,
+      'common',
+      'attribute float trafficLampCircuit;\nattribute float trafficSignalSide;',
+      'vertex',
+    );
+    injectAfter(
+      shader,
+      'color_vertex',
+      `
 #ifdef USE_INSTANCING_COLOR
   float drive = trafficLampCircuit < 0.5 ? instanceColor.r
               : trafficLampCircuit < 1.5 ? instanceColor.g : instanceColor.b;
   if (trafficLampCircuit > 1.5 && position.x * trafficSignalSide < 0.0) drive = 0.12;
   vColor.xyz = color * drive;
 #endif`,
-      );
-  };
-  material.customProgramCacheKey = () => 'festival-traffic-optics-v2';
+      'vertex',
+    );
+    injectAfter(shader, 'emissivemap_fragment', 'totalEmissiveRadiance += vColor.rgb;', 'fragment');
+  });
+  return material;
+}
+
+/** The panes share a signed set of local coordinates across all ten shells.
+ * Mirrors have no gasket coordinates. Keep the ceramic edge band, upper
+ * sun strip and fine rear heater elements registered even on a raked hatch. */
+function trafficGlassMaterial() {
+  const material = new T.MeshPhysicalMaterial({
+    color: 0x1d3037,
+    vertexColors: true,
+    roughness: 0.094,
+    metalness: 0.035,
+    clearcoat: 1,
+    clearcoatRoughness: 0.042,
+    ior: 1.52,
+  });
+  chainShaderHook(material, 'festival-traffic-glass-v1', (shader) => {
+    injectAfter(
+      shader,
+      'common',
+      'attribute vec3 trafficPane; varying vec3 vTrafficPane;',
+      'vertex',
+    );
+    injectAfter(shader, 'begin_vertex', 'vTrafficPane = trafficPane;', 'vertex');
+    injectAfter(shader, 'common', 'varying vec3 vTrafficPane;', 'fragment');
+    injectAfter(
+      shader,
+      'color_fragment',
+      `
+      vec2 pane = vTrafficPane.xy;
+      vec2 edge = min(pane,1.-pane)*vec2(1.7,1.);
+      float inset = min(edge.x,edge.y);
+      float footprint = max(fwidth(inset),.0001);
+      float heater = 10.*pane.y;
+      float width = max(fwidth(heater),.001);
+      if (abs(vTrafficPane.z)>.5) {
+        float seal = smoothstep(.025-footprint,.025+footprint,inset);
+        float shadow = smoothstep(.005,.23,inset);
+        diffuseColor.rgb*=mix(.13,.61+.39*shadow,seal);
+        diffuseColor.rgb*=1.-.52*smoothstep(.75,1.,pane.y);
+        if (vTrafficPane.z<0.) {
+          float trace = 1.-smoothstep(.004,.006+width*.45,abs(fract(heater+.5)-.5));
+          trace*=seal*min(1.,.038/width)*(1.-smoothstep(.22,.73,width));
+          diffuseColor.rgb+=trace*vec3(.12,.052,.029);
+        }
+      } else {
+        diffuseColor.rgb*=3.6;
+      }
+    `,
+      'fragment',
+    );
+  });
+  return material;
+}
+
+/** The tyre, brake and alloy use a single wheel instance. Separate their
+ * optical response with the linear reflectance baked into the vertices. */
+function trafficWheelMaterial() {
+  const material = new T.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.68,
+    metalness: 0.0,
+  });
+  chainShaderHook(material, 'festival-traffic-alloy-v1', (shader) => {
+    injectAfter(
+      shader,
+      'roughnessmap_fragment',
+      `
+      float machined=smoothstep(.05,.26,vColor.g);
+      roughnessFactor=mix(roughnessFactor,.245,machined);
+    `,
+      'fragment',
+    );
+    injectAfter(shader, 'metalnessmap_fragment', 'metalnessFactor=.86*machined;', 'fragment');
+  });
   return material;
 }
 
@@ -111,10 +197,10 @@ export class TrafficCars {
       geometry.paint,
       new T.MeshPhysicalMaterial({
         vertexColors: true,
-        roughness: 0.34,
-        metalness: 0.22,
-        clearcoat: 0.8,
-        clearcoatRoughness: 0.2,
+        roughness: 0.275,
+        metalness: 0.34,
+        clearcoat: 0.95,
+        clearcoatRoughness: 0.115,
       }),
       TRAFFIC_CAPACITY,
     );
@@ -122,15 +208,7 @@ export class TrafficCars {
     this.bodies.castShadow = this.bodies.receiveShadow = true;
     const glazing = new T.InstancedMesh(
       geometry.glazing,
-      new T.MeshPhysicalMaterial({
-        color: 0x293b42,
-        vertexColors: true,
-        roughness: 0.13,
-        metalness: 0.04,
-        clearcoat: 1,
-        clearcoatRoughness: 0.065,
-        ior: 1.52,
-      }),
+      trafficGlassMaterial(),
       TRAFFIC_CAPACITY,
     );
     glazing.name = 'Ambient traffic glazing (instanced)';
@@ -151,7 +229,7 @@ export class TrafficCars {
     this.lamps.name = 'Ambient traffic lamps (instanced)';
     this.wheels = new T.InstancedMesh(
       this.nearWheel,
-      new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.64, metalness: 0.16 }),
+      trafficWheelMaterial(),
       TRAFFIC_CAPACITY * 4,
     );
     this.wheels.name = 'Ambient traffic wheels (instanced)';

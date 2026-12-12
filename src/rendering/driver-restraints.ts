@@ -234,6 +234,7 @@ export function helmetTetherPost(side: number, out = new T.Vector3()) {
   out.z += 0.02;
   return out;
 }
+const NEUTRAL_NECK = new T.Vector3(0, 0.17, -0.4);
 export class HelmetTethers {
   readonly root = new T.Group();
   private readonly straps: T.Mesh[] = [];
@@ -241,7 +242,8 @@ export class HelmetTethers {
   private readonly end = new T.Vector3();
   private readonly rotation = new T.Quaternion();
   private readonly euler = new T.Euler();
-  private readonly neck = new T.Vector3(0, 0.17, -0.4);
+  private readonly neck = NEUTRAL_NECK.clone();
+  private anchorY: number = HANS_ANCHOR.y;
   private pitch = NaN;
   private roll = NaN;
   private yaw = NaN;
@@ -274,9 +276,25 @@ export class HelmetTethers {
     }
     this.update(0, 0);
   }
-  update(pitch: number, roll: number, yaw = 0) {
-    if (!Number.isFinite(pitch + roll + yaw)) throw new Error('Invalid helmet restraint pose');
-    if (pitch === this.pitch && roll === this.roll && yaw === this.yaw) return;
+  update(
+    pitch: number,
+    roll: number,
+    yaw = 0,
+    neck = NEUTRAL_NECK,
+    anchorY: number = HANS_ANCHOR.y,
+  ) {
+    if (!Number.isFinite(pitch + roll + yaw + neck.lengthSq() + anchorY))
+      throw new Error('Invalid helmet restraint pose');
+    if (
+      pitch === this.pitch &&
+      roll === this.roll &&
+      yaw === this.yaw &&
+      this.neck.equals(neck) &&
+      this.anchorY === anchorY
+    )
+      return;
+    this.neck.copy(neck);
+    this.anchorY = anchorY;
     this.yaw = yaw;
     this.pitch = pitch;
     this.roll = roll;
@@ -287,7 +305,7 @@ export class HelmetTethers {
       const p = strap.geometry.getAttribute('position');
       for (let row = 0; row < 9; row++) {
         const t = row / 8;
-        this.position.set(side * HANS_ANCHOR.x, HANS_ANCHOR.y, HANS_ANCHOR.z).lerp(this.end, t);
+        this.position.set(side * HANS_ANCHOR.x, this.anchorY, HANS_ANCHOR.z).lerp(this.end, t);
         this.position.y -= 0.003 * Math.sin(Math.PI * t);
         p.setXYZ(row * 2, this.position.x - 0.0035, this.position.y, this.position.z);
         p.setXYZ(row * 2 + 1, this.position.x + 0.0035, this.position.y, this.position.z);

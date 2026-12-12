@@ -148,7 +148,7 @@ export function treadMaterial(
   const size = { value: 0.335 / (axle?.radius ?? 0.335) };
   chainShaderHook(
     material,
-    'formula-tread-sidewall-' + (axle ? 'axle' : 'spin') + '-v5',
+    'formula-tread-sidewall-' + (axle ? 'axle' : 'spin') + '-v6',
     (shader) => {
       shader.uniforms.treadFlat = flat;
       if (axle) {
@@ -202,7 +202,7 @@ export function treadMaterial(
           '#include <normal_fragment_maps>',
           `#include <normal_fragment_maps>
         // Material relief only. The tyre silhouette/contact geometry is unchanged.
-        float tireHeight = -.0015 * tireGroove + tireWearRelief;
+        float tireHeight = -.0015 * tireGroove + tireWearRelief + .00016 * tireInk;
         vec3 tireSigmaX = dFdx(-vViewPosition), tireSigmaY = dFdy(-vViewPosition);
         vec3 tireR1 = cross(tireSigmaY, normal), tireR2 = cross(normal, tireSigmaX);
         float tireDet = dot(tireSigmaX, tireR1);
@@ -215,6 +215,7 @@ export function treadMaterial(
         // D12: fresh slick .75 rising to .82 scrubbed; sidewall .58; ink a touch glossier.
         roughnessFactor = mix(${TYRE_ART.sidewall.roughness.toFixed(2)}, roughnessFactor + ${(TYRE_ART.tread.scrubbed - TYRE_ART.tread.roughness).toFixed(2)} * clamp(treadCondition.y * 2., 0., 1.), tireCrown) - .08 * tireInk;
         roughnessFactor -= .1 * treadHeat * tireCrown * (1. - tireGroove);
+        roughnessFactor -= .11*tireBead + .05*tireRimLine + .42*tireRubber;
         roughnessFactor = clamp(roughnessFactor - .32 * tireWet * (1. - tireGroove)
           + .07 * tireGroove + .06 * clamp(treadCondition.x, 0., 1.), .4, 1.);`,
         );

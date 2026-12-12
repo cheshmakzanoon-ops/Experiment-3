@@ -68,44 +68,71 @@ export function drawCabinDisplay(
   c.fillRect(0, 0, 512, 256);
   c.textBaseline = 'middle';
   if (kind === 'road') {
-    // Tachometer (left) and speedometer (right), 270-degree sweeps.
-    const dial = (cx: number, share: number, label: string, ticks: number, red: number) => {
-      c.strokeStyle = '#2a2f36';
-      c.lineWidth = 6;
+    // Dual calibrated 270-degree sweeps. Keep numerals and readouts inside
+    // the physical bezel, with short minor divisions and a separate red arc.
+    const dial = (
+      cx: number,
+      value: number,
+      limit: number,
+      label: string,
+      readout: string,
+      red = Infinity,
+    ) => {
+      const divisions = 8;
+      const angle = (fraction: number) => Math.PI * (0.75 + 1.5 * fraction);
+      const fraction = clamp(value / limit, 0, 1);
+      c.textAlign = 'center';
+      c.fillStyle = '#10171d';
       c.beginPath();
-      c.arc(cx, 128, 104, Math.PI * 0.75, Math.PI * 2.25);
-      c.stroke();
-      for (let i = 0; i <= ticks; i++) {
-        const a = Math.PI * 0.75 + (i / ticks) * Math.PI * 1.5;
-        c.strokeStyle = i / ticks >= red ? '#ff4a3d' : '#d8dde4';
-        c.lineWidth = 3;
+      c.arc(cx, 128, 108, 0, Math.PI * 2);
+      c.fill();
+      c.lineWidth = 5;
+      for (const [from, to, color] of [
+        [0, 1, '#44525b'],
+        [0, fraction, '#78ccdd'],
+        [red / limit, 1, '#dc4225'],
+      ] as const) {
+        if (from >= to) continue;
+        c.strokeStyle = color;
         c.beginPath();
-        c.moveTo(cx + Math.cos(a) * 86, 128 + Math.sin(a) * 86);
-        c.lineTo(cx + Math.cos(a) * 100, 128 + Math.sin(a) * 100);
+        c.arc(cx, 128, 104, angle(from), angle(to));
         c.stroke();
       }
-      const a = Math.PI * 0.75 + clamp(share, 0, 1) * Math.PI * 1.5;
-      c.strokeStyle = '#ff6a1f';
+      for (let i = 0; i <= divisions * 4; i++) {
+        const major = i % 4 === 0;
+        const t = i / (divisions * 4),
+          a = angle(t);
+        const x = Math.cos(a),
+          y = Math.sin(a);
+        c.strokeStyle = t * limit >= red ? '#ff634d' : major ? '#f3f6f9' : '#869aa3';
+        c.lineWidth = major ? 3 : 1.6;
+        c.beginPath();
+        c.moveTo(cx + x * (major ? 86 : 94), 128 + y * (major ? 86 : 94));
+        c.lineTo(cx + x * 101, 128 + y * 101);
+        c.stroke();
+        if (major) {
+          c.fillStyle = c.strokeStyle;
+          c.font = `600 15px ${FONT}`;
+          c.fillText(String(t * limit), cx + x * 72, 128 + y * 72);
+        }
+      }
+      const a = angle(fraction);
+      c.strokeStyle = '#ff752a';
       c.lineWidth = 5;
       c.beginPath();
-      c.moveTo(cx, 128);
-      c.lineTo(cx + Math.cos(a) * 92, 128 + Math.sin(a) * 92);
+      c.moveTo(cx + Math.cos(a) * 49, 128 + Math.sin(a) * 49);
+      c.lineTo(cx + Math.cos(a) * 99, 128 + Math.sin(a) * 99);
       c.stroke();
-      c.fillStyle = '#9aa4ad';
-      c.font = `600 18px ${FONT}`;
-      c.textAlign = 'center';
-      c.fillText(label, cx, 196);
+      c.fillStyle = '#d1dce4';
+      c.font = `600 16px ${FONT}`;
+      c.fillText(label, cx, 197);
+      c.fillStyle = '#ffffff';
+      c.font = `bold 43px ${FONT}`;
+      c.fillText(readout, cx, 129, 94);
     };
-    const red =
-      (engine.shiftRPM - engine.idleRPM) / Math.max(1, engine.limiterRPM - engine.idleRPM);
-    dial(128, v.revs, 'RPM', 8, red);
-    dial(384, v.speed / 320, 'KM/H', 8, 2);
-    c.fillStyle = '#ffffff';
-    c.textAlign = 'center';
-    c.font = `bold 46px ${FONT}`;
-    c.fillText(v.gear, 128, 140);
-    c.font = `bold 40px ${FONT}`;
-    c.fillText(String(v.speed), 384, 140);
+    const rpmLimit = Math.max(8, Math.ceil(engine.limiterRPM / 8000) * 8);
+    dial(128, v.rpm / 1000, rpmLimit, 'RPM × 1000', v.gear, engine.shiftRPM / 1000);
+    dial(384, v.speed, 320, 'KM/H', String(v.speed));
     return;
   }
   // Race dash and wheel display: shift lights across the top.

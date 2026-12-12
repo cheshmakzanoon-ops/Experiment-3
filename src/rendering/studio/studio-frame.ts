@@ -35,7 +35,7 @@ import { injectDeclarations, type ShaderStage, type StudioShader } from './shade
  * Car slots are car ids (`< studioCarCount`, at most 12, the protocol limit).
  * `studioCarNow/Prev` are rigid chassis-to-world matrices (+X driver's left,
  * +Y up, +Z nose). `studioCarPose` is (x, z, yaw, groundY): chassis origin,
- * heading `atan2(forward.x, forward.z)` and the ground height. Formula cars use
+ * heading `atan2(forward.x, forward.z)` and the ground height. Four-wheel vehicles use
  * the mean world height of their four presented tyre contacts; GP prototypes
  * recover their ground plane from the bike's crown/pivot pose. The studio car
  * footprint is the oriented box of half
@@ -81,7 +81,7 @@ export interface StudioUniforms {
   studioCarPrev: T.IUniform<T.Matrix4[]>;
   /** (x, z, yaw, groundY) per car. */
   studioCarPose: T.IUniform<T.Vector4[]>;
-  /** Formula axle half-track and along positions (front x/z, rear x/z). */
+  /** Four-wheel axle half-track and along positions (front x/z, rear x/z). */
   studioFormulaAxles: T.IUniform<T.Vector4[]>;
   /** Attached front/rear fractions, front steer, jack lift. Negative x is a different vehicle type. */
   studioFormulaParts: T.IUniform<T.Vector4[]>;
@@ -323,9 +323,11 @@ export class StudioFrame {
       this.point.set(0, 0, 1).applyQuaternion(this.quaternion);
       const heading = Math.atan2(this.point.x, this.point.z);
       const definition = vehicleAt(Math.round(presented[o + RACE_BASE + R.VEHICLE]));
-      if (definition.drs) {
+      if (!definition.bike) {
         const [front, , rear] = definition.wheelPositions;
         axles.set(Math.abs(front[0]), front[2], Math.abs(rear[0]), rear[2]);
+      }
+      if (definition.drs) {
         const fw = presented[o + F.FRONT_HEALTH], rw = presented[o + F.REAR_HEALTH];
         parts.set(fw > WING_DETACH_HEALTH ? fw : 0, rw > WING_DETACH_HEALTH ? rw : 0,
           presented[o + F.STEER], presented[o + F.JACK_HEIGHT]);
@@ -343,7 +345,7 @@ export class StudioFrame {
               gpRear,
               gpShape,
             )
-          : this.groundHeight(presented, o, definition.drs ? definition.wheelPositions : WHEEL_POSITIONS);
+          : this.groundHeight(presented, o, definition.bike ? WHEEL_POSITIONS : definition.wheelPositions);
       pose.set(this.position.x, this.position.z, heading, ground);
     }
     this.cars = cars;

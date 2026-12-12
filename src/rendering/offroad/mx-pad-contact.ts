@@ -72,8 +72,13 @@ export function fitMxPadContact(
   const probe = new T.Mesh(mesh.geometry, mesh.material);
   const weights = probe.morphTargetInfluences!;
   const point = new T.Vector3();
+  const dye = new T.Color();
   matrices.forEach((matrix, i) => {
     mesh.setMatrixAt(i, matrix);
+    // Covers fade unevenly after outdoor use. Anchor the variation to
+    // placement rather than instance order so it survives cell culling.
+    const bleach = Math.sin(matrix.elements[12] * 4.21 + matrix.elements[14] * 1.37);
+    mesh.setColorAt(i, dye.setRGB(0.96 + 0.11 * bleach, 0.94 + 0.13 * bleach, 0.92 + 0.15 * bleach));
     let j = 0;
     for (const side of [-1, 1]) {
       for (const end of [-1, 0, 1]) {
@@ -86,4 +91,5 @@ export function fitMxPadContact(
     mesh.setMorphAt(i, probe);
   });
   mesh.morphTexture!.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
 }

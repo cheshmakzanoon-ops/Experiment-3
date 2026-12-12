@@ -20,7 +20,7 @@ import { PhotoForest, forestViewScale, type PhotoPlant } from './forest.ts';
 import { gpBankGrass, grassPlan, TrackGrass } from './grass.ts';
 import { inGpSpectatorBank, type GpBankProfile } from '../venue-kit/gp-spectator-bank-sites.ts';
 import type { VegetationLibrary } from './library.ts';
-import { VEGETATION } from './materials.ts';
+import { installCircuitCanopy, VEGETATION } from './materials.ts';
 import {
   MAX_SCALE,
   pickSpecies,
@@ -38,6 +38,7 @@ export function photoPlants(
   library: VegetationLibrary,
   palette: SkyPalette,
   role?: (tree: TreePlacement) => TreeRole,
+  circuitCanopy = false,
 ): PhotoPlant[] {
   const available = library.available,
     out: PhotoPlant[] = [];
@@ -47,7 +48,7 @@ export function photoPlants(
     const id = pickSpecies(r, palette, hash, available);
     const species = id ? library.get(id) : null;
     if (!id || !species) continue;
-    out.push({
+    const plant: PhotoPlant = {
       species: id,
       x: tree.x,
       // The trunk sinks a little into uneven ground.
@@ -58,7 +59,16 @@ export function photoPlants(
         (0.94 + 0.12 * plantHash(tree.x, tree.z, 3)),
       yaw: tree.yaw,
       tint: plantTint(plantHash(tree.x, tree.z, 29), palette),
-    });
+    };
+    if (circuitCanopy) {
+      // Keep managed rows recognisable while varying the outline of trees
+      // that share a photographic atlas. Conifers lean less than broadleaves.
+      const upright = r === 'conifer' || r === 'upright';
+      const aspect = clamp(tree.width / Math.max(0.5, tree.height) - 0.8, -0.45, 0.45);
+      plant.spread = 0.9 + 0.13 * aspect + 0.31 * (plantHash(tree.x, tree.z, 71) - 0.5);
+      plant.lean = (plantHash(tree.x, tree.z, 73) - 0.5) * (upright ? 0.065 : 0.128);
+    }
+    out.push(plant);
   }
   return out;
 }
@@ -154,26 +164,35 @@ export class PhotoPlanting {
     const { track, library, palette, services, exclusion } = options;
     const planted = drawnTerrain(track);
     const ground = (x: number, z: number) => planted.height(x, z);
+    const circuitCanopy = !track.circuit.offroad;
+    if (circuitCanopy) {
+      for (const tree of library.trees) {
+        if (tree.cardMaterial) installCircuitCanopy(tree.cardMaterial);
+        if (tree.impostorMaterial) installCircuitCanopy(tree.impostorMaterial);
+      }
+    }
+    const plants = (sites: readonly TreePlacement[], role: (t: TreePlacement) => TreeRole) =>
+      photoPlants(sites, library, palette, role, circuitCanopy);
     let trees = 0;
     if (options.aurel) {
       const sites = aurelVegetationPlan(track, services, exclusion);
       const layer = (name: AuthoredTree['layer']) => sites.filter((t) => t.layer === name);
       const role = (t: TreePlacement) => AUREL_ROLE[(t as AuthoredTree).variant] ?? 'broadleaf';
       this.forest.add(
-        photoPlants([...layer('near'), ...layer('orchard')], library, palette, role),
+        plants([...layer('near'), ...layer('orchard')], role),
         {
           label: 'Near',
           shadows: true,
           ground,
         },
       );
-      this.forest.add(photoPlants(layer('grove'), library, palette, role), {
+      this.forest.add(plants(layer('grove'), role), {
         label: 'Grove',
         shadows: false,
         chunk: 240,
         ground,
       });
-      this.forest.add(photoPlants(layer('treeline'), library, palette, role), {
+      this.forest.add(plants(layer('treeline'), role), {
         label: 'Treeline',
         shadows: false,
         chunk: 500,
@@ -186,18 +205,18 @@ export class PhotoPlanting {
       const near = vegetationPlan(track, 7109, services, exclusion);
       const { groves, treeline } = grovePlan(track, 40913, services);
       const role = zoneRole(track);
-      this.forest.add(photoPlants(near, library, palette, role), {
+      this.forest.add(plants(near, role), {
         label: 'Near',
         shadows: true,
         ground,
       });
-      this.forest.add(photoPlants(groves, library, palette, role), {
+      this.forest.add(plants(groves, role), {
         label: 'Grove',
         shadows: false,
         chunk: 240,
         ground,
       });
-      this.forest.add(photoPlants(treeline, library, palette, role), {
+      this.forest.add(plants(treeline, role), {
         label: 'Treeline',
         shadows: false,
         chunk: 500,
@@ -212,7 +231,7 @@ export class PhotoPlanting {
       // majority of their woodland too: about two in three instead of 40 %.
       const coniferous = venuePlan(track).plantingZones.some((z) => z.species === 'cypress');
       this.forest.add(
-        photoPlants(belts, library, palette, (t) =>
+        plants(belts, (t) =>
           (t as (typeof belts)[number]).conifer ||
           (coniferous && plantHash(t.x, t.z, 61) < BELT_CONIFER_BIAS)
             ? 'conifer'

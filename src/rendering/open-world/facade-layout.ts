@@ -68,13 +68,15 @@ export function facadeLayout(
       const cell0 = bay * span,
         cell1 = (bay + 1) * span;
       const room = noise(s.style, row, bay, side);
+      // Keep the panelled door bay clear of both windows and open shutters.
+      if (streetFront && row === 0 && s.kind === 'house' && bay === entranceBay(bays)) continue;
       if ((s.kind === 'house' || s.kind === 'farm') && room > 0.85) continue;
       const shop = row === 0 && (s.kind === 'shop' || s.kind === 'block' || s.kind === 'terminal');
       const shuttered =
         !shop &&
         span >= 2.7 &&
-        (s.kind === 'house' || s.kind === 'shop') &&
-        room < 0.4;
+        ((s.kind === 'block' && room < (s.style % 3 ? 0.14 : 0.45)) ||
+          ((s.kind === 'house' || s.kind === 'shop') && room < 0.4));
       // The authored open shutters extend to +/-0.94 opening widths. Narrow
       // that opening to fit its complete assembly between the bay boundaries;
       // otherwise shutters collide with neighbouring casements and pilasters.

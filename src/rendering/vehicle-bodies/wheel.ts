@@ -6,6 +6,8 @@ import { discMaterial, sharedMaterials, tyreMaterial, type TreadPattern } from '
 import { caliperTint, finishRoadRotor } from './road-brakes.ts';
 import { wheelExposureTurns } from '../road-wheel-exposure.ts';
 import { treadMaterial, type FormulaTreadState } from '../tire-finish.ts';
+import { rotorGlowColour } from '../car-brake-glow.ts';
+import type { WheelFinish } from './wheel-finish.ts';
 import { RecordedTire } from '../recorded-tire.ts';
 import type { WheelContactPose } from '../wheel-contact.ts';
 
@@ -550,6 +552,7 @@ export class WheelAssembly {
     geometryCache?: Map<string, T.BufferGeometry>,
     roadRubber = false,
     formulaRubber?: FormulaTreadState,
+    readonly finish?: WheelFinish,
   ) {
     this.radius = radius;
     const half = sheet.width[front ? 0 : 1] / 2;
@@ -568,14 +571,16 @@ export class WheelAssembly {
       geometryCache.set(key, created);
       return created;
     };
+    const detailed = roadRubber || !!finish;
     const rubber = tyreMaterial(
       sheet.tread,
-      roadRubber ? { radius, rim: sheet.rimRadius, width: half * 2 } : undefined,
+      detailed ? { radius, rim: sheet.rimRadius, width: half * 2 } : undefined,
       !!formulaRubber,
+      finish,
     );
     if (formulaRubber)
       treadMaterial(half, { material: rubber.material, radius, state: formulaRubber });
-    if (roadRubber) this.mould = rubber.mould;
+    if (detailed) this.mould = rubber.mould;
     this.pose = rubber.pose;
     this.pose.value.set(0, 0, radius, 0);
     this.tyre = new T.Mesh(
@@ -586,9 +591,18 @@ export class WheelAssembly {
     this.contact = new RecordedTire(radius, sheet.rimRadius);
     this.contact.bind(this.tyre);
     this.pivot.add(this.tyre, this.spin);
+    const receiver = (source: T.MeshStandardMaterial, target: 'rim' | 'caliper') =>
+      finish && sheet.disc > 0 && detail < 2
+        ? finish.receiver(
+            source,
+            target,
+            sheet.rimRadius * sheet.disc,
+            side * (festival ? half * 0.62 - 0.082 : half * 0.18),
+          )
+        : source;
     const rim = new T.Mesh(
       geometry('rim', side, () => rimGeometry(sheet, half, side, detail, festival)),
-      sharedMaterials.rim(sheet.rimColor),
+      receiver(sharedMaterials.rim(sheet.rimColor), 'rim'),
     );
     rim.name = 'Rim';
     this.spin.add(rim);
@@ -606,7 +620,7 @@ export class WheelAssembly {
     }
     if (sheet.disc > 0 && detail < 2) {
       this.disc = discMaterial();
-      if (roadRubber)
+      if (detailed)
         finishRoadRotor(
           this.disc,
           sheet.rimRadius * sheet.disc,
@@ -621,9 +635,9 @@ export class WheelAssembly {
       this.spin.add(disc);
       const caliper = new T.Mesh(
         geometry('caliper', side, () =>
-          caliperGeometry(sheet, half, side, festival, detail, roadRubber),
+          caliperGeometry(sheet, half, side, festival, detail, detailed),
         ),
-        sharedMaterials.caliper(sheet.caliperColor, roadRubber && festival),
+        receiver(sharedMaterials.caliper(sheet.caliperColor, detailed && festival), 'caliper'),
       );
       caliper.name = 'Brake caliper';
       this.pivot.add(caliper);
@@ -659,6 +673,10 @@ export class WheelAssembly {
     // The rubber mesh stays in the non-spinning axle frame; only its tread
     // artwork uses phase. Its physical strain comes directly from the snapshot.
     this.contact.update(0, recordedRadius, 0, contact);
-    if (this.disc) this.disc.emissiveIntensity = clamp((discTemp - 500) / 450, 0, 2);
+    if (this.disc) {
+      this.disc.emissiveIntensity = Number.isFinite(discTemp) ? clamp((discTemp - 500) / 450, 0, 2) : 0;
+      rotorGlowColour(discTemp, this.disc.emissive);
+      this.finish?.bounce.sample(this.disc, 0);
+    }
   }
 }

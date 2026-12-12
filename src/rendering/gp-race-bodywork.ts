@@ -1514,6 +1514,100 @@ function drawFender(c: CanvasRenderingContext2D, entrant: number, variant: GpShe
   c.restore();
 }
 
+/** The old side projection collapsed to a line over the crown. Unwrap the
+ * strip between its two existing creases into the free space below the
+ * tail in all three atlases. The following camera looks along +Z, with +X
+ * to its left. Canvas down is rearward, toward the lamp. */
+const TAIL_DECK = { x: 768, y: 866, scale: 640, start: .18 };
+
+function tailDeck(net: P3[][], rows: number, cols: number) {
+  const deck = shellPanelGeometry({
+    name: 'GP tail crown',
+    net: net.map(row => row.slice(0, 3)),
+    rows, cols,
+  });
+  const p = deck.getAttribute('position'), uv = deck.getAttribute('uv');
+  const t = TAIL_DECK;
+  for (let i = 0; i < p.count; i++)
+    uv.setXY(i, (t.x + (-p.getZ(i) - t.start) * t.scale) / ATLAS.w,
+      1 - (t.y + p.getX(i) * t.scale) / ATLAS.h);
+  return deck;
+}
+
+/** The access cover, seam and quarter-turn studs are registered in metres.
+ * Lacquer, satin laminate and the recesses use the existing finish and
+ * height channels, so every rival keeps a unique number without a decal. */
+function drawTailDeck(
+  c: CanvasRenderingContext2D,
+  entrant: number,
+  variant: GpShellVariant,
+  layer: LiveryLayer,
+) {
+  if (variant === 'sport') return;
+  const scheme = liveryScheme(entrant), t = TAIL_DECK;
+  const paint = (colour: string, finish: Finish, height: number = GP_PANEL_RELIEF.flat) =>
+    layer === 'colour' ? colour : layer === 'finish' ? FINISH[finish] : RELIEF_VALUE(height);
+  c.save();
+  c.translate(t.x, t.y);
+  c.rotate(-Math.PI / 2);
+  c.scale(t.scale, t.scale);
+  c.translate(0, -t.start);
+  c.fillStyle = paint(scheme.primary, 'gloss');
+  c.fillRect(-.15, .18, .3, .82);
+  if (variant === 'gpr2') c.scale(1.11, 1);
+  c.lineJoin = 'round';
+  c.beginPath();
+  c.moveTo(-.061, .508);
+  c.lineTo(-.046, .708);
+  c.bezierCurveTo(-.037, .792, -.054, .861, -.032, .941);
+  c.quadraticCurveTo(0, .959, .032, .941);
+  c.bezierCurveTo(.054, .861, .037, .792, .046, .708);
+  c.lineTo(.061, .508);
+  c.closePath();
+  c.fillStyle = paint('#21242a', 'satin');
+  c.fill();
+  c.lineWidth = .004;
+  c.strokeStyle = paint('#101419', 'matte', GP_PANEL_RELIEF.groove);
+  c.stroke();
+  for (const side of [-1, 1]) {
+    c.save();
+    c.scale(side, 1);
+    c.beginPath();
+    c.moveTo(.045, .559);
+    c.lineTo(.008, .727);
+    c.lineTo(.032, .692);
+    c.lineTo(.041, .758);
+    c.lineTo(.026, .73);
+    c.lineTo(.012, .782);
+    c.lineTo(.053, .721);
+    c.closePath();
+    c.fillStyle = paint(scheme.accent, 'gloss');
+    c.fill();
+    // The stud sits in an unpainted annulus with a recessed slot.
+    for (const [radius, colour, height] of [
+      [.010, '#11151c', GP_PANEL_RELIEF.recess],
+      [.0065, '#acafb2', GP_PANEL_RELIEF.dome],
+    ] as const) {
+      c.fillStyle = paint(colour, 'satin', height);
+      c.beginPath();
+      c.arc(.032, .801, radius, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.fillStyle = paint('#2c3039', 'matte', GP_PANEL_RELIEF.flat);
+    c.fillRect(.027, .799, .01, .003);
+    c.restore();
+  }
+  if (layer !== 'relief') {
+    const digits = String(gpRaceNumber(entrant)).padStart(2, '0');
+    const style = { weight: .19, width: .98, slant: .10, tracking: .13 };
+    c.strokeStyle = paint('#f0f0e9', 'gloss');
+    c.translate(0, .874);
+    c.scale(1, 1.73);
+    drawWordmark(c, digits, 0, 0, fitHeight(digits, .076, .068, style), style);
+  }
+  c.restore();
+}
+
 /** Colour and finish atlases for one entrant. */
 export function gpLiveryTextures(entrant: number, variant: GpShellVariant) {
   const scheme = liveryScheme(entrant);
@@ -1523,6 +1617,7 @@ export function gpLiveryTextures(entrant: number, variant: GpShellVariant) {
     for (const side of [1, -1] as const)
       drawLivery(pen(c, side, layer, scheme.accent), entrant, variant);
     drawFender(c, entrant, variant, layer);
+    drawTailDeck(c, entrant, variant, layer);
   };
   const map = canvasTexture(ATLAS.w, ATLAS.h, draw('colour'));
   const finish = canvasTexture(ATLAS.w / 2, ATLAS.h / 2, (c) => {
@@ -1546,6 +1641,7 @@ function acquireRelief(variant: GpShellVariant) {
       for (const side of [1, -1] as const)
         drawLivery(pen(c, side, 'relief', '#000000'), 0, variant);
       drawFender(c, 0, variant, 'relief');
+      drawTailDeck(c, 0, variant, 'relief');
     });
     texture.name = 'GP livery panel relief (height)';
     texture.colorSpace = T.NoColorSpace;
@@ -1789,11 +1885,10 @@ export function gpRaceBodywork(
   };
   const rows = high ? 4 : far ? 1 : 2,
     cols = high ? 3 : far ? 1 : 2;
-  const painted = (geometries: T.BufferGeometry[]) => {
-    const merged = mergeGeometries(
-      geometries.map((g) => liveryUv(g)),
-      false,
-    )!;
+  const painted = (geometries: T.BufferGeometry[], deck?: T.BufferGeometry) => {
+    for (const geometry of geometries) liveryUv(geometry);
+    if (deck) geometries.push(deck);
+    const merged = mergeGeometries(geometries, false)!;
     geometries.forEach((g) => g.dispose());
     return merged;
   };
@@ -1832,14 +1927,17 @@ export function gpRaceBodywork(
   );
   const tailSections = tailNet(variant);
   const tailSurface = shellPanelGeometry({
-    name: 'GP tail', net: tailSections, creases: [2, 4],
-    rows: high && variant !== 'sport' ? 3 : rows, cols,
+    name: 'GP tail',
+    net: variant === 'sport' ? tailSections : tailSections.map(row => row.slice(2)),
+    creases: variant === 'sport' ? [2, 4] : [2],
+    rows, cols,
     caps: { start: variant === 'sport' },
   });
   // The GP tail has a continuous liner sewn onto its rear ring. Only the
   // base meets the seat mould. Neither edge is a free, rolled sheet edge.
   const tailSkin = variant === 'sport' ? hemmed(tailSurface) : tailSurface;
-  const tailGeometry = variant === 'sport' ? liveryUv(tailSkin) : painted([tailSkin, tailFoils(variant, detail)]);
+  const tailGeometry = variant === 'sport' ? liveryUv(tailSkin)
+    : painted([tailSkin, tailFoils(variant, detail)], tailDeck(tailSections, rows, cols));
   const outlet =
     variant !== 'sport' && !far
       ? gpFairingOutlet(bodyGeometry, variant === 'gpr2', high)

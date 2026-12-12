@@ -3,6 +3,7 @@ import { roadSplitterStation } from './road-underbody.ts';
 import { windscreenBow } from './road-greenhouse.ts';
 import { addFestivalFaceLamps, festivalFaceLamps } from './festival-face-lamps.ts';
 import { FestivalWipers } from './festival-wipers.ts';
+import { uprightSeat } from './deck-aero.ts';
 import * as T from 'three';
 import { addFestivalDoorHandles, addFestivalSills } from './festival-side.ts';
 import type { VehicleDefinition } from '../../simulation/vehicles.ts';
@@ -1182,18 +1183,16 @@ function addHardware(
       return hit.point.addScaledVector(hit.normal ?? hit.face!.normal, offset);
     };
     const z = f.z(ws) - Math.max(0.055, (f.z(ws) - f.z(rf)) * 0.12);
-    if (s.bonnetPress) {
-      // The sweep lies between the centre and shoulder of a wrapped screen.
-      // The fitter then projects each arm and blade onto the actual triangles.
-      const bow = windscreenBow(s.windowForm) * 0.65;
-      lod.wipers = FestivalWipers.fit(glazing, {
-        baseZ: greenhouse.zWs + bow,
-        topZ: greenhouse.zRF + bow,
-        rise: greenhouse.roofY - greenhouse.base(greenhouse.zWs),
-        halfWidth: model.halfWidth(z) * 0.8,
-      });
-      if (lod.wipers) lod.group.add(lod.wipers.mesh);
-    }
+    // The sweep lies between the centre and shoulder of a wrapped screen.
+    // Flat race screens use the same projection with zero bow.
+    const bow = windscreenBow(s.windowForm) * 0.65;
+    lod.wipers = FestivalWipers.fit(glazing, {
+      baseZ: greenhouse.zWs + bow,
+      topZ: greenhouse.zRF + bow,
+      rise: greenhouse.roofY - greenhouse.base(greenhouse.zWs),
+      halfWidth: model.halfWidth(z) * 0.8,
+    }, parts);
+    if (lod.wipers) lod.group.add(lod.wipers.mesh);
     if (!lod.wipers)
       for (const side of [-1, 1]) {
         const start = glassPoint(side * 0.09, z, 0.006),
@@ -1330,23 +1329,29 @@ export function addFestivalWingHardware(
     z = model.f.z(w.at),
     y = model.f.y(w.height);
   for (const side of [-1, 1]) {
-    const x = side * span * 0.28;
-    const lowerZ = z - w.chord * 0.38;
-    const lowerY = model.surfaceY(lowerZ, Math.abs(x));
-    parts.add(
-      rodGeometry(
-        new T.Vector3(x, lowerY + 0.018, lowerZ + 0.09),
-        new T.Vector3(x, y - 0.015, z - w.chord * 0.78),
-        0.004,
-        5,
-      ),
-      sharedMaterials.steel(),
-    );
+    if (w.kind === 'swan-neck' || w.kind === 'pedestal') {
+      const seat = uprightSeat(model, w),
+        x = side * seat.x;
+      for (const direction of [-1, 1]) {
+        parts.add(
+          new T.CylinderGeometry(0.005, 0.005, 0.004, 6),
+          sharedMaterials.steel(),
+          placed(x + side * 0.019, seat.y + 0.01, seat.z + direction * 0.046),
+        );
+      }
+      const start = new T.Vector3(x + side * 0.017, seat.y + 0.005, seat.z - 0.048),
+        end = new T.Vector3(x + side * 0.026, y + 0.041, z - w.chord * 0.774);
+      parts.add(rodGeometry(start, end, 0.003, 6), sharedMaterials.steel());
+      parts.add(
+        rodGeometry(start.clone().lerp(end, 0.34), start.clone().lerp(end, 0.49), 0.006, 6),
+        sharedMaterials.steel(),
+      );
+    }
     for (const zz of [z - w.chord * 0.28, z - w.chord * 0.93])
       parts.add(
         new T.CylinderGeometry(0.007, 0.007, 0.006, 6).rotateZ(Math.PI / 2),
         sharedMaterials.steel(),
-        placed(side * (span / 2 + 0.016), y + 0.02, zz),
+        placed(side * (span / 2 + 0.014), y + 0.024, zz),
       );
   }
 }

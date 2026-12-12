@@ -42,15 +42,55 @@ vec2 mxSoilFragment( vec2 p, float frequency, float amount ) {
   float top = 1.0 - smoothstep( radius * 0.38, radius + edge, d );
   float skirt = 1.0 - smoothstep( edge, edge + 0.045, abs( d - radius ) );
   float resolved = 1.0 - smoothstep( 0.22, 0.65, footprint );
-  return vec2( top, skirt ) * resolved;
+  // Windrows break up into isolated clusters. Vary occupancy as well
+  // as diameter so each visible pebble need not have four neighbours.
+  float occupancy = smoothstep( 0.07, 0.45, mxSoilHash( cell + 8.51 ) );
+  return vec2( top, skirt ) * resolved * occupancy;
 }
+
+#ifdef MX_HIGH_DETAIL
+// Exposed hardpack shrinks in the sun. Use the gap between the closest
+// two clay flakes to cut a narrow fissure with a lighter curled edge.
+// Only evaluate the cells near the camera, on unbroken, drying clay.
+vec2 mxClaySkin( vec2 metres, float amount, float footprint ) {
+  if ( amount < 0.01 || footprint > 0.042 ) return vec2( 0.0 );
+  vec2 p = metres * 4.8;
+  p += 0.42 * vec2( mxSoilNoise( p * 1.4 ), mxSoilNoise( p * 1.8 + 6.4 ) );
+  vec2 base = floor( p ), local = fract( p );
+  float a = 8.0, b = 8.0;
+  for ( int y = -1; y <= 1; y++ ) {
+    for ( int x = -1; x <= 1; x++ ) {
+      vec2 tile = vec2( float( x ), float( y ) );
+      float h = mxSoilHash( base + tile );
+      vec2 d = tile - local + 0.16 + 0.68 * vec2( h, fract( h * 23.27 ) );
+      float r = dot( d, d );
+      b = min( b, max( a, r ) );
+      a = min( a, r );
+    }
+  }
+  float gap = sqrt( b ) - sqrt( a );
+  float aa = max( 0.008, footprint * 4.8 );
+  float fissure = 1.0 - smoothstep( 0.0, 0.036 + aa, gap );
+  float edge = 1.0 - smoothstep( 0.0, 0.140 + aa, gap );
+  return vec2( fissure, edge - fissure ) * amount *
+    ( 1.0 - smoothstep( 0.004, 0.042, footprint ) );
+}
+#endif
 `;
 
 const COLOUR = /* glsl */ `{
   vec4 soil = clamp( vMxSoilMix, 0.0, 1.0 );
   float onSoil = clamp( vMxCourse.z, 0.0, 1.0 );
   float gravel = max( 0.0, onSoil - dot( soil, vec4( 1.0 ) ) );
-  vec2 p = vMxCourse.xy + mxPomShift;
+  // In world metres the same clay flakes meet across the lap seam.
+  // Follow the scanned soil's relief march inside a tyre passage.
+  vec2 earth = vApexWorld.xz;
+  #ifdef APEX_SCAN
+    earth += apexSoilShift;
+  #endif
+  // Rotate the strata separately so the chip and binder fields never
+  // resolve to a common grid, even on a long, straight start lane.
+  vec2 p = mat2( 0.8, -0.6, 0.6, 0.8 ) * earth;
   float broad = mxSoilNoise( p * vec2( 0.7, 0.37 ) + 17.0 );
   float dry = 1.0 - smoothstep( 0.42, 0.85, mxPreparedWet );
   float loose = 1.0 - mxPreparedPacked * 0.8;
@@ -65,7 +105,7 @@ const COLOUR = /* glsl */ `{
   float clodAmount = soil.y * ( 0.48 + broad * 0.52 ) + soil.w * 0.72;
   float chipAmount = soil.x * dry * 0.75 + gravel * 0.9;
   vec2 clod = mxSoilFragment( p, 6.2, clodAmount );
-  vec2 chips = mxSoilFragment( p + vec2( 0.19, 0.73 ), 14.0, chipAmount );
+  vec2 chips = mxSoilFragment( mat2( 0.954, 0.30, -0.30, 0.954 ) * earth, 14.0, chipAmount );
   float crumb = clod.x * clodAmount * loose;
   float chip = chips.x * chipAmount * ( 0.3 + loose * 0.7 );
   float pore = clod.y * clodAmount * loose + chips.y * chipAmount * 0.45;
@@ -75,6 +115,40 @@ const COLOUR = /* glsl */ `{
     - pore * 0.0018;
   mxMorphCavity = clamp( pore * 0.7 + crumb * 0.18, 0.0, 1.0 );
   diffuseColor.rgb *= 1.0 + crumb * 0.055 + chip * 0.07 + sandGrain * 0.08;
+
+  // Clay binder, loose fines and darker bruised aggregate break up the
+  // graded lane at metre scale, large enough to survive a moving camera.
+  float matrixTone = 0.66 * mxSoilNoise( earth * 0.46 + 7.14 ) + 0.34 * broad;
+  float abrasion = clamp( mxPreparedPacked * 0.58 + mxPreparedGroove * 0.69, 0.0, 1.0 );
+  float clay = soil.x + soil.y * 0.87 + soil.w * 0.46;
+  float dark = clay * ( 1.0 - smoothstep( 0.14, 0.76, matrixTone ) );
+  float powder = ( soil.x + soil.y + soil.z ) * dry * ( 1.0 - abrasion )
+    * smoothstep( 0.42, 0.94, matrixTone );
+  diffuseColor.rgb *= 1.0 - vec3( 0.24, 0.29, 0.26 ) * dark
+    + vec3( 0.12, 0.14, 0.17 ) * powder;
+  diffuseColor.rgb *= 1.0 - abrasion * clay * vec3( 0.14, 0.10, 0.06 );
+
+  #ifdef MX_HIGH_DETAIL
+    float scale = length( mxFp );
+    float fresh = mxSoilNoise( p * 2.23 - 9.1 );
+    float grit = ( 0.61 * mxSoilNoise( earth * 10.7 + 32.14 ) +
+      0.39 * mxSoilNoise( p * 19.3 + 2.34 ) - 0.5 )
+      * ( 1.0 - smoothstep( 0.03, 0.12, scale ) );
+    // Expose a cooler, moist core on freshly torn shoulders. Fine
+    // fragmentation catches the light on the raised side of the cut.
+    float torn = smoothstep( 0.47, 0.84, 0.62 * fresh + 0.38 * matrixTone + 0.43 * grit )
+      * ( 0.18 + 0.82 * loose ) * ( soil.y + soil.w + soil.x * 0.59 );
+    float unbroken = soil.x * dry * ( 1.0 - abrasion ) * ( 1.0 - 0.7 * mxSoilIndoor ) *
+      smoothstep( 0.31, 0.75, matrixTone * 0.64 + fresh * 0.36 + 0.17 * grit );
+    vec2 cracks = mxClaySkin( earth, unbroken, scale );
+    float crumbs = crumb + chip;
+    diffuseColor.rgb *= 1.0 - vec3( 0.29, 0.28, 0.22 ) * torn
+      + vec3( 0.14, 0.155, 0.175 ) * crumbs - 0.24 * pore
+      + grit * onSoil * ( 0.28 + 0.18 * loose ) - 0.57 * cracks.x + 0.23 * cracks.y;
+    mxMorphRelief += 0.007 * torn + 0.0035 * crumbs +
+      ( 0.003 + 0.004 * loose ) * grit * onSoil - 0.005 * cracks.x + 0.002 * cracks.y;
+    mxMorphCavity = min( 1.0, mxMorphCavity + cracks.x + 0.32 * torn );
+  #endif
 
   // 043/059: water collects between fragments and in compacted ruts on
   // flatter earth. A steep launch face drains instead of becoming a mirror.

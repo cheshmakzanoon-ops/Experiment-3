@@ -9,6 +9,7 @@ import {
   spectatorKitGeometry,
 } from './human-kit.ts';
 import { installAudienceActions } from './audience-actions.ts';
+import { FLAG_ARM_GLSL, FLAG_BEARER } from './spectator-flag-grip.ts';
 import { MX_SPECTATOR_GESTURE_GLSL } from './offroad/mx-spectator-gesture.ts';
 import { MxTerraceSeats } from './offroad/mx-terrace-seats.ts';
 import { detailDistance } from './view-detail.ts';
@@ -122,8 +123,28 @@ uniform vec3 crowdGpSeats;
 #ifdef MX_CROWD_PASS
 ${MX_SPECTATOR_GESTURE_GLSL}
 #endif
-// Per-seat arm pose: about a third sit with their arms folded (no gestures).
-float crowdCrossed() { return step(.66, fract(spectatorPhase * 6.71)); }
+#ifdef CIRCUIT_AUDIENCE
+${FLAG_ARM_GLSL}
+#endif
+float crowdBearer() { return step(${FLAG_BEARER.toFixed(1)},spectatorStyle.w); }
+// A flag needs a free hand. Other spectators can rest both arms folded.
+float crowdCrossed() { return step(.66, fract(spectatorPhase * 6.71)) * (1.-crowdBearer()); }
+mat3 crowdYaw(float angle) {
+  float c=cos(angle), s=sin(angle);
+  return mat3(c,0.,-s, 0.,1.,0., s,0.,c);
+}
+float crowdFocus() {
+  #ifdef GP_CROWD_GAZE
+  float packTurn = crowdGpYaw;
+  #ifdef USE_INSTANCING
+  float seatOffset = instanceMatrix[3].z - crowdGpSeats.x;
+  packTurn += seatOffset * (seatOffset < 0. ? crowdGpSeats.y : crowdGpSeats.z);
+  #endif
+  return packTurn * (.66 + .34 * fract(spectatorPhase * 4.73));
+  #else
+  return 0.;
+  #endif
+}
 mat3 crowdTurn() {
   if (crowdJoint > .5 && crowdJoint < 2.5 && crowdCrossed() > .5) return mat3(1.);
   float wave = (sin(crowdClock.x + spectatorPhase) * 0.7
@@ -153,20 +174,21 @@ mat3 crowdTurn() {
   float c = cos(angle), s = sin(angle);
   if (crowdJoint > 2.5) {
     float gaze = angle + (fract(spectatorPhase*3.71)-.5)*.22 + nearby.x*.57;
-    #ifdef GP_CROWD_GAZE
-    float packTurn = crowdGpYaw;
-    #ifdef USE_INSTANCING
-    float seatOffset = instanceMatrix[3].z - crowdGpSeats.x;
-    packTurn += seatOffset * (seatOffset < 0. ? crowdGpSeats.y : crowdGpSeats.z);
-    #endif
-    gaze += packTurn * (.66 + .34 * fract(spectatorPhase * 4.73));
-    #endif
-    float gc=cos(gaze), gs=sin(gaze);
-    return mat3(gc,0.,-gs, 0.,1.,0., gs,0.,gc);
+    return crowdYaw(gaze);
   }
   return mat3(c,s,0., -s,c,0., 0.,0.,1.);
 }
-float crowdRestLean() { return (fract(spectatorPhase*1.93)-.5)*.09; }
+float crowdRestLean() {
+  float lean = (fract(spectatorPhase*1.93)-.5)*.09;
+  #ifdef CIRCUIT_AUDIENCE
+  // Lean forward as the pack reaches this block, recoil on an impact.
+  // Flag holders keep a fixed shoulder datum for the independent pole batch.
+  float listen = .36 + .64*fract(spectatorPhase*2.73);
+  lean += (1.-crowdBearer()) * (listen * (.13*crowdReaction.y - .095*crowdReaction.x)
+    + .012 * crowdMotion * sin(2.*crowdClock.x + spectatorPhase));
+  #endif
+  return lean;
+}
 vec3 crowdShape(vec3 p) {
   p.z *= spectatorStyle.x;
   if (p.y > .1) p.y = .1 + (p.y-.1) * spectatorStyle.y;
@@ -196,6 +218,7 @@ export function installCrowdShader(material: T.Material, uniforms: CrowdUniforms
     shader.vertexShader =
       (uniforms.crowdPassA ? '#define MX_CROWD_PASS\n' : '') +
       (uniforms.crowdGpYaw ? '#define GP_CROWD_GAZE\n' : '') +
+      (!uniforms.crowdPassA && !clipInactiveSeats ? '#define CIRCUIT_AUDIENCE\n' : '') +
       (clipInactiveSeats ? 'uniform vec2 crowdLodRange;\n' : '') +
       'varying float vCrowdRank;\n' +
       deform +
@@ -203,28 +226,59 @@ export function installCrowdShader(material: T.Material, uniforms: CrowdUniforms
         ? 'attribute vec3 spectatorSkin; attribute vec3 crowdSurface; varying float vCrowdCloth; varying vec4 vCrowdBind; varying vec4 vCrowdTop; varying vec3 vCrowdSkinTone; varying vec2 vCrowdTags; varying vec3 vCrowdSurface;\n'
         : '') +
       shader.vertexShader;
+    // Resolve a joint's local pose once, before both normal and position.
+    // In particular a hero spectator samples the animation atlas only once.
     shader.vertexShader = shader.vertexShader.replace(
-      '#include <begin_vertex>',
-      `vCrowdRank = min(.9999999, spectatorPhase / 6.28318530718);
+      '#include <uv_vertex>',
+      `#include <uv_vertex>
+vCrowdRank = min(.9999999, spectatorPhase / 6.28318530718);
 ${clipInactiveSeats ? 'if (vCrowdRank < crowdLodRange.x || vCrowdRank >= crowdLodRange.y) { gl_Position = vec4(2., 2., 2., 1.); return; }' : ''}
 // Shells: 0 body, 1 cap, 2 phone, 3 resting arms, 4 folded arms, 6 cup.
 float crowdArmsFolded = crowdCrossed();
-float crowdPhone = step(.82, spectatorStyle.w) * (1. - crowdArmsFolded);
-float crowdCup = step(fract(spectatorPhase * 4.37), .22) * (1. - crowdArmsFolded) * (1. - crowdPhone);
+float crowdHandFree = (1. - crowdArmsFolded) * (1. - crowdBearer());
+float crowdPhone = step(.82, spectatorStyle.w) * crowdHandFree;
+float crowdCup = step(fract(spectatorPhase * 4.37), .22) * crowdHandFree * (1. - crowdPhone);
 vCrowdAccessory = crowdAccessory < .5 ? 1. : crowdAccessory < 1.5 ? step(.55,spectatorStyle.w)
   : crowdAccessory < 2.5 ? crowdPhone : crowdAccessory < 3.5 ? 1. - crowdArmsFolded
   : crowdAccessory < 4.5 ? crowdArmsFolded : crowdAccessory < 5.5 ? 0. : crowdCup;
-vec3 crowdBody = mix(position,standingPosition,spectatorStyle.z);
+float attention = crowdFocus();
+float chestYaw = 0.;
+mat3 jointTurn = crowdTurn();
+#ifdef CIRCUIT_AUDIENCE
+  // The ribcage follows part-way, blending down to zero across the waist.
+  // Arms (including their accessories) rotate with the shoulder sockets.
+  float upper = crowdJoint > .5 ? 1. : smoothstep(.17,.39,position.y);
+  chestYaw = attention * .27 * upper * (1. - crowdBearer());
+  if (crowdJoint == 2.) {
+    if (crowdBearer() > .5) jointTurn = supporterArm(crowdClock.x, spectatorPhase);
+    else if (crowdCup > .5) jointTurn = mat3(1.);
+  }
+#endif
+if (crowdJoint > 2.5) jointTurn = crowdYaw(attention - chestYaw) * jointTurn;
+mat3 chestTurn = crowdYaw(chestYaw);
+vec3 hip = crowdShape(mix(vec3(.06,.11,0.), vec3(-.35,.53,0.), spectatorStyle.z));
+vec3 jointPivot = crowdPivot();
+vec3 socket = hip + chestTurn * (jointPivot - hip);
+mat3 posedTurn = chestTurn * jointTurn;`,
+    );
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `vec3 crowdBody = mix(position,standingPosition,spectatorStyle.z);
 // Per-person face width, nose and jaw (head vertices; the standing head is
 // a translation of the seated one, so the offset applies to both).
 if (crowdJoint > 2.5) {
   vec3 faceOffset = humanHeadVariation(vec3(position.z, position.y - .665, .06 - position.x) / ${SPECTATOR_HEAD_SCALE.toFixed(2)}, spectatorPhase * 7.31) * ${SPECTATOR_HEAD_SCALE.toFixed(2)};
   crowdBody += vec3(-faceOffset.z, faceOffset.y, faceOffset.x);
+  #ifdef CIRCUIT_AUDIENCE
+    // Cloth clears the hairline, including the broadest head variant.
+    if (crowdAccessory == 1.)
+      crowdBody += (position - vec3(.06,.665,0.)) * vec3(.069,.052,.058) + vec3(0.,.004,0.);
+  #endif
 }
 vec3 shaped = crowdShape(crowdBody);
-vec3 transformed = crowdTurn() * (shaped - crowdPivot()) + crowdPivot();
+vec3 transformed = posedTurn * (shaped - jointPivot) + socket;
 // Unselected shells collapse to a point: no fragments, no shadow.
-if (vCrowdAccessory < .5) transformed = crowdPivot();`,
+if (vCrowdAccessory < .5) transformed = socket;`,
     );
     shader.vertexShader = shader.vertexShader.replace(
       '#include <beginnormal_vertex>',
@@ -236,7 +290,7 @@ if (mix(position.y,standingPosition.y,spectatorStyle.z) > .1) objectNormal.y /= 
 float shapedY=mix(position.y,standingPosition.y,spectatorStyle.z);
 if(shapedY>.1) shapedY=.1+(shapedY-.1)*spectatorStyle.y;
 if(shapedY>.12) objectNormal.y-=crowdRestLean()*objectNormal.x;
-objectNormal = crowdTurn() * normalize(objectNormal);`,
+objectNormal = posedTurn * normalize(objectNormal);`,
     );
     // Complementary half-open ranges use the same rank in colour AND depth.
     // No transparent sorting, alpha blend, wall time or camera-facing shadow trick.
@@ -453,7 +507,7 @@ vColor.rgb = vec3(1.);`,
     }
   };
   material.customProgramCacheKey = () =>
-    `apex-procedural-crowd-v16-${colour ? 'colour' : 'depth'}${uniforms.crowdPassA ? '-mx-pass-v2' : ''}${uniforms.crowdGpYaw ? '-gp-gaze' : ''}${clipInactiveSeats ? '-mx-seat-range' : ''}`;
+    `apex-procedural-crowd-v17-${colour ? 'colour' : 'depth'}${uniforms.crowdPassA ? '-mx-pass-v2' : ''}${uniforms.crowdGpYaw ? '-gp-gaze' : ''}${clipInactiveSeats ? '-mx-seat-range' : ''}`;
 }
 
 export function crowdDetail(distance: number, previous: CrowdDetail, gpCards = false): CrowdDetail {

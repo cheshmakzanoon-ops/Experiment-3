@@ -1,4 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
+import { contactHubLength, sampleWheelContact, wheelContactPose } from './wheel-contact.ts';
 import { smooth } from '../core/math.ts';
 import {
   F,
@@ -100,6 +101,7 @@ const CAPACITY = 12;
  * cars have no pose; camera motion matters only when visibility or detail changes.
  * No hash collisions, clock-only shortcuts, new geometry or simulation writes. */
 export class PitPoseCache {
+  private readonly contact = wheelContactPose();
   readonly levels = new Int8Array(CAPACITY).fill(-1);
   private readonly previous = new Float64Array(512);
   private readonly next = new Float64Array(512);
@@ -154,7 +156,9 @@ export class PitPoseCache {
           load = frame[p + W.LOAD];
         if (!Number.isFinite(length) || length < 0 || !Number.isFinite(load))
           throw new Error('Invalid crew wheel contact');
-        this.next[n++] = length;
+        // The measured length may change at fixed geometric travel.
+        const contact = sampleWheelContact(frame, frame, o, wheel, 1, this.contact);
+        this.next[n++] = contactHubLength(contact, frame, frame, p, 1);
         this.next[n++] = load;
         for (const field of [W.STEER, W.CAMBER]) {
           const value = frame[p + field];

@@ -72,7 +72,7 @@ function paddingPrint(pale: boolean) {
   const c = canvas.getContext('2d');
   if (!c) throw new Error('Motocross canvas padding requires a 2D canvas');
   const random = new Random(pale ? 1003 : 1002);
-  const base = pale ? '#c4bfab' : '#384941',
+  const base = pale ? '#c8c2ac' : '#304640',
     ink = pale ? '#344238' : '#dfddca';
   PANELS.forEach((tile, panel) => {
     c.save();
@@ -94,6 +94,30 @@ function paddingPrint(pale: boolean) {
     c.setLineDash([2.5, 2]);
     c.strokeRect(w * 0.038, h * 0.094, w * 0.924, h * 0.812);
     c.setLineDash([]);
+    if (panel !== 2) {
+      // Two cut corner flashes wrap over the crown. Their dark folded
+      // edges and pieced-in ochre tape stay legible down the straight.
+      for (const sign of [-1, 1]) {
+        c.save();
+        c.translate(sign < 0 ? w : 0, 0);
+        c.scale(sign, 1);
+        c.fillStyle = pale ? '#384b40' : '#dbd7bb';
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.lineTo(w * 0.087, 0);
+        c.lineTo(w * 0.087, h * 0.63);
+        c.lineTo(0, h * 0.91);
+        c.fill();
+        c.fillStyle = '#cd8432';
+        c.beginPath();
+        c.moveTo(0, h * 0.5);
+        c.lineTo(w * 0.087, h * 0.22);
+        c.lineTo(w * 0.087, h * 0.43);
+        c.lineTo(0, h * 0.71);
+        c.fill();
+        c.restore();
+      }
+    }
     if (panel === 0) {
       // The visible long faces carry the event print. Leave both end caps
       // and the top panel free of stretched duplicates of the wordmark.
@@ -105,8 +129,12 @@ function paddingPrint(pale: boolean) {
       c.fillRect(-6, -11, 11, 22);
       c.restore();
       c.textAlign = 'left';
-      c.font = 'italic 800 32px sans-serif';
-      c.fillText('MOTOBOUND', w * 0.245, h * 0.55, w * 0.52);
+      c.font = 'italic 900 37px "Saira Variable", sans-serif';
+      c.fillText('MOTOBOUND', w * 0.245, h * 0.59, w * 0.55);
+      c.fillStyle = '#cd8432';
+      c.fillRect(w * 0.20, h * 0.66, w * 0.125, 3);
+      c.fillStyle = ink;
+      c.fillRect(w * 0.33, h * 0.66, w * 0.45, 2);
     }
     const bands = panel < 2 ? [0.11, 0.89] : [];
     for (const u of bands) {
@@ -139,7 +167,14 @@ function paddingPrint(pale: boolean) {
     }
     // Damp earth darkens the portion touching the soil. Scrapes on the
     // crown are sparse, while the bottom edges carry a heavier spray.
-    const count = panel === 0 ? 420 : 220;
+    if (panel !== 1) {
+      // Wicking follows the lower hem, including the shaded gussets.
+      for (let j = 0; j < 16; j++) {
+        c.fillStyle = 'rgba(43,31,23,' + (0.16 + j * 0.018).toFixed(3) + ')';
+        c.fillRect(-x, h * 0.74 + j * 2, tile.w, 2);
+      }
+    }
+    const count = panel === 0 ? 620 : 220;
     for (let i = 0; i < count; i++) {
       const px = random.next() * w,
         py = (panel === 1 ? random.next() : Math.sqrt(random.next())) * h;
@@ -204,12 +239,18 @@ function paddingSurface() {
         // near each corner and fade over the broad, tensioned centre.
         const nearEnd = 1 - T.MathUtils.smoothstep(Math.min(u, 1 - u), 0.02, 0.33);
         const crease = Math.sin(43 * v + 24 * Math.min(u, 1 - u) + 3.6 * Math.sin(v * 5)) * nearEnd;
+        const tension = Math.abs(Math.min(u, 1 - u) - 0.11);
+        // The tie-down sinks into foam, raising cloth ridges on either
+        // side. The straps span both the long faces and top panel.
+        const compression = panel < 2 ? Math.exp(-((tension / 0.043) ** 2)) : 0;
+        const gather = Math.sin(36 * v + 73 * tension + 3 * Math.sin(6 * v + u * 8));
+        const fold = compression * (0.011 + 0.003 * gather);
         const fibre = Math.sin(x * 1.72 + 0.7 * Math.sin(y * 1.34)) * Math.cos(y * 1.34);
         heights[y * w + x] =
           0.0024 * hem +
           0.0026 * web +
-          0.009 * handle +
-          (1 - web) * (0.0023 * crease + 0.0004 * fibre);
+          0.009 * handle - fold +
+          (1 - web) * (0.0031 * crease + 0.0004 * fibre);
         const k = ((HEIGHT - 1 - tile.y - y) * WIDTH + tile.x + x) * 2;
         rough[k + 1] = Math.round(204 + 18 * web + 7 * fibre + (panel === 1 ? -12 : 18 * v * v));
       }

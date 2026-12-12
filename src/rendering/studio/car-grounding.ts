@@ -17,7 +17,8 @@ import { useStudioUniforms } from './studio-frame.ts';
  * GP prototypes instead use two crown-projected tyre contacts and a narrow
  * engine/rider footprint. Their presented lean moves that footprint, a lifted
  * tyre loses its contact term, and a separated rider leaves no seated lobe.
- * Other vehicle classes keep the existing car path.
+ * Road cars use the fitted axle span and a full-width underfloor. Off-road
+ * bikes already own suspension-driven shadows in the roost layer.
  *
  * Indirect light (sky, IBL) under the floor drops by up to
  * `CAR_GROUNDING.indirect`, direct light by up to `CAR_GROUNDING.direct`
@@ -47,7 +48,8 @@ export const CAR_TYRES = Object.freeze({
   across: 0.83,
   front: 1.82,
   rear: -1.62,
-  half: [0.19, 0.34],
+  frontHalf: [0.16, 0.28],
+  rearHalf: [0.19, 0.32],
 });
 
 /** GP slick contact half sizes in metres. These fit inside the rendered
@@ -69,8 +71,12 @@ export const GP_GROUNDING = Object.freeze({
 });
 
 const f = (v: number) => v.toFixed(3);
-const box = (part: (typeof CAR_FOOTPRINT)[number]) =>
-  `occ = max( occ, ${f(part.strength)} * apexGroundBox( q, vec2( ${f(part.centre[0])}, ${f(part.centre[1])} ), vec2( ${f(part.half[0])}, ${f(part.half[1])} ), ${f(CAR_GROUNDING.falloff)} ) );`;
+const box = (part: (typeof CAR_FOOTPRINT)[number]) => {
+  const attached =
+    part.name === 'front wing' ? 'parts.x' : part.name === 'rear wing' ? 'parts.y' : null;
+  const scale = attached ? `step(0.001, ${attached}) * ` : '';
+  return `occ = max( occ, ${scale}${f(part.strength)} * apexGroundBox( q, vec2( ${f(part.centre[0])}, ${f(part.centre[1])} ), vec2( ${f(part.half[0])}, ${f(part.half[1])} ), ${f(CAR_GROUNDING.falloff)} ) );`;
+};
 
 const DECLARATIONS = /* glsl */ `
 varying vec3 vApexGroundWorld;
@@ -128,15 +134,31 @@ float apexCarGrounding( vec3 p ) {
 			total = max( total, apexGpGrounding( p, pose, studioGpFront[ i ], studioGpRear[ i ], studioGpShape[ i ] ) );
 			continue;
 		}
+		vec4 axles = studioFormulaAxles[i];
+		if (axles.x <= 0.0) continue;
+		vec4 parts = studioFormulaParts[i];
 		vec3 l = studioCarPoseLocal( pose, p );
-		float gate = 1.0 - smoothstep( ${f(CAR_GROUNDING.height * 0.4)}, ${f(CAR_GROUNDING.height)}, abs( l.y ) );
+		float gate = 1.0 - smoothstep( ${f(CAR_GROUNDING.height * 0.4)}, ${f(CAR_GROUNDING.height)}, abs( l.y + parts.w ) );
 		if ( gate <= 0.0 ) continue;
-		vec2 q = l.xz;
+		float span = axles.y - axles.w;
+		float centre = (axles.y + axles.w) * 0.5;
+		float width = (axles.x + axles.z) * 0.5;
 		float occ = 0.0;
-		${CAR_FOOTPRINT.map(box).join('\n\t\t')}
-		vec2 w = vec2( abs( q.x ), q.y );
-		occ = max( occ, apexGroundBox( w, vec2( ${f(CAR_TYRES.across)}, ${f(CAR_TYRES.front)} ), vec2( ${f(CAR_TYRES.half[0])}, ${f(CAR_TYRES.half[1])} ), ${f(CAR_GROUNDING.tyreFalloff)} ) );
-		occ = max( occ, apexGroundBox( w, vec2( ${f(CAR_TYRES.across)}, ${f(CAR_TYRES.rear)} ), vec2( ${f(CAR_TYRES.half[0])}, ${f(CAR_TYRES.half[1])} ), ${f(CAR_GROUNDING.tyreFalloff)} ) );
+		if (parts.x >= 0.0) {
+			// Fit the APX reference stations to the actual front and rear axles.
+			vec2 q = vec2(l.x * 0.83 / width, (l.z - centre) * 3.44 / span + 0.10);
+			${CAR_FOOTPRINT.map(box).join('\n\t\t\t')}
+		} else {
+			// Enclosed underfloor between the axles; softer bumper overhangs.
+			vec2 q = vec2(l.x, l.z - centre);
+			occ = apexGroundBox(q, vec2(0.), vec2(width, span * .5), .24);
+			occ = max(occ, .54 * apexGroundBox(q, vec2(0.), vec2(width, span * .65), .26));
+		}
+		vec2 w = vec2(abs(l.x), l.z);
+		float contact = max(apexGroundBox(w, axles.xy, vec2(.16,.28), .09),
+		                    apexGroundBox(w, axles.zw, vec2(.19,.32), .09));
+		// Lift takes the tyres out of contact before the floor loses all shade.
+		occ = max(occ * exp(-4.0 * parts.w), contact * (1.0 - smoothstep(.005,.06,parts.w)));
 		total = max( total, occ * gate );
 	}
 	return total;
@@ -157,7 +179,7 @@ const APPLY = /* glsl */ `{
 	}
 }`;
 
-export const CAR_GROUNDING_HOOK = 'car-grounding-v2';
+export const CAR_GROUNDING_HOOK = 'car-grounding-v3';
 
 /** Install the grounding term on a lit ground material (Standard/Physical).
  * Idempotent; chains any existing hook. */
@@ -165,7 +187,16 @@ export function installCarGrounding(material: T.Material) {
   return chainShaderHook(material, CAR_GROUNDING_HOOK, (shader) => {
     useStudioUniforms(
       shader,
-      ['studioCarCount', 'studioCarPose', 'studioGpFront', 'studioGpRear', 'studioGpShape', 'studioSunDir', 'studioFormulaAxles', 'studioFormulaParts'],
+      [
+        'studioCarCount',
+        'studioCarPose',
+        'studioGpFront',
+        'studioGpRear',
+        'studioGpShape',
+        'studioSunDir',
+        'studioFormulaAxles',
+        'studioFormulaParts',
+      ],
       'fragment',
     );
     injectDeclarations(shader, 'common', 'varying vec3 vApexGroundWorld;', 'vertex');
@@ -207,40 +238,63 @@ function groundBox(
   const sdf = Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) + Math.min(Math.max(dx, dz), 0);
   return 1 - smooth(-falloff, falloff, sdf);
 }
-/** CPU reference of the shader's `apexCarGrounding` for one car: occlusion
- * 0..1 at car-local (across, height above ground, along). */
-export function carGroundingAt(across: number, height: number, along: number) {
-  const gate = 1 - smooth(CAR_GROUNDING.height * 0.4, CAR_GROUNDING.height, Math.abs(height));
-  if (gate <= 0) return 0;
+/** CPU reference of the shadow receiver. Defaults to the intact APX
+ * reference layout. Axles and parts can also come directly from StudioFrame. */
+export function carGroundingAt(
+  across: number,
+  height: number,
+  along: number,
+  axles: Pick<T.Vector4, 'x' | 'y' | 'z' | 'w'> = {
+    x: CAR_TYRES.across,
+    y: CAR_TYRES.front,
+    z: CAR_TYRES.across,
+    w: CAR_TYRES.rear,
+  },
+  parts: Pick<T.Vector4, 'x' | 'y' | 'w'> = { x: 1, y: 1, w: 0 },
+) {
+  const gate =
+    1 - smooth(CAR_GROUNDING.height * 0.4, CAR_GROUNDING.height, Math.abs(height + parts.w));
+  if (gate <= 0 || axles.x <= 0) return 0;
+  const span = axles.y - axles.w;
+  const centre = (axles.y + axles.w) / 2;
+  const width = (axles.x + axles.z) / 2;
   let occ = 0;
-  for (const part of CAR_FOOTPRINT)
+  if (parts.x >= 0) {
+    for (const part of CAR_FOOTPRINT) {
+      if (
+        (part.name === 'front wing' && parts.x < 0.001) ||
+        (part.name === 'rear wing' && parts.y < 0.001)
+      )
+        continue;
+      occ = Math.max(
+        occ,
+        part.strength *
+          groundBox(
+            (across * CAR_TYRES.across) / width,
+            ((along - centre) * 3.44) / span + 0.1,
+            part.centre[0],
+            part.centre[1],
+            part.half[0],
+            part.half[1],
+            CAR_GROUNDING.falloff,
+          ),
+      );
+    }
+  } else {
     occ = Math.max(
-      occ,
-      part.strength *
-        groundBox(
-          across,
-          along,
-          part.centre[0],
-          part.centre[1],
-          part.half[0],
-          part.half[1],
-          CAR_GROUNDING.falloff,
-        ),
+      groundBox(across, along - centre, 0, 0, width, span * 0.5, 0.24),
+      0.54 * groundBox(across, along - centre, 0, 0, width, span * 0.65, 0.26),
     );
-  for (const z of [CAR_TYRES.front, CAR_TYRES.rear])
-    occ = Math.max(
-      occ,
-      groundBox(
-        Math.abs(across),
-        along,
-        CAR_TYRES.across,
-        z,
-        CAR_TYRES.half[0],
-        CAR_TYRES.half[1],
-        CAR_GROUNDING.tyreFalloff,
-      ),
-    );
-  return occ * gate;
+  }
+  const tyre = (x: number, z: number, half: readonly number[]) =>
+    groundBox(Math.abs(across), along, x, z, half[0], half[1], CAR_GROUNDING.tyreFalloff);
+  const contact = Math.max(
+    tyre(axles.x, axles.y, CAR_TYRES.frontHalf),
+    tyre(axles.z, axles.w, CAR_TYRES.rearHalf),
+  );
+  return (
+    gate * Math.max(occ * Math.exp(-4 * parts.w), contact * (1 - smooth(0.005, 0.06, parts.w)))
+  );
 }
 
 /** CPU reference for GP footprint inspection, using StudioFrame's world

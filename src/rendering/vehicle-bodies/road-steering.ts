@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { cabinLegend } from './cabin-fittings.ts';
 import type { CabinLayout } from './cabin.ts';
 import { roundedBox } from './loft.ts';
 
@@ -13,21 +14,42 @@ wheelMaterial.onBeforeCompile = (shader) => {
   shader.vertexShader = shader.vertexShader
     .replace(
       '#include <common>',
-      '#include <common>\nattribute vec2 wheelFinish; varying vec2 vWheelFinish;',
+      '#include <common>\nattribute vec4 wheelFinish; varying vec4 vWheelFinish;',
     )
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWheelFinish=wheelFinish;');
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec2 vWheelFinish;')
+    .replace('#include <common>', '#include <common>\nvarying vec4 vWheelFinish;')
+    .replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      // Rim UVs are continuous through both seams. Average the perforations
+      // and crossed binding stitches before a pitch falls below two pixels.
+      vec2 wrap = vWheelFinish.zw;
+      float grip = step(-0.5,wrap.x);
+      vec2 pores = wrap * vec2(230.,24.);
+      vec2 span = fwidth(pores);
+      pores.x += 0.5*mod(floor(pores.y),2.);
+      float hole = 1.-smoothstep(.085,.24,length(fract(pores)-.5));
+      hole = grip * mix(hole,.07,smoothstep(.18,.53,max(span.x,span.y)));
+      float hem = abs(wrap.y-.585);
+      vec2 thread = wrap.x * 132. + vec2(1.,-1.) * (wrap.y-.585)*9.;
+      vec2 stitch = abs(fract(thread)-.5);
+      float welt = (1.-smoothstep(.018,.044,hem)) * grip;
+      float yarn = (1.-smoothstep(.046,.15,min(stitch.x,stitch.y))) * welt;
+      yarn = mix(yarn,.24*welt,smoothstep(.22,.63,span.x));
+      diffuseColor.rgb *= 1.-.57*hole-.46*welt;
+      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.36,.32,.26),.62*yarn);`,
+    )
     .replace(
       '#include <roughnessmap_fragment>',
-      '#include <roughnessmap_fragment>\nroughnessFactor=vWheelFinish.x;',
+      '#include <roughnessmap_fragment>\nroughnessFactor=vWheelFinish.x+.16*hole+.06*welt;',
     )
     .replace(
       '#include <metalnessmap_fragment>',
       '#include <metalnessmap_fragment>\nmetalnessFactor=vWheelFinish.y;',
     );
 };
-wheelMaterial.customProgramCacheKey = () => 'festival-driving-wheel-v1';
+wheelMaterial.customProgramCacheKey = () => 'festival-driving-wheel-v2';
 
 interface Finish {
   color: number;
@@ -95,8 +117,9 @@ function airbag(radius: number, wide: boolean) {
   return s;
 }
 
-function rim(radius: number, classic: boolean, sport: boolean, compact = false) {
+function rim(radius: number, classic: boolean, sport: boolean, race: boolean, compact = false) {
   const points: number[] = [],
+    wrap: number[] = [],
     index: number[] = [],
     segments = compact ? 28 : 80,
     section = compact ? 6 : 12;
@@ -111,9 +134,11 @@ function rim(radius: number, classic: boolean, sport: boolean, compact = false) 
         depth = Math.sin(b);
       const grip = classic ? 0.013 : 0.0165;
       const radial = radius + outward * (grip + (outward < 0 ? rest * 0.008 : rest * 0.001));
+      wrap.push(i / segments, j / section);
+      const bottom = race ? 0.018 : sport ? 0.0045 : 0;
       points.push(
         radial * x,
-        radial * y + (sport ? 0.0045 * Math.max(0, (-y - 0.7) / 0.3) ** 2 : 0),
+        radial * y + bottom * Math.max(0, (-y - 0.7) / 0.3) ** 2,
         depth * (grip * 1.13 + rest * 0.002),
       );
     }
@@ -126,6 +151,7 @@ function rim(radius: number, classic: boolean, sport: boolean, compact = false) 
     }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(points, 3));
+  g.setAttribute('wrap', new T.Float32BufferAttribute(wrap, 2));
   g.setIndex(index);
   g.computeVertexNormals();
   // Weld lighting across both duplicated parameter seams.
@@ -145,27 +171,33 @@ function rim(radius: number, classic: boolean, sport: boolean, compact = false) 
 export function roadSteeringWheel(layout: CabinLayout) {
   const r = layout.wheel.radius;
   const classic = layout.id === 'rg63' || layout.id === 'rd2',
-    sport = layout.style === 'supercar' || layout.style === 'prototype';
+    race = layout.wheel.style === 'gt',
+    sport = race || layout.style === 'supercar' || layout.style === 'prototype';
   const pieces: T.BufferGeometry[] = [];
-  const add = (geometry: T.BufferGeometry, finish: Finish) => {
+  const add = (geometry: T.BufferGeometry, finish: Finish, stitched = false) => {
     const g = geometry.index ? geometry.toNonIndexed() : geometry;
+    const wrap = g.getAttribute('wrap');
     if (g !== geometry) geometry.dispose();
     for (const name of Object.keys(g.attributes))
       if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
     const count = g.getAttribute('position').count,
       colors = new Float32Array(count * 3),
-      surface = new Float32Array(count * 2);
+      surface = new Float32Array(count * 4);
     const c = new T.Color(finish.color);
     for (let i = 0; i < count; i++) {
       c.toArray(colors, i * 3);
-      surface[i * 2] = finish.roughness;
-      surface[i * 2 + 1] = finish.metalness;
+      surface[i * 4] = finish.roughness;
+      surface[i * 4 + 1] = finish.metalness;
+      // Use continuous parameters at each end, even where normals are welded.
+      surface[i * 4 + 2] = stitched ? wrap.getX(i) : -1;
+      surface[i * 4 + 3] = stitched ? wrap.getY(i) : -1;
     }
     g.setAttribute('color', new T.BufferAttribute(colors, 3));
-    g.setAttribute('wheelFinish', new T.BufferAttribute(surface, 2));
+    g.setAttribute('wheelFinish', new T.BufferAttribute(surface, 4));
     pieces.push(g);
   };
-  add(rim(r, classic, sport), classic && layout.id === 'rg63' ? wood : leather);
+  const cover = classic && layout.id === 'rg63' ? wood : race ? rubber : leather;
+  add(rim(r, classic, sport, race), cover, cover !== wood);
   for (const angle of [0.06, Math.PI - 0.06, -Math.PI / 2]) {
     add(
       spoke(r, classic, angle < 0)
@@ -174,7 +206,65 @@ export function roadSteeringWheel(layout: CabinLayout) {
       classic ? metal : satin,
     );
   }
-  if (classic) {
+  if (race) {
+    // Gloved control layout: shallow dished hub, six retained bolts,
+    // opposing thumb switches, encoder and shift paddles behind the spokes.
+    const warning = { color: 0xf0ac21, roughness: 0.55, metalness: 0 };
+    add(new T.CylinderGeometry(0.054, 0.047, 0.026, 30).rotateX(Math.PI / 2), satin);
+    add(
+      new T.CylinderGeometry(0.043, 0.04, 0.008, 30).rotateX(Math.PI / 2).translate(0, 0, -0.016),
+      rubber,
+    );
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      add(
+        new T.CylinderGeometry(0.0032, 0.0037, 0.004, 6)
+          .rotateX(Math.PI / 2)
+          .translate(0.034 * Math.cos(a), 0.034 * Math.sin(a), -0.021),
+        metal,
+      );
+    }
+    add(
+      new T.CylinderGeometry(0.015, 0.017, 0.014, 16).rotateX(Math.PI / 2).translate(0, 0, -0.026),
+      satin,
+    );
+    add(new T.BoxGeometry(0.003, 0.016, 0.0015).translate(0, 0.007, -0.033), marking);
+    for (const side of [-1, 1]) {
+      add(
+        roundedBox(0.057, 0.072, 0.016, 0.009, 2).translate(side * r * 0.58, 0.005, -0.006),
+        rubber,
+      );
+      for (const row of [-1, 0, 1]) {
+        const x = side * (0.081 + 0.016 * (1 - row * row)),
+          y = 0.005 + row * 0.022;
+        add(
+          new T.CylinderGeometry(0.009, 0.01, 0.005, 14)
+            .rotateX(Math.PI / 2)
+            .translate(x, y, -0.016),
+          satin,
+        );
+        add(
+          new T.CylinderGeometry(0.006, 0.007, 0.005, 14)
+            .rotateX(Math.PI / 2)
+            .translate(x, y, -0.02),
+          row < 0 ? warning : { color: row ? 0xab2916 : 0x3077a1, roughness: 0.5, metalness: 0 },
+        );
+      }
+      add(
+        roundedBox(0.037, 0.096, 0.006, 0.004, 1)
+          .rotateZ(-side * 0.19)
+          .translate(side * r * 0.73, 0.034, 0.03),
+        satin,
+      );
+    }
+    add(
+      new T.CylinderGeometry(0.017, 0.017, 0.016, 16, 1, true)
+        .scale(1, 1, 1.13)
+        .rotateZ(Math.PI / 2)
+        .translate(0, r, 0),
+      warning,
+    );
+  } else if (classic) {
     add(new T.CylinderGeometry(0.04, 0.037, 0.025, 32).rotateX(Math.PI / 2), satin);
     add(
       new T.CylinderGeometry(0.027, 0.029, 0.012, 32).rotateX(Math.PI / 2).translate(0, 0, -0.014),
@@ -214,10 +304,15 @@ export function roadSteeringWheel(layout: CabinLayout) {
         );
     }
   }
+  if (!race) {
+    const face = classic ? -0.0205 : -0.0355;
+    add(cabinLegend(layout.id, classic ? 0.008 : 0.012).translate(0, 0.002, face), marking);
+    if (!classic) add(new T.BoxGeometry(0.047, 0.0014, 0.001).translate(0, -0.011, face), satin);
+  }
   const closeCount = pieces.reduce((sum, piece) => sum + piece.getAttribute('position').count, 0);
   // Below 42 pixels the switch legends and spoke drillings are subpixel.
   // Keep the same rim profile, spoke directions and centre-pad outline.
-  add(rim(r, classic, sport, true), classic && layout.id === 'rg63' ? wood : leather);
+  add(rim(r, classic, sport, race, true), cover);
   for (const angle of [0.06, Math.PI - 0.06, -Math.PI / 2])
     add(
       spoke(r, classic, angle < 0, true)
@@ -225,7 +320,8 @@ export function roadSteeringWheel(layout: CabinLayout) {
         .translate(0, 0, classic ? 0.004 : 0.006),
       classic ? metal : satin,
     );
-  if (classic) add(new T.CylinderGeometry(0.04, 0.037, 0.027, 10).rotateX(Math.PI / 2), satin);
+  if (classic || race)
+    add(new T.CylinderGeometry(0.04, 0.037, 0.027, 10).rotateX(Math.PI / 2), satin);
   else
     add(
       plate(
@@ -245,7 +341,11 @@ export function roadSteeringWheel(layout: CabinLayout) {
   geometry.setDrawRange(0, closeCount);
   for (const piece of pieces) piece.dispose();
   const mesh = new T.Mesh(geometry, wheelMaterial);
-  mesh.name = classic ? 'Drilled three-spoke road wheel' : 'Padded multifunction road wheel';
+  mesh.name = race
+    ? 'Flat-bottom race wheel'
+    : classic
+      ? 'Drilled three-spoke road wheel'
+      : 'Padded multifunction road wheel';
   mesh.castShadow = mesh.receiveShadow = true;
   const viewport = new T.Vector4(),
     centre = new T.Vector3();

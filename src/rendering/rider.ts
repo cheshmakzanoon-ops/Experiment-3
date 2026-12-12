@@ -1,3 +1,4 @@
+import { gpElbowSlider, GpSliderPad, GP_KNEE_RADIUS } from './gp-slider-pad.ts';
 import { installGpOpticalRain, type GpOpticalRain } from './gp-optics-rain.ts';
 import { gpEyePortFace, gpEyePose, installGpHelmetFace, installGpVisorGlazing } from './gp-helmet-optics.ts';
 import { paintDistantGpRider } from './gp-distant-rider.ts';
@@ -58,6 +59,7 @@ import {
   MX_PRINT_SCALE,
   motocrossGraphics,
 } from './offroad/motocross-detail.ts';
+import { mxNeckwear } from './offroad/mx-neckwear.ts';
 import { motocrossTorsoProtection } from './offroad/mx-roost-deflector.ts';
 import type { MotocrossBootSkin } from './offroad/motocross-boot-skin.ts';
 import {
@@ -66,6 +68,7 @@ import {
   MX_GLOVE_GRIP,
   MX_GLOVE_WRIST,
   motocrossBootFrame,
+  motocrossKneePole,
   motocrossThrottleAngle,
   twistMotocrossGlove,
   motocrossSoleContact,
@@ -138,6 +141,8 @@ export interface RiderPose extends MotocrossRiderMotionInput {
   roadAirborne?: boolean;
   /** Recorded normal support of a sprung road motorcycle, in rider weights. */
   roadSupportG?: number;
+  /** Recorded GP lateral acceleration in g, positive toward rider left. */
+  lateralG?: number;
   /** Independent rear pedal; the front lever must not animate the right foot. */
   rearBraking?: number;
   shiftAngle?: number;
@@ -170,7 +175,6 @@ const GP_NECK_LENGTH = 0.075;
 const GP_NECK_HUNCH = new T.Vector3(0, -0.012, 0.04);
 /** Joint-centre clearances that leave the knee/elbow sliders (about 6 cm
  * outboard of the joint) skimming the road rather than inside it. */
-const GP_KNEE_CLEARANCE = 0.068;
 const GP_ELBOW_CLEARANCE = 0.07;
 const GP_BIKE_FORWARD = new T.Vector3(0, 0, 1);
 /** Tapered capsule along +Y from 0 to `length` (joint at the origin). */
@@ -417,7 +421,7 @@ function twoBone(
   target: T.Vector3,
   pole: T.Vector3,
   joint: T.Vector3,
-  hinge = false,
+  hinge: boolean | 'elbow' = false,
 ) {
   const { e, m } = scratch;
   const l1 = upper.length,
@@ -443,9 +447,12 @@ function twoBone(
     .addScaledVector(e, l1 * cosA)
     .addScaledVector(m, l1 * sinA);
   const axis = hinge ? scratch.b.crossVectors(e, m).normalize() : pole;
-  upper.aim(root, joint, axis, hinge);
+  // The protector faces -Z at an elbow and +Z at a knee. Preserve the
+  // common flexion axis through the bend, even as the IK pole crosses it.
+  if (hinge === 'elbow') axis.negate();
+  upper.aim(root, joint, axis, !!hinge);
   scratch.a.copy(root).addScaledVector(e, d);
-  lower.aim(joint, scratch.a, axis, hinge);
+  lower.aim(joint, scratch.a, axis, !!hinge);
 }
 /** Rider dimensions (m) for a ~1.75 m, 72 kg rider in leathers. */
 export const RIDER = Object.freeze({
@@ -518,20 +525,13 @@ export class Rider {
   private readonly gpChestInverse = new T.Quaternion();
   private readonly gpPlantFrame = new T.Quaternion();
   private readonly gpLeanFrame = new T.Quaternion();
-  /** The two replaceable knee sliders (index 0 left, 1 right) and whether the last GP pose
-   * folded that knee back onto the road (1) or left it clear (0): the contact the spark
-   * burst is drawn from (gp-slider-sparks.ts). */
-  private readonly kneeSliderLocal = [new T.Vector3(), new T.Vector3()];
-  /** The replaceable knee slider's centre (index 0 left, 1 right) in world space. The slider
-   * mesh itself may be merged into a batched static mesh, so the position is the shin bone's
-   * own transform of the slider's fixed offset, never an object looked up by name. */
+  private readonly kneePads: GpSliderPad[] = [];
+  /** The wear face is the origin of a contact burst in world space. */
   kneeSliderWorld(i: number, out: T.Vector3) {
-    const shin = this.shins[i]?.group;
-    if (!shin) return out.set(0, 0, 0);
-    shin.updateWorldMatrix(true, false);
-    return shin.localToWorld(out.copy(this.kneeSliderLocal[i]));
+    return this.kneePads[i]?.contact(out) ?? out.set(0, 0, 0);
   }
   readonly kneeDown: [number, number] = [0, 0];
+  readonly kneeLoad: [number, number] = [0, 0];
   private readonly gpPlantEuler = new T.Euler();
   private readonly motocrossSpine?: MotocrossRiderSpine;
   private readonly jerseyAirflow?: number[];
@@ -764,13 +764,16 @@ export class Rider {
         const w = 128,
           h = 16,
           data = new Uint8Array(w * h * 4),
-          edge = new T.Color(colours.accent),
-          block = new T.Color(colours.primary);
+          // The DataTexture is decoded from sRGB by the GPU. Encode
+          // these linear colours once so the weave matches the kit.
+          edge = new T.Color(colours.accent).convertLinearToSRGB(),
+          block = new T.Color(colours.primary).convertLinearToSRGB();
         for (let y = 0; y < h; y++)
           for (let x = 0; x < w; x++) {
             const weave = ((x + y) & 1) * 10,
               stripe = y <= 1 || y >= h - 2,
-              mark = y > 4 && y < h - 5 && x % 16 < 9 && (x % 16 > 1 || y % 3 === 0),
+              chevron = (x + Math.floor(Math.abs(y - 7.5)) + 2) % 16,
+              mark = y > 3 && y < h - 4 && (chevron < 6 || chevron === 8),
               c = stripe ? edge : mark ? block : null,
               i = (y * w + x) * 4;
             if (c) data.set([c.r * 235 + weave, c.g * 235 + weave, c.b * 235 + weave, 255], i);
@@ -944,7 +947,7 @@ export class Rider {
       // The wicking liner flares into the clavicles and narrows below the
       // jaw. The darker knit is visible between the shell and the stiff yoke.
       const neckRoll = new T.MeshStandardMaterial({
-        color: new T.Color(0x303539).lerp(new T.Color(colours.primary), 0.09),
+        vertexColors: true,
         roughness: 0.9,
         name: 'Motocross jersey neck roll',
         normalMap: torsoLeather.normalMap,
@@ -952,15 +955,14 @@ export class Rider {
         normalScale: new T.Vector2(0.13, 0.13),
       });
       this.materials.push(neckRoll);
-      const neck = part(this.torso, bodyLoft([
-        [-0.053, -0.002, 0.066, 0.051, 0.053],
-        [-0.033, -0.001, 0.058, 0.048, 0.051],
-        [0.003, 0.002, 0.048, 0.043, 0.050],
-        [0.050, 0.006, 0.051, 0.046, 0.048],
-      ], detail === 'high' ? 16 : detail === 'mid' ? 12 : 8, 1), neckRoll);
+      const neck = part(this.torso, mxNeckwear(detail, 'gaiter'), neckRoll);
       neck.name = 'Motocross neck liner above textile collar';
-      neck.position.set(0, 0.565, 0.029);
       this.motocrossSpine!.bind(neck);
+      if (detail !== 'far') {
+        const collar = part(this.torso, mxNeckwear(detail, 'collar'), neckRoll);
+        collar.name = 'Motocross rib-knit jersey collar';
+        this.motocrossSpine!.bind(collar);
+      }
     }
     // Aero hump (spine protector and airbag housing) on the back.
     if (!mx && !gp) {
@@ -991,7 +993,9 @@ export class Rider {
         // capsule here used to protrude from the ribs like rigid body armour.
         // The cloth shoulder saddle is part of the same continuous surface.
         continue;
-      } else {
+      } else if (!gpSuit) {
+        // GP armholes and flex gussets are cut into the moving torso wrap.
+        // A rigid overlay would intersect the gathered waist under load.
         const centreAngle = side > 0 ? 0 : Math.PI;
         const flank = part(
           this.torso,
@@ -1016,20 +1020,6 @@ export class Rider {
       );
       cap.position.set(side * 0.175, 0.46, 0.0);
       cap.scale.set(0.75, 0.55, 1.0);
-    }
-    if (mx && detail !== 'far') {
-      const collar = part(
-        this.torso,
-        new T.TorusGeometry(0.061, 0.007, 6, detail === 'high' ? 32 : 16),
-        flex,
-      );
-      collar.name = 'Motocross rib-knit jersey collar';
-      collar.rotation.x = Math.PI / 2;
-      collar.position.set(0, 0.536, 0.027);
-      collar.scale.y = 0.88;
-      // The neck opening follows the upper jersey through spine flexion.
-      // Keep the skin under the torso's first-person visibility boundary.
-      this.motocrossSpine!.bind(collar);
     }
     if (mx) {
       const gear = motocrossTorsoProtection(detail, colours.accent, colours.team?.pattern === 'split');
@@ -1118,6 +1108,7 @@ export class Rider {
       silhouette.receiveShadow = false;
     }
     if (mx) {
+      part(this.head, mxNeckwear(detail, 'liner'), flex).name = 'Motocross helmet neck roll';
       addMotocrossHelmet(this.head, detail, helmet, visor, flex, mxTrim!, mxStrap!);
       if (detail !== 'far') {
         this.helmetEyes = new T.Vector3();
@@ -1234,7 +1225,9 @@ export class Rider {
               detail,
               kind === 'pants' ? panel : leather,
               shoulder,
-              i === 1,
+              // The shin's local X points right. Mirror the left leg so
+              // the leather knee shields face in toward the machine.
+              i === 0,
             );
             garment.name = `Motocross continuous ${label} ${kind}`;
             this.motocrossGarments.push(garment);
@@ -1351,10 +1344,11 @@ export class Rider {
         }
         const elbowPad = part(
           this.forearms[i].group,
-          new RoundedBoxGeometry(0.037, 0.053, 0.009, 2, 0.004),
+          gpSuit ? gpElbowSlider(detail) : new RoundedBoxGeometry(0.037, 0.053, 0.009, 2, 0.004),
           slider,
         );
-        elbowPad.position.set(side * 0.008, 0.035, -0.063);
+        if (gpSuit) elbowPad.position.set(-side * .006, .035, 0);
+        else elbowPad.position.set(side * 0.008, 0.035, -0.063);
         elbowPad.rotation.y = side * 0.12;
         if (!gpSuit) {
           const knee = part(
@@ -1375,18 +1369,20 @@ export class Rider {
           );
           knee.name = 'Leather-covered knee and shin protector';
         }
-        const backing = part(
-          this.shins[i].group,
-          new RoundedBoxGeometry(0.007, 0.1, 0.082, 2, 0.003),
-          glove,
-        );
-        if (gpSuit) gpEquipmentUv(backing.geometry, 'plain');
-        backing.position.set(side * 0.054, 0.035, 0.007);
-        const puck = part(this.shins[i].group, kneeSliderGeometry(), slider);
-        puck.name = 'Shaped replaceable polymer knee slider';
-        puck.rotation.y = (side * Math.PI) / 2;
-        puck.position.set(side * 0.062, 0.035, 0.007);
-        this.kneeSliderLocal[i].set(side * 0.062, 0.035, 0.007);
+        if (gpSuit) {
+          this.kneePads.push(new GpSliderPad(side, detail, this.shins[i].group, glove, slider));
+        } else {
+          const backing = part(
+            this.shins[i].group,
+            new RoundedBoxGeometry(0.007, 0.1, 0.082, 2, 0.003),
+            glove,
+          );
+          backing.position.set(side * 0.054, 0.035, 0.007);
+          const puck = part(this.shins[i].group, kneeSliderGeometry(), slider);
+          puck.name = 'Shaped replaceable polymer knee slider';
+          puck.rotation.y = (side * Math.PI) / 2;
+          puck.position.set(side * 0.062, 0.035, 0.007);
+        }
       }
       const hand = new T.Group();
       if (mx) hand.name = `Motocross ${i === 0 ? 'left' : 'right'} hand`;
@@ -1434,7 +1430,7 @@ export class Rider {
       this.bootCuffs.push(foot.getObjectByName('GP ankle-hinged boot cuff'));
     }
     this.attachMotocrossShoulders(false);
-    this.gpSpine?.bindTorso();
+    this.gpSpine?.bindTorso(torsoMesh);
     for (const group of [
       this.torso,
       this.head,
@@ -1700,7 +1696,9 @@ export class Rider {
         shoulder.add(joint);
         pole.add(joint);
       }
-      twoBone(this.upperArms[i], this.forearms[i], shoulder, target, pole, joint);
+      // The motocross garment spans the joint continuously. Both halves
+      // need a common hinge, including when the elbow passes the pole.
+      twoBone(this.upperArms[i], this.forearms[i], shoulder, target, pole, joint, mx);
       gpAttachAtJoint(this.hands[i], this.forearms[i].group.quaternion, RIDER.forearm, this.q, wrist);
       if (i === 1)
         this.brakeFingers?.update(braking, this.brakeFingerTargets, this.grips[i], this.q);
@@ -1710,10 +1708,11 @@ export class Rider {
         .applyQuaternion(this.torso.quaternion)
         .add(pelvis);
       // Feet on the pegs; the inside knee opens toward the road when hung off.
-      const out = mx ? 0.14 + 0.038 * turn + 0.018 * Math.max(0, side * dab)
-        : this.roadClass ? gpKneeOut(lean, offset, side)
-        : inside ? 0.35 + Math.abs(offset) * 1.4 : 0.25;
-      pole.copy(hip).add(target.set(side * out, 0.15, 0.55));
+      if (!mx) {
+        const out = this.roadClass ? gpKneeOut(lean, offset, side)
+          : inside ? 0.35 + Math.abs(offset) * 1.4 : 0.25;
+        pole.copy(hip).add(target.set(side * out, 0.15, 0.55));
+      }
       // A dabbed foot leaves its peg toward the ground ahead of it.
       const down = side * dab > 0 ? Math.abs(dab) : 0;
       if (mx) {
@@ -1731,7 +1730,8 @@ export class Rider {
             down, this.motocrossContact, this.q,
           );
         gpContactJoint(this.motocrossContact, this.q, MX_BOOT_PEG, MX_BOOT_ANKLE, target);
-        twoBone(this.thighs[i], this.shins[i], hip, target, pole, joint);
+        motocrossKneePole(hip, target, RIDER.thigh, side, turn, down, pole);
+        twoBone(this.thighs[i], this.shins[i], hip, target, pole, joint, true);
         gpAttachAtJoint(
           this.feet[i],
           this.shins[i].group.quaternion,
@@ -1806,7 +1806,8 @@ export class Rider {
       pelvis.y -= T.MathUtils.clamp(drop, 0, 0.07) * plant;
     }
     this.torso.position.copy(pelvis);
-    if (this.gpSpine) this.gpSpine.pose(pelvis, posture.pelvisAngles, posture.chestAngles);
+    if (this.gpSpine)
+      this.gpSpine.pose(pelvis, posture.pelvisAngles, posture.chestAngles, this.gpSuitLoads, posture.compression);
     else this.torso.quaternion.setFromEuler(posture.chestAngles);
     const chest = this.gpSpine?.chest ?? this.torso;
     // The neck leaves the seventh vertebra along the posture's direction;
@@ -1839,7 +1840,7 @@ export class Rider {
         shoulder.add(joint);
         pole.add(joint);
       }
-      twoBone(this.upperArms[i], this.forearms[i], shoulder, target, pole, joint);
+      twoBone(this.upperArms[i], this.forearms[i], shoulder, target, pole, joint, 'elbow');
       if (
         gpClearJoint(
           shoulder,
@@ -1853,7 +1854,7 @@ export class Rider {
           this.ground.plane,
         )
       )
-        twoBone(this.upperArms[i], this.forearms[i], shoulder, target, pole, joint);
+        twoBone(this.upperArms[i], this.forearms[i], shoulder, target, pole, joint, 'elbow');
       gpAttachAtJoint(
         this.hands[i],
         this.forearms[i].group.quaternion,
@@ -1894,7 +1895,8 @@ export class Rider {
         target.lerp(plantedAnkle, blend);
         this.q.slerp(this.gpPlantFrame, blend);
       }
-      twoBone(this.thighs[i], this.shins[i], hip, target, pole, joint);
+      twoBone(this.thighs[i], this.shins[i], hip, target, pole, joint, true);
+      const compression = GP_KNEE_RADIUS - gpRoadClearance(joint, lean, height, crown, this.ground.plane);
       const kneeOnRoad = gpClearJoint(
         hip,
         target,
@@ -1903,11 +1905,20 @@ export class Rider {
         lean,
         height,
         crown,
-        GP_KNEE_CLEARANCE,
+        GP_KNEE_RADIUS,
         this.ground.plane,
       );
       this.kneeDown[i] = kneeOnRoad ? 1 : 0;
-      if (kneeOnRoad) twoBone(this.thighs[i], this.shins[i], hip, target, pole, joint);
+      this.kneeLoad[i] = kneeOnRoad && !pose.roadAirborne
+        ? T.MathUtils.smoothstep(compression, 0, .065) : 0;
+      if (kneeOnRoad) twoBone(this.thighs[i], this.shins[i], hip, target, pole, joint, true);
+      this.kneePads[i]?.update(
+        this.thighs[i].group.quaternion,
+        this.shins[i].group.quaternion,
+        gpRoadClearance(joint, lean, height, crown, this.ground.plane),
+        lean,
+        this.ground.plane,
+      );
       gpAttachAtJoint(
         this.feet[i],
         this.shins[i].group.quaternion,
@@ -2014,6 +2025,7 @@ export class Rider {
     this.euler.set(0.12 + 0.22 * reach, -0.14 * reach, 0.19 * reach, 'ZYX');
     this.torso.quaternion.slerp(this.q.setFromEuler(this.euler), rise);
     this.gpSpine?.reset();
+    for (const pad of this.kneePads) pad.reset();
     this.gpSuitLoads?.set(0, 0, 0);
     this.jerseyAirflow?.fill(0);
     this.head.rotation.set(-0.6 + 0.5 * rise, 0, 0);

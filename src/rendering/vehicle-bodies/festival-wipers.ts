@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { clamp } from '../../core/math.ts';
 import { sharedMaterials } from './materials.ts';
+import { tubeGeometry } from './loft.ts';
+import type { Parts } from './parts.ts';
 
 const POSES = 20,
   CYCLE = 1.24,
@@ -76,6 +78,8 @@ export class FestivalWipers {
   readonly footprint: T.Vector4;
   /** Park angle, full sweep angle, periods since last stroke, preceding interval. */
   readonly motion = new T.Vector4(PARK, 0, 8, 4);
+  /** Fixed hinges in the cowl trim batch. */
+  readonly pivots: T.Vector3[] = [];
   private previous = -1;
   private cycle = -Infinity;
   private lastStroke = -Infinity;
@@ -109,15 +113,19 @@ export class FestivalWipers {
     this.mesh.name = 'Articulated windscreen wipers';
     this.mesh.userData.sweptGlass = { footprint: this.footprint, motion: this.motion };
   }
-  static fit(glass: T.BufferGeometry, screen: Screen) {
+  static fit(glass: T.BufferGeometry, screen: Screen, trim: Parts) {
     const sample = glassSampler(glass, screen),
       dz = screen.baseZ - screen.topZ;
     const length = Math.hypot(dz, screen.rise),
       slope = dz / length;
     const pivot = 0.055,
-      base = screen.baseZ - dz * 0.13;
-    let radius = Math.min(0.65, screen.halfWidth * 0.84 - pivot);
-    for (let fit = 0; fit < 4; fit++, radius *= 0.9) {
+      reach = Math.min(0.65, screen.halfWidth * 0.84 - pivot);
+    // A deeply inset scuttle can occupy the first rows of a short race
+    // windscreen. Prefer full-width blades and slide both pivots up the pane
+    // before reducing reach. Keep the closest usable row for the parked arms.
+    for (let fit = 0; fit < 12; fit++) {
+      const base = screen.baseZ - dz * (0.075 + (fit % 3) * 0.045);
+      const radius = reach * 0.9 ** Math.floor(fit / 3);
       const sweep = Math.min(1.34, Math.asin(Math.min(1, (length * 0.72) / radius)));
       const poses: Float32Array[] = [],
         normals: Float32Array[] = [],
@@ -158,8 +166,11 @@ export class FestivalWipers {
                 [1, 1],
                 [-1, 1],
               ]) {
-                const a = width * 0.5 * across,
-                  h = lift + height * above;
+                // Fold the end of the metal arm into a saddle around the
+                // blade spine. Its lower flange overlaps the wiping strip.
+                const saddle = r0 === 0 && j === steps;
+                const a = width * (saddle ? 0.69 : 0.5) * across,
+                  h = lift + height * above - (saddle && !above ? 0.007 : 0);
                 points.push(
                   centre.x + cross.x * a + normal.x * h,
                   centre.y + cross.y * a + normal.y * h,
@@ -205,14 +216,42 @@ export class FestivalWipers {
         normals.push(g.getAttribute('normal').array as Float32Array);
         g.dispose();
       }
-      if (poses.length === POSES + 1)
-        return new FestivalWipers(
+      if (poses.length === POSES + 1) {
+        const wipers = new FestivalWipers(
           poses,
           normals,
           indices,
           new T.Vector4(pivot, base, slope, radius),
           sweep,
         );
+        // Run each motor linkage down the actual glass to the reveal,
+        // including bowed and cab-forward screens. A solid boss meets the
+        // moving arm at the same position at both ends of every stroke.
+        const finish = sharedMaterials.trim();
+        for (const side of [-1, 1]) {
+          const centre = new T.Vector3(),
+            normal = new T.Vector3();
+          sample(side * pivot, base, centre, normal);
+          const joint = centre.clone().addScaledVector(normal, 0.019);
+          wipers.pivots.push(joint);
+          const shaft = new T.CylinderGeometry(0.012, 0.014, 0.027, 12);
+          shaft.applyQuaternion(
+            new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), normal),
+          );
+          shaft.translate(...centre.clone().addScaledVector(normal, 0.0135).toArray());
+          trim.add(shaft, finish);
+          const path = [joint.toArray()];
+          const step = dz / 36;
+          for (let i = 1; i <= 12; i++) {
+            if (!sample(side * pivot, base + step * i, centre, normal)) break;
+            path.push(centre.clone().addScaledVector(normal, 0.009).toArray());
+          }
+          const [x, y, z] = path[path.length - 1];
+          path.push([x, y - 0.038, z + 0.034]);
+          trim.add(tubeGeometry(path, 0.0065, path.length * 2, 6), finish);
+        }
+        return wipers;
+      }
     }
     return undefined;
   }

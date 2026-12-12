@@ -244,6 +244,38 @@ function foliageLightingHook(shader: T.WebGLProgramParametersWithUniforms, visib
   );
 }
 
+/** Racing circuits use the same light gradient on the three-dimensional
+ * crown and the two-view impostor. Keep some sky bounce deep in the crown,
+ * and warmer young growth at its tips. No extra samples, instances or draws. */
+export function installCircuitCanopy(material: T.MeshStandardMaterial) {
+  return chainShaderHook(material, 'circuit-canopy-v1', (shader) => {
+    const declaration = 'varying float vCrownHeight;';
+    injectAfter(shader, 'common', declaration, 'vertex');
+    injectAfter(shader, 'common', '#define CIRCUIT_CANOPY\n' + declaration, 'fragment');
+    injectAfter(
+      shader,
+      'begin_vertex',
+      'vCrownHeight = clamp(transformed.y / max(vegPlantHeight,.01),0.,1.);',
+      'vertex',
+    );
+    injectAfter(
+      shader,
+      'color_fragment',
+      /* glsl */ `
+    float crownTip = smoothstep(.24,1.,vCrownHeight);
+    diffuseColor.rgb *= mix(vec3(.87,.94,1.02),vec3(1.37,1.24,1.04),crownTip);`,
+      'fragment',
+    );
+    injectBefore(
+      shader,
+      'lights_fragment_begin',
+      /* glsl */ `
+    vegVisibility = mix(vegVisibility, 1., .12 + .17*crownTip);`,
+      'fragment',
+    );
+  });
+}
+
 export interface FoliageMaps {
   color: T.Texture;
   normal: T.Texture;
@@ -421,8 +453,14 @@ export function impostorMaterial(
       /* glsl */ `
 	vec4 impA = texture2D( map, vImpUvA );
 	vec4 impB = texture2D( map, vImpUvB );
-	vec4 impColor = mix( impA, impB, vImpBlend );
-	diffuseColor *= impColor;`,
+	float impWeight = vImpBlend;
+	float coverage = mix( impA.a, impB.a, vImpBlend );
+	#ifdef CIRCUIT_CANOPY
+	// A gap in one view has no leaf normal, albedo or sky visibility.
+	// Interpolate shading by covered area and retain the exact depth alpha.
+	impWeight *= impB.a / max( coverage, 1.e-5 );
+	#endif
+	diffuseColor *= vec4( mix( impA.rgb, impB.rgb, impWeight ), coverage );`,
     );
     coverageFragmentImpostor(shader);
     injectAfter(
@@ -434,8 +472,8 @@ export function impostorMaterial(
 	vec3 tA = nA.xyz * 2.0 - 1.0, tB = nB.xyz * 2.0 - 1.0;
 	vec3 oA = vImpRightA * tA.x + vec3( 0.0, tA.y, 0.0 ) + vImpFrontA * tA.z;
 	vec3 oB = vImpRightB * tB.x + vec3( 0.0, tB.y, 0.0 ) + vImpFrontB * tB.z;
-	normal = normalize( ( viewMatrix * vec4( normalize( mix( oA, oB, vImpBlend ) ), 0.0 ) ).xyz );
-	impVisibility = mix( nA.a, nB.a, vImpBlend );
+	normal = normalize( ( viewMatrix * vec4( normalize( mix( oA, oB, impWeight ) ), 0.0 ) ).xyz );
+	impVisibility = mix( nA.a, nB.a, impWeight );
 }`,
       'fragment',
     );

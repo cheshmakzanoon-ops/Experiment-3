@@ -98,8 +98,8 @@ export function pitWallDocument(bytes: Uint8Array<ArrayBuffer>): StationDocument
 
 /** Original median placement, not a new wall, race rule, or collision surface.
  * Sample the full footprint, leave >1m to the pit lane and >2m to racing runoff. */
-export function pitWallPlacement(track: Track) {
-  const p = track.at(manifest.trackS, trackPoint()),
+export function pitWallPlacement(track: Track, station = manifest.trackS) {
+  const p = track.at(station, trackPoint()),
     yaw = Math.atan2(p.tx, p.tz);
   const x = p.x + p.nx * manifest.lateral,
     z = p.z + p.nz * manifest.lateral;

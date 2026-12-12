@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { installGlazing } from './studio/glazing.ts';
 import { downloadAuthoredAsset } from './authored-download.ts';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import manifest from './pit-building-frontage.manifest.json' with { type: 'json' };
@@ -182,6 +183,7 @@ export class PitBuildingFrontage {
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
         if (!(m instanceof T.MeshStandardMaterial)) continue;
         if (m.name === 'A21_LightDiffuser') this.lamps.add(m);
+        else if (m.name === 'A21_SmokedGlazing') installGlazing(m, true);
         else if (m.name === 'A21_ArchitecturalConcrete') tagWeatherSurface(m, 'concrete');
         else if (m.name === 'A21_CeramicCladding') tagWeatherSurface(m, 'stone');
         else if (m.name === 'A21_AnodizedSteel' || m.name === 'A21_BrushedAlloy')

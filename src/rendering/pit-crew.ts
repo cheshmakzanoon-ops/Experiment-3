@@ -110,6 +110,7 @@ export class PitCrewView {
   private readonly jackFits: PitJackFits[] = [];
   private readonly gunFits: WheelGunFit[][] = [];
   private readonly wheelRotation = new T.Quaternion();
+  private readonly carryRotation = new T.Quaternion();
   private readonly wheelEuler = new T.Euler();
   private readonly gunYaw = new T.Quaternion();
   private readonly batches: readonly T.InstancedMesh[];
@@ -767,9 +768,9 @@ export class PitCrewView {
         const socket = this.socket.set(hubX + side * (0.21 + 0.28 * gunAway + clear), hubY, hubZ);
         const gunRotation = this.toolRotation.setFromAxisAngle(UP, yaw);
         const fit = this.gunFits[id]?.[wheel];
+        this.wheelEuler.set(0, frame[p + W.STEER], -frame[p + W.CAMBER]);
+        this.wheelRotation.setFromEuler(this.wheelEuler);
         if (this.wheelGuns && fit) {
-          this.wheelEuler.set(0, frame[p + W.STEER], -frame[p + W.CAMBER]);
-          this.wheelRotation.setFromEuler(this.wheelEuler);
           this.point
             .set(side * (fit.axial + 0.28 * gunAway + clear), 0, 0)
             .applyQuaternion(this.wheelRotation);
@@ -826,7 +827,21 @@ export class PitCrewView {
             floor,
           );
           const { engagement, center, hasSpare } = task;
-          if (hasSpare) this.spareWheels.putCarLocal(wheel, center, this.car.matrix, detail);
+          // Blend from an upright carry to the actual steered and cambered
+          // hub frame. Rotate the withdrawal distance and both grips by the
+          // same amount. At the exchange both wheels now meet at one point.
+          this.carryRotation.identity().slerp(this.wheelRotation, engagement);
+          const travel = task.axialTravel;
+          center.add(this.point.set(travel, 0, 0).applyQuaternion(this.carryRotation));
+          center.x -= travel;
+          if (hasSpare)
+            this.spareWheels.putCarLocal(
+              wheel,
+              center,
+              this.car.matrix,
+              detail,
+              this.carryRotation,
+            );
           const actorX = task.root.x,
             actorZ = task.root.z,
             actorYaw = task.yaw;
@@ -839,12 +854,15 @@ export class PitCrewView {
             const workAngle = station * (hand === 0 ? 0.6 : 1.25);
             const angle = carryAngle + (workAngle - carryAngle) * engagement;
             const radius = Math.hypot(0.26, 0.12);
-            const grip = this.point.set(
-              center.x + side * a33GripX(wheel, radius),
-              center.y + Math.cos(angle) * radius,
-              center.z + Math.sin(angle) * radius,
-            );
-            this.hand(hand, grip, q);
+            const grip = this.point
+              .set(
+                side * a33GripX(wheel, radius),
+                Math.cos(angle) * radius,
+                Math.sin(angle) * radius,
+              )
+              .applyQuaternion(this.carryRotation)
+              .add(center);
+            this.hand(hand, grip, this.handRotation.copy(this.carryRotation).multiply(q));
           }
           const workingHip = clamp(hubY - floor + 0.04, 0.24, 0.43);
           this.person(

@@ -25,6 +25,8 @@ export interface MotocrossRiderMotionInput {
   compressionBias?: number;
   /** Total tyre support in multiples of static weight, from the same snapshot. */
   supportG?: number;
+  /** Signed difference of front/rear load fractions, positive on the fork. */
+  mxAxleBalance?: number;
   chassisPitch?: number;
   /** Horizontal path direction relative to the actual steered chassis (radians). */
   travelYaw?: number;
@@ -137,6 +139,18 @@ export function sampleMotocrossRiderMotion(
     // Let compressed joints take the first hit. The recorded bottoming
     // tail holds some flex as the chassis springs away from the ground.
     const settle = smooth(0.02, 0.90, finite(pose.mxBottoming)) * (1 - ready);
+    // A landing can start on one tyre before appreciable travel appears
+    // at either end. Load the corresponding chain of joints first. As the
+    // springs compress, hand off to the existing measured-stroke response.
+    const loadSplit = clamp(finite(pose.mxAxleBalance), -1, 1);
+    const impact = load * effort * (1 - 0.82 * stroke);
+    const hands = impact * smooth(0.12, 0.91, loadSplit);
+    const knees = impact * smooth(0.12, 0.91, -loadSplit);
+    out.pelvisBack += (0.025 * hands - 0.016 * knees) * out.hipStance;
+    out.pelvisDrop += (0.009 * hands + 0.025 * knees) * out.hipStance;
+    out.elbowLift += 0.035 * hands;
+    out.torsoPitch += 0.043 * hands - 0.026 * knees;
+    out.gazePitch -= 0.026 * hands;
     out.pelvisDrop += out.hipStance * (
       0.052 * hips * (1 - 0.6 * stroke) + 0.035 * flight + 0.036 * settle * (1 - 0.65 * stroke)
     );
@@ -152,7 +166,8 @@ export function sampleMotocrossRiderMotion(
     out.cockpitTurn = clamp(corner + 0.22 * roll + 0.48 * previewYaw, -1, 1);
     out.cockpitFold = clamp(
       0.20 * out.chestStance + 0.32 * brace + 0.19 * load +
-      0.20 * braking - 0.10 * drive + 0.22 * shoulders + 0.10 * flight + 0.16 * settle,
+      0.20 * braking - 0.10 * drive + 0.22 * shoulders + 0.10 * flight + 0.16 * settle +
+      0.17 * hands + 0.05 * knees,
       -0.12, 1,
     );
     if (Number.isFinite(pose.time)) {

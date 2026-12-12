@@ -148,7 +148,9 @@ function sidePoint(station: number, v: number, side: number, compact: boolean) {
   const y = T.MathUtils.lerp(bottom + (compact ? 0.012 * (1 - tail) : 0), top, v);
   // The port moulding stands away from the silencer and its retaining bands.
   // The starboard panel closes on the airbox. Both draw in under the leading knee.
-  const exhaust = side < 0 ? 0.067 * T.MathUtils.smoothstep(-z, 0.34, 0.441) : 0;
+  // Open the leading return before the two-stroke stinger rises under
+  // the number. It projects farther out than the can at the lower seam.
+  const exhaust = side < 0 ? 0.067 * T.MathUtils.smoothstep(-z, 0.191, 0.315) : 0;
   const crown = (compact ? 0.012 : 0.015) * Math.sin(Math.PI * v);
   const nose = 0.007 * (1 - T.MathUtils.smoothstep(-z, 0.23, 0.34));
   return new T.Vector3(side * (0.151 - 0.045 * z + exhaust + crown - nose), y, z);

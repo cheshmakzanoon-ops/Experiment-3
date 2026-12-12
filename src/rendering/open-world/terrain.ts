@@ -559,6 +559,11 @@ export class TerrainStreamer {
   readyAround(x: number, z: number) {
     return !!this.tiles.get(key(TERRAIN_LEVELS, 0, 0))?.mesh && !!this.exactTile(x, z);
   }
+  /** Borrow the visible 256 m physics tile for ground cover. Cells align
+   * with tile boundaries. A cached tile hidden by a morph is ineligible. */
+  exactSurface(x: number, z: number) {
+    return this.exactTile(x, z)?.data ?? null;
+  }
   /** Live finest-grid height for crop roots. Coarser or morphing terrain
    * cannot safely expose short vegetation, especially on hillside parcels. */
   exactHeight(x: number, z: number) {

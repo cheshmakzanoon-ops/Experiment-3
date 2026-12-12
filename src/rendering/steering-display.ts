@@ -101,17 +101,18 @@ export function drawSteeringDisplay(
   c.fillStyle = '#c8ccd4';
   c.font = `600 22px ${LCD_FONT}`;
   c.fillText(`BB ${value.brakeBias}`, 430, 178);
-  // Bottom bar: ERS with a 10 % tick grid and the mode inside.
+  // Fixed legends flank the 10 % grid so the mode and charge remain
+  // legible all the way from an empty to a fully charged battery.
   const overtake = value.ers === 'ATTACK';
   c.fillStyle = '#0d1a10';
   c.fillRect(16, 212, 480, 32);
   c.fillStyle = overtake ? '#ffd21f' : '#39d353';
-  c.fillRect(16, 212, 480 * value.battery, 32);
+  c.fillRect(150, 212, 266 * value.battery, 32);
   c.fillStyle = 'rgba(0,0,0,0.35)';
-  for (let k = 1; k < 10; k++) c.fillRect(16 + 48 * k - 1, 212, 2, 32);
-  c.fillStyle = '#000000';
+  for (let k = 1; k < 10; k++) c.fillRect(150 + 26.6 * k - 1, 212, 2, 32);
+  c.fillStyle = overtake ? '#ffd21f' : '#b9f8c6';
   c.font = `bold 20px ${LCD_FONT}`;
-  c.fillText(overtake ? 'OVERTAKE' : value.ers, 200, 229);
+  c.fillText(overtake ? 'OVERTAKE' : value.ers, 82, 229);
   c.textAlign = 'right';
   c.fillStyle = '#ffffff';
   c.fillText(`${Math.round(value.battery * 100)}%`, 490, 229);
