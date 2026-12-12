@@ -1,259 +1,259 @@
-### unit-tests (3) (job 139612194656)
+### unit-tests (3) (job 150744870675)
 --- error digest (first 120 matching lines) ---
-842:unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7081346Z ^[[41m^[[1m FAIL ^[[22m^[[49m tests/i18n.test.ts^[[2m > ^[[22mthe catalogue and the dictionary gate^[[2m > ^[[22mpasses for all seven dictionaries
-955:unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7203896Z     ^[[90m208| ^[[39m    for (const locale of TRANSLATED_LOCALES) expect(counts[locale]).to…
-960:unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7283450Z ^[[41m^[[1m FAIL ^[[22m^[[49m tests/vehicle-catalogue-growth.test.ts^[[2m > ^[[22mcatalogue growth (cars and road bikes)^[[2m > ^[[22mkeeps every machine that existed before the growth bit-identical
-972:unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7342786Z     ^[[90m 87| ^[[39m    expect(VEHICLE_IDS.slice(0, Object.keys(FROZEN).length)).toEqual(O…
-985:unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:09.5357938Z ##[error]Process completed with exit code 1.
+932:unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8017354Z ^[[41m^[[1m FAIL ^[[22m^[[49m tests/i18n.test.ts^[[2m > ^[[22mthe catalogue and the dictionary gate^[[2m > ^[[22mpasses for all seven dictionaries
+1045:unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8144116Z     ^[[90m208| ^[[39m    for (const locale of TRANSLATED_LOCALES) expect(counts[locale]).to…
+1050:unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8148509Z ^[[41m^[[1m FAIL ^[[22m^[[49m tests/vehicle-catalogue-growth.test.ts^[[2m > ^[[22mcatalogue growth (cars and road bikes)^[[2m > ^[[22mkeeps every machine that existed before the growth bit-identical
+1062:unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8246858Z     ^[[90m 87| ^[[39m    expect(VEHICLE_IDS.slice(0, Object.keys(FROZEN).length)).toEqual(O…
+1075:unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:53.8251307Z ##[error]Process completed with exit code 1.
 
 --- last 250 lines ---
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:08.7669863Z    ^[[33m^[[2m✓^[[22m^[[39m takes the block in the car’s travel direction when the closest marker lies behind it ^[[33m 397^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:08.7670731Z    ^[[33m^[[2m✓^[[22m^[[39m resumes a harbour cruise after marker stops without resetting the player into the opposite lane ^[[33m 2418^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:08.7671769Z    ^[[33m^[[2m✓^[[22m^[[39m brakes upright before taking the right-angle Market Street turn on the road superbike ^[[33m 1382^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:09.4274887Z  ^[[32m✓^[[39m tests/hud-colourblind.test.ts ^[[2m(^[[22m^[[2m5 tests^[[22m^[[2m)^[[22m^[[32m 5^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:10.4557092Z  ^[[32m✓^[[39m tests/gp-engine-braking.test.ts ^[[2m(^[[22m^[[2m5 tests^[[22m^[[2m)^[[22m^[[33m 325^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:10.4558178Z    ^[[33m^[[2m✓^[[22m^[[39m Road-racing engine braking shares the real rear contact budget^[[2m > ^[[22mdoes not heat a rear brake disc with drivetrain pumping work ^[[33m 318^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:11.2095697Z  ^[[32m✓^[[39m tests/festival-moorings.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 40^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:12.1240663Z  ^[[32m✓^[[39m tests/motocross-soil-pickup.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 194^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:12.3555887Z  ^[[32m✓^[[39m tests/motocross-uv-footprint.test.ts ^[[2m(^[[22m^[[2m7 tests^[[22m^[[2m)^[[22m^[[32m 37^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:17.5781482Z  ^[[32m✓^[[39m tests/festival-wipers.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[33m 4457^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:18.2986458Z    ^[[33m^[[2m✓^[[22m^[[39m fits both working blades on every Festival road car and parks them on the simulation clock ^[[33m 4456^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:18.2987360Z  ^[[32m✓^[[39m tests/machine-character.test.ts ^[[2m(^[[22m^[[2m7 tests^[[22m^[[2m)^[[22m^[[32m 33^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:18.4771807Z  ^[[32m✓^[[39m tests/browser-shard-plan.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 11^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:36.2130098Z  ^[[32m✓^[[39m tests/pit-release.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[33m 16971^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:36.2131503Z    ^[[33m^[[2m✓^[[22m^[[39m pit-release circular-wait regression^[[2m > ^[[22mphysically releases the blocked pair and services both without contact ^[[33m 4532^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:36.2133114Z    ^[[33m^[[2m✓^[[22m^[[39m anticipates the future service-bay sweep before a moving car becomes trapped beside a serviced car ^[[33m 12435^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:37.2447772Z  ^[[32m✓^[[39m tests/broadcast-camera-cycle.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 197^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:37.9533957Z  ^[[32m✓^[[39m tests/road-macro.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 24^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:38.2112683Z  ^[[32m✓^[[39m tests/effects-upload.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 41^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:38.5553734Z  ^[[32m✓^[[39m tests/terrain-tiles.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 163^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:40.5386447Z  ^[[32m✓^[[39m tests/motocross-shoulder-recovery.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[33m 1258^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:40.5388355Z    ^[[33m^[[2m✓^[[22m^[[39m motocross shoulder recovery with intermittent wheel-speed pulses^[[2m > ^[[22mrecovers a beached mx250 without waiting for repeated speed pulses ^[[33m 762^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:40.5390128Z    ^[[33m^[[2m✓^[[22m^[[39m motocross shoulder recovery with intermittent wheel-speed pulses^[[2m > ^[[22mrecovers a beached mx450 without waiting for repeated speed pulses ^[[33m 495^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:45.8662361Z  ^[[32m✓^[[39m tests/festival-reversing-lamps.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[33m 4512^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:45.8663652Z    ^[[33m^[[2m✓^[[22m^[[39m keeps the ten road cars’ clear optics in the housing at each LOD and selects reverse on the discrete gear tick ^[[33m 4511^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:46.0582002Z  ^[[32m✓^[[39m tests/browser-progress-reporter.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 31^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:46.7645849Z  ^[[32m✓^[[39m tests/motorcycle-braking-plan.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 3^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:47.4871640Z  ^[[32m✓^[[39m tests/lap-reference.test.ts ^[[2m(^[[22m^[[2m5 tests^[[22m^[[2m)^[[22m^[[32m 4^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:47.7046135Z  ^[[32m✓^[[39m tests/rotation.test.ts ^[[2m(^[[22m^[[2m6 tests^[[22m^[[2m)^[[22m^[[32m 63^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:51.1628531Z  ^[[32m✓^[[39m tests/route-overpass.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[33m 2681^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:51.1629426Z    ^[[33m^[[2m✓^[[22m^[[39m WP11 overpass route identity^[[2m > ^[[22man AI lap over and under the bridge never teleports progress or surface ^[[33m 2678^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:51.9032439Z  ^[[32m✓^[[39m tests/motorcycle-net-braking.test.ts ^[[2m(^[[22m^[[2m8 tests^[[22m^[[2m)^[[22m^[[32m 4^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:52.0874033Z  ^[[32m✓^[[39m tests/windows-checkout-paths.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 27^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:52.8443715Z  ^[[32m✓^[[39m tests/motocross-timing-board.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 5^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:53.6931570Z  ^[[32m✓^[[39m tests/gp-track-pickup.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 141^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:55.3538763Z  ^[[32m✓^[[39m tests/road-rider-approach.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[33m 931^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:55.3539769Z    ^[[33m^[[2m✓^[[22m^[[39m sbk1000 budgets the weaker contact and lane correction over actual path length ^[[33m 328^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:55.5540539Z  ^[[32m✓^[[39m tests/quarry-surface-uv.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 16^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:57.0768651Z  ^[[32m✓^[[39m tests/pit-session-eligibility.test.ts ^[[2m(^[[22m^[[2m8 tests^[[22m^[[2m)^[[22m^[[33m 815^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:58.4689465Z  ^[[32m✓^[[39m tests/aurel-drain-datum.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 129^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:59.4140879Z  ^[[32m✓^[[39m tests/trackside.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 57^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:59.6231432Z  ^[[32m✓^[[39m tests/gp-axle-carrier.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 24^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:53:59.7908054Z  ^[[32m✓^[[39m tests/bike-slipstream.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 4^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:00.5125581Z  ^[[32m✓^[[39m tests/festival-photographic-sky.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 7^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:00.6952844Z  ^[[32m✓^[[39m tests/motocross-brake-cue.test.ts ^[[2m(^[[22m^[[2m9 tests^[[22m^[[2m)^[[22m^[[32m 3^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:00.8928593Z  ^[[32m✓^[[39m tests/formula-flap-drive.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 15^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:02.0313438Z  ^[[32m✓^[[39m tests/phase27g-venue.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 288^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:05.2974443Z  ^[[32m✓^[[39m tests/content-validation.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[33m 2629^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:05.2975928Z    ^[[33m^[[2m✓^[[22m^[[39m WP14 content validation^[[2m > ^[[22maccepts every registered and development definition ^[[33m 2628^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:05.4432547Z  ^[[32m✓^[[39m tests/dialog-close.test.ts ^[[2m(^[[22m^[[2m5 tests^[[22m^[[2m)^[[22m^[[32m 3^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:05.6613013Z  ^[[32m✓^[[39m tests/motocross-roost-deflector.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 32^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:05.8403242Z  ^[[32m✓^[[39m tests/motocross-reference-review.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 15^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:06.0135751Z  ^[[32m✓^[[39m tests/gp-field-detail.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 3^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:06.7408712Z  ^[[32m✓^[[39m tests/gp-path-reaction.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 5^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:07.4282841Z  ^[[32m✓^[[39m tests/crew-kit.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 2^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:07.5718602Z  ^[[32m✓^[[39m tests/gpu-frame-responsiveness.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 2^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:07.7556444Z  ^[[32m✓^[[39m tests/gp-optics-drainage.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 2^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.4689078Z  ^[[32m✓^[[39m tests/event-cards.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 5^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.6895135Z  ^[[32m✓^[[39m tests/spray-plume.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 2^[[2mms^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7078577Z 
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7079953Z ^[[31m⎯⎯⎯⎯⎯⎯⎯^[[39m^[[1m^[[41m Failed Tests 2 ^[[49m^[[22m^[[31m⎯⎯⎯⎯⎯⎯⎯^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7080494Z 
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7081346Z ^[[41m^[[1m FAIL ^[[22m^[[49m tests/i18n.test.ts^[[2m > ^[[22mthe catalogue and the dictionary gate^[[2m > ^[[22mpasses for all seven dictionaries
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7090882Z ^[[31m^[[1mAssertionError^[[22m: expected [ { locale: 'de', …(4) }, …(13) ] to deeply equal []^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7091533Z 
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7091810Z ^[[32m- Expected^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7092302Z ^[[31m+ Received^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7092487Z 
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7092655Z ^[[32m- []^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7092966Z ^[[31m+ [^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7093201Z ^[[31m+   {^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7093572Z ^[[31m+     "detail": "missing: Rear brake (GP motorcycle)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7094006Z ^[[31m+     "key": "Rear brake (GP motorcycle)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7094360Z ^[[31m+     "kind": "keys",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7094655Z ^[[31m+     "locale": "de",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7095109Z ^[[31m+     "warning": false,^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7095360Z ^[[31m+   },^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7095609Z ^[[31m+   {^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7096036Z ^[[31m+     "detail": "missing: GP rear brake button (−1 unbound)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7096469Z ^[[31m+     "key": "GP rear brake button (−1 unbound)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7096876Z ^[[31m+     "kind": "keys",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7097253Z ^[[31m+     "locale": "de",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7097564Z ^[[31m+     "warning": false,^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7097849Z ^[[31m+   },^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7098181Z ^[[31m+   {^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7098516Z ^[[31m+     "detail": "missing: Rear brake (GP motorcycle)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7098992Z ^[[31m+     "key": "Rear brake (GP motorcycle)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7099333Z ^[[31m+     "kind": "keys",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7099607Z ^[[31m+     "locale": "fr",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7099916Z ^[[31m+     "warning": false,^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7100198Z ^[[31m+   },^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7100432Z ^[[31m+   {^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7100809Z ^[[31m+     "detail": "missing: GP rear brake button (−1 unbound)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7101408Z ^[[31m+     "key": "GP rear brake button (−1 unbound)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7102039Z ^[[31m+     "kind": "keys",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7102465Z ^[[31m+     "locale": "fr",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7102810Z ^[[31m+     "warning": false,^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7103068Z ^[[31m+   },^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7103293Z ^[[31m+   {^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7103668Z ^[[31m+     "detail": "missing: Rear brake (GP motorcycle)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7104042Z ^[[31m+     "key": "Rear brake (GP motorcycle)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7104528Z ^[[31m+     "kind": "keys",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7104851Z ^[[31m+     "locale": "es",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7105158Z ^[[31m+     "warning": false,^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7105415Z ^[[31m+   },^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7105664Z ^[[31m+   {^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7106047Z ^[[31m+     "detail": "missing: GP rear brake button (−1 unbound)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7106460Z ^[[31m+     "key": "GP rear brake button (−1 unbound)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7106799Z ^[[31m+     "kind": "keys",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7107105Z ^[[31m+     "locale": "es",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7107390Z ^[[31m+     "warning": false,^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7107673Z ^[[31m+   },^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7107917Z ^[[31m+   {^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7108273Z ^[[31m+     "detail": "missing: Rear brake (GP motorcycle)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7108658Z ^[[31m+     "key": "Rear brake (GP motorcycle)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7109079Z ^[[31m+     "kind": "keys",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7109380Z ^[[31m+     "locale": "pt-BR",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7109673Z ^[[31m+     "warning": false,^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7109972Z ^[[31m+   },^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7110199Z ^[[31m+   {^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7110580Z ^[[31m+     "detail": "missing: GP rear brake button (−1 unbound)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7111017Z ^[[31m+     "key": "GP rear brake button (−1 unbound)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7111480Z ^[[31m+     "kind": "keys",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7111788Z ^[[31m+     "locale": "pt-BR",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7112114Z ^[[31m+     "warning": false,^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7112389Z ^[[31m+   },^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7112723Z ^[[31m+   {^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7113135Z ^[[31m+     "detail": "missing: Rear brake (GP motorcycle)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7113524Z ^[[31m+     "key": "Rear brake (GP motorcycle)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7113849Z ^[[31m+     "kind": "keys",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7114325Z ^[[31m+     "locale": "it",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7115229Z ^[[31m+     "warning": false,^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7115491Z ^[[31m+   },^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7115755Z ^[[31m+   {^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7116106Z ^[[31m+     "detail": "missing: GP rear brake button (−1 unbound)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7116520Z ^[[31m+     "key": "GP rear brake button (−1 unbound)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7116870Z ^[[31m+     "kind": "keys",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7117171Z ^[[31m+     "locale": "it",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7117480Z ^[[31m+     "warning": false,^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7117763Z ^[[31m+   },^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7117985Z ^[[31m+   {^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7119660Z ^[[31m+     "detail": "missing: Rear brake (GP motorcycle)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7120191Z ^[[31m+     "key": "Rear brake (GP motorcycle)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7120598Z ^[[31m+     "kind": "keys",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7120973Z ^[[31m+     "locale": "pl",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7121499Z ^[[31m+     "warning": false,^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7121851Z ^[[31m+   },^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7122186Z ^[[31m+   {^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7122636Z ^[[31m+     "detail": "missing: GP rear brake button (−1 unbound)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7123191Z ^[[31m+     "key": "GP rear brake button (−1 unbound)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7123573Z ^[[31m+     "kind": "keys",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7123911Z ^[[31m+     "locale": "pl",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7124275Z ^[[31m+     "warning": false,^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7124524Z ^[[31m+   },^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7124771Z ^[[31m+   {^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7125139Z ^[[31m+     "detail": "missing: Rear brake (GP motorcycle)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7125546Z ^[[31m+     "key": "Rear brake (GP motorcycle)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7126057Z ^[[31m+     "kind": "keys",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7126375Z ^[[31m+     "locale": "tr",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7126671Z ^[[31m+     "warning": false,^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7126932Z ^[[31m+   },^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7127203Z ^[[31m+   {^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7127593Z ^[[31m+     "detail": "missing: GP rear brake button (−1 unbound)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7128101Z ^[[31m+     "key": "GP rear brake button (−1 unbound)",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7128452Z ^[[31m+     "kind": "keys",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7128763Z ^[[31m+     "locale": "tr",^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7129094Z ^[[31m+     "warning": false,^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7129354Z ^[[31m+   },^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7129623Z ^[[31m+ ]^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7129736Z 
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7129994Z ^[[36m ^[[2m❯^[[22m tests/i18n.test.ts:^[[2m207:48^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7196555Z     ^[[90m205| ^[[39m  ^[[34mit^[[39m(^[[32m'passes for all seven dictionaries'^[[39m^[[33m,^[[39m ^[[35masync^[[39m () ^[[33m=>^[[39m {
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7200171Z     ^[[90m206| ^[[39m    ^[[35mconst^[[39m { problems^[[33m,^[[39m counts^[[33m,^[[39m entries } ^[[33m=^[[39m ^[[35mawait^[[39m ^[[34mcheckAll^[[39m()^[[33m;^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7201919Z     ^[[90m207| ^[[39m    ^[[34mexpect^[[39m(problems^[[33m.^[[39m^[[34mfilter^[[39m((p) ^[[33m=>^[[39m ^[[33m!^[[39mp^[[33m.^[[39mwarning))^[[33m.^[[39m^[[34mtoEqual^[[39m([])^[[33m;^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7203130Z     ^[[90m   | ^[[39m                                               ^[[31m^^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7203896Z     ^[[90m208| ^[[39m    for (const locale of TRANSLATED_LOCALES) expect(counts[locale]).to…
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7204686Z     ^[[90m209| ^[[39m  })^[[33m;^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7221899Z 
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7252765Z ^[[31m^[[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7281618Z 
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7283450Z ^[[41m^[[1m FAIL ^[[22m^[[49m tests/vehicle-catalogue-growth.test.ts^[[2m > ^[[22mcatalogue growth (cars and road bikes)^[[2m > ^[[22mkeeps every machine that existed before the growth bit-identical
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7302749Z ^[[31m^[[1mAssertionError^[[22m: gpr1 changed: expected '5f121c00' to be 'eca1c71a' // Object.is equality^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7303409Z 
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7304357Z Expected: ^[[32m"eca1c71a"^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7305287Z Received: ^[[31m"5f121c00"^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7305758Z 
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7306211Z ^[[36m ^[[2m❯^[[22m tests/vehicle-catalogue-growth.test.ts:^[[2m85:58^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7332850Z     ^[[90m 83| ^[[39m  it('keeps every machine that existed before the growth bit-identical…
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7337794Z     ^[[90m 84| ^[[39m    ^[[35mfor^[[39m (^[[35mconst^[[39m [id^[[33m,^[[39m hash] ^[[35mof^[[39m ^[[33mObject^[[39m^[[33m.^[[39m^[[34mentries^[[39m(^[[33mFROZEN^[[39m))
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7339488Z     ^[[90m 85| ^[[39m      ^[[34mexpect^[[39m(^[[34mvehicleHash^[[39m(^[[33mVEHICLES^[[39m[id])^[[33m,^[[39m ^[[32m`^[[39m^[[36m${^[[39mid^[[36m}^[[39m^[[32m changed`^[[39m)^[[33m.^[[39m^[[34mtoBe^[[39m(hash)^[[33m;^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7340573Z     ^[[90m   | ^[[39m                                                         ^[[31m^^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7341840Z     ^[[90m 86| ^[[39m    // Appended after the existing registry: snapshot indices are unch…
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7342786Z     ^[[90m 87| ^[[39m    expect(VEHICLE_IDS.slice(0, Object.keys(FROZEN).length)).toEqual(O…
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7343453Z 
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7343823Z ^[[31m^[[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯^[[22m^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7344349Z 
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7344426Z 
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7345041Z ^[[2m Test Files ^[[22m ^[[1m^[[31m2 failed^[[39m^[[22m^[[2m | ^[[22m^[[1m^[[32m249 passed^[[39m^[[22m^[[90m (251)^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7346048Z ^[[2m      Tests ^[[22m ^[[1m^[[31m2 failed^[[39m^[[22m^[[2m | ^[[22m^[[1m^[[32m2808 passed^[[39m^[[22m^[[90m (2810)^[[39m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7352188Z ^[[2m   Start at ^[[22m 00:44:52
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7354708Z ^[[2m   Duration ^[[22m 556.27s^[[2m (transform 7.61s, setup 0ms, collect 138.75s, tests 382.11s, environment 38ms, prepare 12.09s)^[[22m
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7355255Z 
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:08.7447239Z JSON report written to /home/runner/work/_temp/unit-3.json
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:09.5238206Z (node:2233) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:09.5238890Z (Use `node --trace-warnings ...` to show where the warning was created)
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:09.5357938Z ##[error]Process completed with exit code 1.
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:09.5430454Z ##[group]Run actions/upload-artifact@v4
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:09.5430770Z with:
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:09.5431020Z   name: unit-validation-3-of-4
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:09.5431659Z   path: /home/runner/work/_temp/unit-3.json
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:38:34.2580139Z    ^[[33m^[[2m✓^[[22m^[[39m Road-racing engine braking shares the real rear contact budget^[[2m > ^[[22mdoes not heat a rear brake disc with drivetrain pumping work ^[[33m 407^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:38:35.2696097Z  ^[[32m✓^[[39m tests/festival-moorings.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 55^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:38:36.4847770Z  ^[[32m✓^[[39m tests/motocross-soil-pickup.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 257^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:38:36.7864765Z  ^[[32m✓^[[39m tests/motocross-uv-footprint.test.ts ^[[2m(^[[22m^[[2m7 tests^[[22m^[[2m)^[[22m^[[32m 50^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:38:43.5944516Z  ^[[32m✓^[[39m tests/festival-wipers.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[33m 5754^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:38:43.5945637Z    ^[[33m^[[2m✓^[[22m^[[39m fits both working blades on every Festival road car and parks them on the simulation clock ^[[33m 5753^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:38:44.5369708Z  ^[[32m✓^[[39m tests/machine-character.test.ts ^[[2m(^[[22m^[[2m7 tests^[[22m^[[2m)^[[22m^[[32m 42^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:38:44.7530719Z  ^[[32m✓^[[39m tests/browser-shard-plan.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 16^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:08.0629795Z  ^[[32m✓^[[39m tests/pit-release.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[33m 22267^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:08.0631229Z    ^[[33m^[[2m✓^[[22m^[[39m pit-release circular-wait regression^[[2m > ^[[22mphysically releases the blocked pair and services both without contact ^[[33m 6021^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:08.0632818Z    ^[[33m^[[2m✓^[[22m^[[39m anticipates the future service-bay sweep before a moving car becomes trapped beside a serviced car ^[[33m 16241^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:09.4072633Z  ^[[32m✓^[[39m tests/broadcast-camera-cycle.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 240^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:10.3570430Z  ^[[32m✓^[[39m tests/road-macro.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 32^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:11.2924493Z  ^[[32m✓^[[39m tests/chase-spring.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 6^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:11.6267152Z  ^[[32m✓^[[39m tests/effects-upload.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 57^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:12.0741204Z  ^[[32m✓^[[39m tests/terrain-tiles.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 211^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:14.7114485Z  ^[[32m✓^[[39m tests/motocross-shoulder-recovery.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[33m 1703^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:14.7117068Z    ^[[33m^[[2m✓^[[22m^[[39m motocross shoulder recovery with intermittent wheel-speed pulses^[[2m > ^[[22mrecovers a beached mx250 without waiting for repeated speed pulses ^[[33m 1019^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:14.7119873Z    ^[[33m^[[2m✓^[[22m^[[39m motocross shoulder recovery with intermittent wheel-speed pulses^[[2m > ^[[22mrecovers a beached mx450 without waiting for repeated speed pulses ^[[33m 682^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:21.5817353Z  ^[[32m✓^[[39m tests/festival-reversing-lamps.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[33m 5798^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:21.5818943Z    ^[[33m^[[2m✓^[[22m^[[39m keeps the ten road cars’ clear optics in the housing at each LOD and selects reverse on the discrete gear tick ^[[33m 5797^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:21.8652335Z  ^[[32m✓^[[39m tests/browser-progress-reporter.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 43^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:22.7942441Z  ^[[32m✓^[[39m tests/motorcycle-braking-plan.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 4^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:23.6805062Z  ^[[32m✓^[[39m tests/lap-reference.test.ts ^[[2m(^[[22m^[[2m5 tests^[[22m^[[2m)^[[22m^[[32m 6^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:23.9694225Z  ^[[32m✓^[[39m tests/rotation.test.ts ^[[2m(^[[22m^[[2m6 tests^[[22m^[[2m)^[[22m^[[32m 89^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:28.5786708Z  ^[[32m✓^[[39m tests/route-overpass.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[33m 3604^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:28.5788116Z    ^[[33m^[[2m✓^[[22m^[[39m WP11 overpass route identity^[[2m > ^[[22man AI lap over and under the bridge never teleports progress or surface ^[[33m 3600^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:29.5127425Z  ^[[32m✓^[[39m tests/motorcycle-net-braking.test.ts ^[[2m(^[[22m^[[2m8 tests^[[22m^[[2m)^[[22m^[[32m 4^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:30.6189821Z  ^[[32m✓^[[39m tests/exhaust-sources.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 12^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:30.8661062Z  ^[[32m✓^[[39m tests/windows-checkout-paths.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 37^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:31.8352589Z  ^[[32m✓^[[39m tests/motocross-timing-board.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 6^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:32.9832822Z  ^[[32m✓^[[39m tests/gp-track-pickup.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 198^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:35.1176924Z  ^[[32m✓^[[39m tests/road-rider-approach.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[33m 1155^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:35.1178113Z    ^[[33m^[[2m✓^[[22m^[[39m sbk1000 budgets the weaker contact and lane correction over actual path length ^[[33m 420^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:35.3836046Z  ^[[32m✓^[[39m tests/quarry-surface-uv.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 20^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:37.4124037Z  ^[[32m✓^[[39m tests/pit-session-eligibility.test.ts ^[[2m(^[[22m^[[2m8 tests^[[22m^[[2m)^[[22m^[[33m 1095^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:37.4125779Z    ^[[33m^[[2m✓^[[22m^[[39m Service eligibility follows the loaded session rules^[[2m > ^[[22mgpr1: permitted practice retains the actual weather stop request ^[[33m 349^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:39.1673636Z  ^[[32m✓^[[39m tests/aurel-drain-datum.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 174^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:40.3956104Z  ^[[32m✓^[[39m tests/trackside.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 77^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:40.6754690Z  ^[[32m✓^[[39m tests/gp-axle-carrier.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 31^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:40.8792429Z  ^[[32m✓^[[39m tests/bike-slipstream.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 5^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:41.8679123Z  ^[[32m✓^[[39m tests/festival-photographic-sky.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 8^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:42.1195845Z  ^[[32m✓^[[39m tests/motocross-brake-cue.test.ts ^[[2m(^[[22m^[[2m9 tests^[[22m^[[2m)^[[22m^[[32m 4^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:42.3795463Z  ^[[32m✓^[[39m tests/formula-flap-drive.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 19^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:43.8819762Z  ^[[32m✓^[[39m tests/phase27g-venue.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[33m 393^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:43.8821019Z    ^[[33m^[[2m✓^[[22m^[[39m authors four genuinely different districts on safe, separate outboard footprints ^[[33m 361^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:48.2328269Z  ^[[32m✓^[[39m tests/content-validation.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[33m 3469^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:48.2350722Z    ^[[33m^[[2m✓^[[22m^[[39m WP14 content validation^[[2m > ^[[22maccepts every registered and development definition ^[[33m 3467^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:48.4332577Z  ^[[32m✓^[[39m tests/dialog-close.test.ts ^[[2m(^[[22m^[[2m5 tests^[[22m^[[2m)^[[22m^[[32m 5^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:48.7352432Z  ^[[32m✓^[[39m tests/motocross-roost-deflector.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 40^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:48.9621463Z  ^[[32m✓^[[39m tests/motocross-reference-review.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 19^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:49.2035166Z  ^[[32m✓^[[39m tests/gp-field-detail.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 3^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:50.1177218Z  ^[[32m✓^[[39m tests/gp-path-reaction.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 6^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:50.3093274Z  ^[[32m✓^[[39m tests/skid-fragments.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 6^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:51.1803906Z  ^[[32m✓^[[39m tests/crew-kit.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 3^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:51.3738406Z  ^[[32m✓^[[39m tests/gpu-frame-responsiveness.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 3^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:51.6080706Z  ^[[32m✓^[[39m tests/gp-optics-drainage.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 4^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.5020776Z  ^[[32m✓^[[39m tests/event-cards.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 7^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.7831682Z  ^[[32m✓^[[39m tests/spray-plume.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 3^[[2mms^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8013601Z 
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8015155Z ^[[31m⎯⎯⎯⎯⎯⎯⎯^[[39m^[[1m^[[41m Failed Tests 2 ^[[49m^[[22m^[[31m⎯⎯⎯⎯⎯⎯⎯^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8015853Z 
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8017354Z ^[[41m^[[1m FAIL ^[[22m^[[49m tests/i18n.test.ts^[[2m > ^[[22mthe catalogue and the dictionary gate^[[2m > ^[[22mpasses for all seven dictionaries
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8035515Z ^[[31m^[[1mAssertionError^[[22m: expected [ { locale: 'de', …(4) }, …(13) ] to deeply equal []^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8036237Z 
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8036519Z ^[[32m- Expected^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8037170Z ^[[31m+ Received^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8037463Z 
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8037724Z ^[[32m- []^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8038323Z ^[[31m+ [^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8038899Z ^[[31m+   {^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8039729Z ^[[31m+     "detail": "missing: Rear brake (GP motorcycle)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8040543Z ^[[31m+     "key": "Rear brake (GP motorcycle)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8041200Z ^[[31m+     "kind": "keys",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8041978Z ^[[31m+     "locale": "de",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8042809Z ^[[31m+     "warning": false,^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8043375Z ^[[31m+   },^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8043864Z ^[[31m+   {^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8044664Z ^[[31m+     "detail": "missing: GP rear brake button (−1 unbound)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8045558Z ^[[31m+     "key": "GP rear brake button (−1 unbound)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8046290Z ^[[31m+     "kind": "keys",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8046858Z ^[[31m+     "locale": "de",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8047484Z ^[[31m+     "warning": false,^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8048057Z ^[[31m+   },^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8048489Z ^[[31m+   {^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8049380Z ^[[31m+     "detail": "missing: Rear brake (GP motorcycle)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8050189Z ^[[31m+     "key": "Rear brake (GP motorcycle)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8050895Z ^[[31m+     "kind": "keys",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8051497Z ^[[31m+     "locale": "fr",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8052081Z ^[[31m+     "warning": false,^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8052663Z ^[[31m+   },^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8053113Z ^[[31m+   {^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8053881Z ^[[31m+     "detail": "missing: GP rear brake button (−1 unbound)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8054876Z ^[[31m+     "key": "GP rear brake button (−1 unbound)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8055775Z ^[[31m+     "kind": "keys",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8056420Z ^[[31m+     "locale": "fr",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8057090Z ^[[31m+     "warning": false,^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8057619Z ^[[31m+   },^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8058069Z ^[[31m+   {^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8058906Z ^[[31m+     "detail": "missing: Rear brake (GP motorcycle)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8059768Z ^[[31m+     "key": "Rear brake (GP motorcycle)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8060468Z ^[[31m+     "kind": "keys",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8061124Z ^[[31m+     "locale": "es",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8061699Z ^[[31m+     "warning": false,^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8062185Z ^[[31m+   },^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8062658Z ^[[31m+   {^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8063386Z ^[[31m+     "detail": "missing: GP rear brake button (−1 unbound)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8064259Z ^[[31m+     "key": "GP rear brake button (−1 unbound)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8064902Z ^[[31m+     "kind": "keys",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8065545Z ^[[31m+     "locale": "es",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8066205Z ^[[31m+     "warning": false,^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8066719Z ^[[31m+   },^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8067233Z ^[[31m+   {^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8067920Z ^[[31m+     "detail": "missing: Rear brake (GP motorcycle)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8068874Z ^[[31m+     "key": "Rear brake (GP motorcycle)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8069664Z ^[[31m+     "kind": "keys",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8070505Z ^[[31m+     "locale": "pt-BR",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8071178Z ^[[31m+     "warning": false,^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8071742Z ^[[31m+   },^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8072253Z ^[[31m+   {^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8072972Z ^[[31m+     "detail": "missing: GP rear brake button (−1 unbound)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8073905Z ^[[31m+     "key": "GP rear brake button (−1 unbound)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8074618Z ^[[31m+     "kind": "keys",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8075221Z ^[[31m+     "locale": "pt-BR",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8075895Z ^[[31m+     "warning": false,^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8076451Z ^[[31m+   },^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8076901Z ^[[31m+   {^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8077691Z ^[[31m+     "detail": "missing: Rear brake (GP motorcycle)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8078616Z ^[[31m+     "key": "Rear brake (GP motorcycle)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8079532Z ^[[31m+     "kind": "keys",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8080170Z ^[[31m+     "locale": "it",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8080789Z ^[[31m+     "warning": false,^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8081309Z ^[[31m+   },^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8081851Z ^[[31m+   {^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8082587Z ^[[31m+     "detail": "missing: GP rear brake button (−1 unbound)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8083470Z ^[[31m+     "key": "GP rear brake button (−1 unbound)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8084231Z ^[[31m+     "kind": "keys",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8084786Z ^[[31m+     "locale": "it",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8085597Z ^[[31m+     "warning": false,^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8086154Z ^[[31m+   },^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8086636Z ^[[31m+   {^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8087346Z ^[[31m+     "detail": "missing: Rear brake (GP motorcycle)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8088322Z ^[[31m+     "key": "Rear brake (GP motorcycle)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8089235Z ^[[31m+     "kind": "keys",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8089827Z ^[[31m+     "locale": "pl",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8090392Z ^[[31m+     "warning": false,^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8091008Z ^[[31m+   },^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8091508Z ^[[31m+   {^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8092278Z ^[[31m+     "detail": "missing: GP rear brake button (−1 unbound)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8093200Z ^[[31m+     "key": "GP rear brake button (−1 unbound)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8093883Z ^[[31m+     "kind": "keys",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8094482Z ^[[31m+     "locale": "pl",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8095134Z ^[[31m+     "warning": false,^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8095709Z ^[[31m+   },^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8096151Z ^[[31m+   {^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8096931Z ^[[31m+     "detail": "missing: Rear brake (GP motorcycle)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8097756Z ^[[31m+     "key": "Rear brake (GP motorcycle)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8098377Z ^[[31m+     "kind": "keys",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8099135Z ^[[31m+     "locale": "tr",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8099762Z ^[[31m+     "warning": false,^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8100300Z ^[[31m+   },^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8100780Z ^[[31m+   {^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8101715Z ^[[31m+     "detail": "missing: GP rear brake button (−1 unbound)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8102604Z ^[[31m+     "key": "GP rear brake button (−1 unbound)",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8103295Z ^[[31m+     "kind": "keys",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8103937Z ^[[31m+     "locale": "tr",^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8104543Z ^[[31m+     "warning": false,^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8105058Z ^[[31m+   },^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8105552Z ^[[31m+ ]^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8105776Z 
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8106271Z ^[[36m ^[[2m❯^[[22m tests/i18n.test.ts:^[[2m207:48^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8136925Z     ^[[90m205| ^[[39m  ^[[34mit^[[39m(^[[32m'passes for all seven dictionaries'^[[39m^[[33m,^[[39m ^[[35masync^[[39m () ^[[33m=>^[[39m {
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8138677Z     ^[[90m206| ^[[39m    ^[[35mconst^[[39m { problems^[[33m,^[[39m counts^[[33m,^[[39m entries } ^[[33m=^[[39m ^[[35mawait^[[39m ^[[34mcheckAll^[[39m()^[[33m;^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8141053Z     ^[[90m207| ^[[39m    ^[[34mexpect^[[39m(problems^[[33m.^[[39m^[[34mfilter^[[39m((p) ^[[33m=>^[[39m ^[[33m!^[[39mp^[[33m.^[[39mwarning))^[[33m.^[[39m^[[34mtoEqual^[[39m([])^[[33m;^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8142909Z     ^[[90m   | ^[[39m                                               ^[[31m^^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8144116Z     ^[[90m208| ^[[39m    for (const locale of TRANSLATED_LOCALES) expect(counts[locale]).to…
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8145223Z     ^[[90m209| ^[[39m  })^[[33m;^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8145712Z 
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8146294Z ^[[31m^[[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8146863Z 
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8148509Z ^[[41m^[[1m FAIL ^[[22m^[[49m tests/vehicle-catalogue-growth.test.ts^[[2m > ^[[22mcatalogue growth (cars and road bikes)^[[2m > ^[[22mkeeps every machine that existed before the growth bit-identical
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8150818Z ^[[31m^[[1mAssertionError^[[22m: gpr1 changed: expected '5f121c00' to be 'eca1c71a' // Object.is equality^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8151634Z 
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8152142Z Expected: ^[[32m"eca1c71a"^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8152974Z Received: ^[[31m"5f121c00"^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8153411Z 
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8154197Z ^[[36m ^[[2m❯^[[22m tests/vehicle-catalogue-growth.test.ts:^[[2m85:58^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8220299Z     ^[[90m 83| ^[[39m  it('keeps every machine that existed before the growth bit-identical…
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8222677Z     ^[[90m 84| ^[[39m    ^[[35mfor^[[39m (^[[35mconst^[[39m [id^[[33m,^[[39m hash] ^[[35mof^[[39m ^[[33mObject^[[39m^[[33m.^[[39m^[[34mentries^[[39m(^[[33mFROZEN^[[39m))
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8242275Z     ^[[90m 85| ^[[39m      ^[[34mexpect^[[39m(^[[34mvehicleHash^[[39m(^[[33mVEHICLES^[[39m[id])^[[33m,^[[39m ^[[32m`^[[39m^[[36m${^[[39mid^[[36m}^[[39m^[[32m changed`^[[39m)^[[33m.^[[39m^[[34mtoBe^[[39m(hash)^[[33m;^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8244228Z     ^[[90m   | ^[[39m                                                         ^[[31m^^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8245562Z     ^[[90m 86| ^[[39m    // Appended after the existing registry: snapshot indices are unch…
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8246858Z     ^[[90m 87| ^[[39m    expect(VEHICLE_IDS.slice(0, Object.keys(FROZEN).length)).toEqual(O…
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8247540Z 
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8248246Z ^[[31m^[[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯^[[22m^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8248990Z 
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8287206Z 
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8310320Z ^[[2m Test Files ^[[22m ^[[1m^[[31m2 failed^[[39m^[[22m^[[2m | ^[[22m^[[1m^[[32m252 passed^[[39m^[[22m^[[90m (254)^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8326401Z ^[[2m      Tests ^[[22m ^[[1m^[[31m2 failed^[[39m^[[22m^[[2m | ^[[22m^[[1m^[[32m2814 passed^[[39m^[[22m^[[90m (2816)^[[39m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8327377Z ^[[2m   Start at ^[[22m 18:27:26
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8328431Z ^[[2m   Duration ^[[22m 745.79s^[[2m (transform 10.38s, setup 0ms, collect 189.55s, tests 509.36s, environment 52ms, prepare 16.64s)^[[22m
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8329209Z 
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:52.8457248Z JSON report written to /home/runner/work/_temp/unit-3.json
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:53.8151674Z (node:2206) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:53.8152471Z (Use `node --trace-warnings ...` to show where the warning was created)
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:53.8251307Z ##[error]Process completed with exit code 1.
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:53.8343915Z ##[group]Run actions/upload-artifact@v4
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:53.8344422Z with:
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:53.8344762Z   name: unit-validation-3-of-4
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:53.8345314Z   path: /home/runner/work/_temp/unit-3.json
 unit-tests (3)	UNKNOWN STEP	/home/runner/work/_temp/unit-3.log
 unit-tests (3)	UNKNOWN STEP	
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:09.5432066Z   retention-days: 7
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:09.5432335Z   if-no-files-found: error
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:09.5432595Z   compression-level: 6
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:09.5432859Z   overwrite: false
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:09.5433091Z   include-hidden-files: false
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:09.5433385Z ##[endgroup]
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:09.6742952Z (node:9130) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:09.6743686Z (Use `node --trace-deprecation ...` to show where the warning was created)
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:09.6794131Z Multiple search paths detected. Calculating the least common ancestor of all paths
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:09.6796042Z The least common ancestor is /home/runner/work/_temp. This will be the root directory of the artifact
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:09.6797627Z With the provided path, there will be 2 files uploaded
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:09.6808091Z Artifact name is valid!
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:09.6808579Z Root directory input is valid!
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.0711106Z Beginning upload of artifact content to blob storage
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.1012938Z (node:9130) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.2252354Z Uploaded bytes 152629
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.2510014Z Finished uploading artifact content to blob storage!
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.2511480Z SHA256 digest of uploaded artifact zip is b53496f7d3b54efe222837b3ca268ea6db8196e24061e3e284011c57b0cb982f
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.2512419Z Finalizing artifact upload
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.5851539Z Artifact unit-validation-3-of-4.zip successfully finalized. Artifact ID 15076793099
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.5852568Z Artifact unit-validation-3-of-4 has been successfully uploaded! Final size is 152629 bytes. Artifact ID is 15076793099
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.5856721Z Artifact download URL: https://github.com/cheshmakzanoon-ops/Experiment-3/actions/runs/45730817858/artifacts/15076793099
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.6030550Z Post job cleanup.
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.6678668Z [command]/usr/bin/git version
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.6709940Z git version 2.56.1
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.6735511Z Temporarily overriding HOME='/home/runner/work/_temp/d30825c2-4f70-4185-9fec-7b679c7d2a61' before making global git config changes
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.6736727Z Adding repository directory to the temporary git global config as a safe directory
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.6739032Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Experiment-3/Experiment-3
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.6770263Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.6795526Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.6975554Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.6991356Z http.https://github.com/.extraheader
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.6998615Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.7022155Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.7203771Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.7228854Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.7566268Z Cleaning up orphan processes
-unit-tests (3)	UNKNOWN STEP	2026-11-26T00:54:10.7936218Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:53.8345814Z   retention-days: 7
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:53.8346201Z   if-no-files-found: error
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:53.8346578Z   compression-level: 6
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:53.8346939Z   overwrite: false
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:53.8347479Z   include-hidden-files: false
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:53.8347861Z ##[endgroup]
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.0008346Z (node:9300) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.0009587Z (Use `node --trace-deprecation ...` to show where the warning was created)
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.0058205Z Multiple search paths detected. Calculating the least common ancestor of all paths
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.0064675Z The least common ancestor is /home/runner/work/_temp. This will be the root directory of the artifact
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.0066052Z With the provided path, there will be 2 files uploaded
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.0068846Z Artifact name is valid!
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.0070641Z Root directory input is valid!
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.2489768Z Beginning upload of artifact content to blob storage
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.2892042Z (node:9300) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.3372662Z Uploaded bytes 155871
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.3544144Z Finished uploading artifact content to blob storage!
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.3545349Z SHA256 digest of uploaded artifact zip is 039a913042bbb0439555f825014482ef3503711345b4a0b13e7f78c428be0dd8
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.3546405Z Finalizing artifact upload
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.6966537Z Artifact unit-validation-3-of-4.zip successfully finalized. Artifact ID 16631869428
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.6968041Z Artifact unit-validation-3-of-4 has been successfully uploaded! Final size is 155871 bytes. Artifact ID is 16631869428
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.6980965Z Artifact download URL: https://github.com/cheshmakzanoon-ops/Experiment-3/actions/runs/49009476332/artifacts/16631869428
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.7331235Z Post job cleanup.
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.8186105Z [command]/usr/bin/git version
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.8231437Z git version 2.56.1
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.8268540Z Temporarily overriding HOME='/home/runner/work/_temp/7785df70-7be7-4249-aa3d-fe23b307d267' before making global git config changes
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.8270170Z Adding repository directory to the temporary git global config as a safe directory
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.8274212Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Experiment-3/Experiment-3
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.8312896Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.8347721Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.8589102Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.8619885Z http.https://github.com/.extraheader
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.8629706Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.8662069Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.8909938Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.8939851Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.9319304Z Cleaning up orphan processes
+unit-tests (3)	UNKNOWN STEP	2026-12-12T18:39:54.9680362Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
