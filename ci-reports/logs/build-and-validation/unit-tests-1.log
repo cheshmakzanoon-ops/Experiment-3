@@ -1,258 +1,260 @@
-### unit-tests (1) (job 150744870789)
+### unit-tests (1) (job 150773140088)
 --- error digest (first 120 matching lines) ---
-871:unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2523747Z ^[[41m^[[1m FAIL ^[[22m^[[49m tests/vehicle-catalogue.test.ts^[[2m > ^[[22mWP30 destination catalogue^[[2m > ^[[22mrecords every machine inside its design bands at both timesteps
-879:unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2578471Z     ^[[90m108| ^[[39m      expect(entry, `${id} missing from docs/vehicle-calibration.json`…
-880:unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2579262Z     ^[[90m109| ^[[39m      expect(entry.hash, `${id} calibration is stale: run npm run test…
-896:unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.1224989Z ##[error]Process completed with exit code 1.
+861:unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5796985Z ^[[41m^[[1m FAIL ^[[22m^[[49m tests/texture-source-ownership.test.ts^[[2m > ^[[22mscene GPU handles and retained decoded image ownership^[[2m > ^[[22mkeeps real scanned-map clones usable through three production renderer teardowns
+876:unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5836769Z ^[[41m^[[1m FAIL ^[[22m^[[49m tests/texture-source-ownership.test.ts^[[2m > ^[[22mscene GPU handles and retained decoded image ownership^[[2m > ^[[22mcloses exclusive bitmap storage once while releasing every aliased texture handle
+891:unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5855051Z ^[[41m^[[1m FAIL ^[[22m^[[49m tests/vehicle-catalogue.test.ts^[[2m > ^[[22mWP30 destination catalogue^[[2m > ^[[22mrecords every machine inside its design bands at both timesteps
+899:unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5944737Z     ^[[90m108| ^[[39m      expect(entry, `${id} missing from docs/vehicle-calibration.json`…
+900:unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5945650Z     ^[[90m109| ^[[39m      expect(entry.hash, `${id} calibration is stale: run npm run test…
+916:unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:42.4010201Z ##[error]Process completed with exit code 1.
 
 --- last 250 lines ---
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:11.1659692Z  ^[[32m✓^[[39m tests/canvas-texture-budget.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 9^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:12.0108595Z  ^[[32m✓^[[39m tests/recorded-signal-displays.test.ts ^[[2m(^[[22m^[[2m9 tests^[[22m^[[2m)^[[22m^[[32m 33^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:17.9036548Z  ^[[32m✓^[[39m tests/gap-timer.test.ts ^[[2m(^[[22m^[[2m5 tests^[[22m^[[2m)^[[22m^[[33m 5190^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:17.9037672Z    ^[[33m^[[2m✓^[[22m^[[39m timing-loop race intervals^[[2m > ^[[22mmatches the race timing at the line in a production simulation ^[[33m 5183^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:18.7704251Z  ^[[32m✓^[[39m tests/light-pools.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 69^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:20.3873193Z  ^[[32m✓^[[39m tests/gp-rider-driveline.test.ts ^[[2m(^[[22m^[[2m7 tests^[[22m^[[2m)^[[22m^[[33m 921^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:20.3874315Z    ^[[33m^[[2m✓^[[22m^[[39m gpr1 manual clutch free-revs, slips under bounded torque, and opens independently of the rear pedal ^[[33m 310^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.2859344Z  ^[[32m✓^[[39m tests/review-tools.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[33m 6146^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.2861751Z    ^[[33m^[[2m✓^[[22m^[[39m Phase 27E evidence command line^[[2m > ^[[22mrecomputes raw observations, enforces source identity and gives strict failures for interrupted captures ^[[33m 3392^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.2863123Z    ^[[33m^[[2m✓^[[22m^[[39m Phase 27E evidence command line^[[2m > ^[[22mverifies actual counterpart PNG bytes without converting declarations into art certification ^[[33m 2708^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.4921355Z ^[[90mstderr^[[2m | tests/source-stability.test.ts^[[2m > ^[[22m^[[2mrejects a build-time modification or addition to src/example.ts
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.4922140Z ^[[22m^[[39mCommand rewrote application inputs:
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.4922522Z src/example.ts
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.4922685Z 
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.5185237Z ^[[90mstderr^[[2m | tests/source-stability.test.ts^[[2m > ^[[22m^[[2mrejects a build-time modification or addition to src/new.ts
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.5185808Z ^[[22m^[[39mCommand rewrote application inputs:
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.5186205Z src/new.ts
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.5186321Z 
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.5376369Z ^[[90mstderr^[[2m | tests/source-stability.test.ts^[[2m > ^[[22m^[[2mrejects a build-time modification or addition to docs/guide.md
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.5377340Z ^[[22m^[[39mCommand rewrote application inputs:
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.5377668Z docs/guide.md
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.5377864Z 
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.5585532Z ^[[90mstderr^[[2m | tests/source-stability.test.ts^[[2m > ^[[22m^[[2mrejects a build-time modification or addition to package.json
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.5586192Z ^[[22m^[[39mCommand rewrote application inputs:
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.5586750Z package.json
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.5586932Z 
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.5807295Z ^[[90mstderr^[[2m | tests/source-stability.test.ts^[[2m > ^[[22m^[[2mrejects deleted input even when the child command fails
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.5808310Z ^[[22m^[[39mCommand rewrote application inputs:
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.5808928Z src/example.ts
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.5809226Z 
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.6805708Z ^[[90mstderr^[[2m | tests/source-stability.test.ts^[[2m > ^[[22m^[[2mstill rejects changes to src/browser-backend.json while generating the root browser receipts
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.6806755Z ^[[22m^[[39mCommand rewrote application inputs:
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.6807271Z src/browser-backend.json
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.6807540Z 
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.7010013Z ^[[90mstderr^[[2m | tests/source-stability.test.ts^[[2m > ^[[22m^[[2mstill rejects changes to docs/browser-backend.json while generating the root browser receipts
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.7010792Z ^[[22m^[[39mCommand rewrote application inputs:
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.7011363Z docs/browser-backend.json
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.7011744Z 
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.7212894Z ^[[90mstderr^[[2m | tests/source-stability.test.ts^[[2m > ^[[22m^[[2mstill rejects changes to public/browser-backend.json while generating the root browser receipts
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.7213763Z ^[[22m^[[39mCommand rewrote application inputs:
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.7214083Z public/browser-backend.json
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.7214267Z 
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.7429056Z ^[[90mstderr^[[2m | tests/source-stability.test.ts^[[2m > ^[[22m^[[2mstill rejects changes to src/browser-progress.json while generating the root browser receipts
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.7429818Z ^[[22m^[[39mCommand rewrote application inputs:
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.7430121Z src/browser-progress.json
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.7430295Z 
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.7651439Z ^[[90mstderr^[[2m | tests/source-stability.test.ts^[[2m > ^[[22m^[[2mstill rejects changes to docs/browser-progress.json while generating the root browser receipts
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.7652302Z ^[[22m^[[39mCommand rewrote application inputs:
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.7652745Z docs/browser-progress.json
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.7652971Z 
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.7852381Z ^[[90mstderr^[[2m | tests/source-stability.test.ts^[[2m > ^[[22m^[[2mstill rejects changes to public/browser-progress.json while generating the root browser receipts
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.7853206Z ^[[22m^[[39mCommand rewrote application inputs:
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.7853526Z public/browser-progress.json
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.7853707Z 
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.8066951Z ^[[90mstderr^[[2m | tests/source-stability.test.ts^[[2m > ^[[22m^[[2mstill rejects changes to src/example.ts while generating the root browser receipts
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.8067938Z ^[[22m^[[39mCommand rewrote application inputs:
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.8068253Z src/example.ts
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.8068408Z 
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.8254885Z ^[[90mstderr^[[2m | tests/source-stability.test.ts^[[2m > ^[[22m^[[2mstill rejects changes to package.json while generating the root browser receipts
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.8255613Z ^[[22m^[[39mCommand rewrote application inputs:
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.8255998Z package.json
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.8256167Z 
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.8512321Z ^[[90mstderr^[[2m | tests/source-stability.test.ts^[[2m > ^[[22m^[[2mpropagates a failing command and fails closed for a missing executable
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.8513713Z ^[[22m^[[39mspawnSync /tmp/source-stability-Apyuo4/nonexistent-executable ENOENT
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.8514529Z 
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:27.8553222Z  ^[[32m✓^[[39m tests/source-stability.test.ts ^[[2m(^[[22m^[[2m19 tests^[[22m^[[2m)^[[22m^[[33m 408^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:46.6723558Z  ^[[32m✓^[[39m tests/motocross-heading-guard.test.ts ^[[2m(^[[22m^[[2m6 tests^[[22m^[[2m)^[[22m^[[33m 18116^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:46.6724569Z    ^[[33m^[[2m✓^[[22m^[[39m heading guard of the off-road riders^[[2m > ^[[22mreleases a cautioned turn-one queue with stadium event ^[[33m 6878^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:46.6725604Z    ^[[33m^[[2m✓^[[22m^[[39m heading guard of the off-road riders^[[2m > ^[[22mreleases a cautioned turn-one queue with twelve MX450s ^[[33m 5571^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:46.6726377Z    ^[[33m^[[2m✓^[[22m^[[39m heading guard of the off-road riders^[[2m > ^[[22mreleases a cautioned turn-one queue with wet mixed grid ^[[33m 5663^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:47.7554892Z  ^[[32m✓^[[39m tests/road-bike-intent-capacity.test.ts ^[[2m(^[[22m^[[2m27 tests^[[22m^[[2m)^[[22m^[[33m 905^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:49.7394598Z  ^[[32m✓^[[39m tests/scenery-cube-camera.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[33m 1185^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:49.7396040Z    ^[[33m^[[2m✓^[[22m^[[39m real cubemap cameras in the production scenery callbacks^[[2m > ^[[22mvegetation draws all six signed cube lenses without changing main-view LOD or resources ^[[33m 553^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:49.7397472Z    ^[[33m^[[2m✓^[[22m^[[39m real cubemap cameras in the production scenery callbacks^[[2m > ^[[22mquarry draws all six signed cube lenses without changing main-view LOD or resources ^[[33m 629^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:51.0240660Z  ^[[32m✓^[[39m tests/gp-race-control.test.ts ^[[2m(^[[22m^[[2m8 tests^[[22m^[[2m)^[[22m^[[33m 535^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:51.8830509Z  ^[[32m✓^[[39m tests/engine-frozen-thermal-signature.test.ts ^[[2m(^[[22m^[[2m8 tests^[[22m^[[2m)^[[22m^[[32m 141^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:52.5976438Z  ^[[32m✓^[[39m tests/audio-rig-scenarios.test.ts ^[[2m(^[[22m^[[2m6 tests^[[22m^[[2m)^[[22m^[[33m 483^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:52.5978235Z    ^[[33m^[[2m✓^[[22m^[[39m audio rig scenarios^[[2m > ^[[22mkeeps every engine plan inside the rev range, in a real gear, with revs falling on each upshift ^[[33m 420^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:53.3208887Z  ^[[32m✓^[[39m tests/engine-raf-witness.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 3^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:54.9319991Z  ^[[32m✓^[[39m tests/motocross-dab-ground.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[33m 806^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:54.9352281Z    ^[[33m^[[2m✓^[[22m^[[39m motocross boot on presented dirt^[[2m > ^[[22mreturns the displayed triangle under the boot at valley-ridge-mx ^[[33m 555^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:55.1201334Z  ^[[32m✓^[[39m tests/motocross-contact-impulse.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 16^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:59.9670552Z  ^[[32m✓^[[39m tests/gp-crowd-atlas.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[33m 3983^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:35:59.9703852Z    ^[[33m^[[2m✓^[[22m^[[39m GP far spectator sculpts^[[2m > ^[[22mbakes every authored silhouette, garment and unit normal into adjacent, padded views ^[[33m 3883^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:36:00.9166643Z  ^[[32m✓^[[39m tests/powertrain.test.ts ^[[2m(^[[22m^[[2m6 tests^[[22m^[[2m)^[[22m^[[32m 216^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:36:01.0983819Z  ^[[32m✓^[[39m tests/gp-contact-momentum.test.ts ^[[2m(^[[22m^[[2m5 tests^[[22m^[[2m)^[[22m^[[32m 11^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:36:01.3308038Z  ^[[32m✓^[[39m tests/telemetry-plots.test.ts ^[[2m(^[[22m^[[2m13 tests^[[22m^[[2m)^[[22m^[[32m 47^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:36:02.1240019Z  ^[[32m✓^[[39m tests/crowd-flags.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 83^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:36:04.2988400Z  ^[[32m✓^[[39m tests/open-world-static-height.test.ts ^[[2m(^[[22m^[[2m6 tests^[[22m^[[2m)^[[22m^[[33m 1385^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:36:04.2989384Z    ^[[33m^[[2m✓^[[22m^[[39m finite-height Festival static contacts^[[2m > ^[[22mkeeps the real trunk collision at ground level ^[[33m 680^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:36:06.2753107Z  ^[[32m✓^[[39m tests/festival-airfield.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[33m 1202^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:36:06.2754005Z    ^[[33m^[[2m✓^[[22m^[[39m mounts red and green in opposite directions at the same flush threshold sockets ^[[33m 1177^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:36:49.0635797Z  ^[[32m✓^[[39m tests/endurance-mode.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[33m 42103^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:36:49.0636740Z    ^[[33m^[[2m✓^[[22m^[[39m endurance: long race with the mandatory stop rule^[[2m > ^[[22mpenalises a finish without the stop ^[[33m 3820^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:36:49.0638096Z    ^[[33m^[[2m✓^[[22m^[[39m endurance: long race with the mandatory stop rule^[[2m > ^[[22mruns a full endurance race: every car stops once onto a second dry compound ^[[33m 38215^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:36:49.8865200Z  ^[[32m✓^[[39m tests/cloud-shadow.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 58^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:36:50.6262797Z  ^[[32m✓^[[39m tests/phase27g-media.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 68^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:36:50.9515451Z  ^[[32m✓^[[39m tests/gp-radial-caliper.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 113^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:36:51.9413153Z  ^[[32m✓^[[39m tests/motocross-rider-recovery.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 268^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:36:52.9375210Z  ^[[32m✓^[[39m tests/gp-road-air.test.ts ^[[2m(^[[22m^[[2m5 tests^[[22m^[[2m)^[[22m^[[32m 246^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:36:57.5118558Z  ^[[32m✓^[[39m tests/snapshot-header-contract.test.ts ^[[2m(^[[22m^[[2m16 tests^[[22m^[[2m)^[[22m^[[33m 3839^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:36:57.5119689Z    ^[[33m^[[2m✓^[[22m^[[39m snapshot header weather contract^[[2m > ^[[22mclear^[[2m > ^[[22mcircuit Simulation writes the preset ambient from the first frame and while it runs ^[[33m 443^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:36:57.5120690Z    ^[[33m^[[2m✓^[[22m^[[39m snapshot header weather contract^[[2m > ^[[22mclear^[[2m > ^[[22mfestival OpenWorldSimulation writes the preset ambient from the first frame and while it runs ^[[33m 718^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:36:58.2554738Z  ^[[32m✓^[[39m tests/suspension-link-forces.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 77^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:36:59.8563885Z  ^[[32m✓^[[39m tests/formula-sidepod.test.ts ^[[2m(^[[22m^[[2m7 tests^[[22m^[[2m)^[[22m^[[33m 758^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:36:59.8565104Z    ^[[33m^[[2m✓^[[22m^[[39m binds each feeder car’s actual paint to the venue probe and releases it on a replay cut ^[[33m 412^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:37:05.8683567Z  ^[[32m✓^[[39m tests/vehicle-definitions.test.ts ^[[2m(^[[22m^[[2m5 tests^[[22m^[[2m)^[[22m^[[33m 5322^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:37:05.8684444Z    ^[[33m^[[2m✓^[[22m^[[39m WP08 per-entry vehicle definitions^[[2m > ^[[22mraces a mixed field whose identities survive into snapshots ^[[33m 5317^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:37:06.8683571Z  ^[[32m✓^[[39m tests/photoreal-night.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 108^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:37:07.7130769Z  ^[[32m✓^[[39m tests/motocross-automatic-shift.test.ts ^[[2m(^[[22m^[[2m8 tests^[[22m^[[2m)^[[22m^[[32m 149^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:37:07.8774479Z  ^[[32m✓^[[39m tests/gp-steering-inverse.test.ts ^[[2m(^[[22m^[[2m10 tests^[[22m^[[2m)^[[22m^[[32m 6^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:37:12.2763817Z  ^[[32m✓^[[39m tests/motocross-grass-tufts.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[33m 3516^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:37:12.2765043Z    ^[[33m^[[2m✓^[[22m^[[39m MX close-cropped shoulder turf^[[2m > ^[[22mroots every tuft on the rendered terrain beside, never inside, the riding lanes ^[[33m 3014^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:37:12.2766034Z    ^[[33m^[[2m✓^[[22m^[[39m MX close-cropped shoulder turf^[[2m > ^[[22mleaves the indoor arena without outdoor turf ^[[33m 499^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:37:13.8217445Z  ^[[32m✓^[[39m tests/festival-quay-warehouse.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[33m 821^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:37:13.8218340Z    ^[[33m^[[2m✓^[[22m^[[39m seats the Harbour Front net loft off the live road without displacing a frontage ^[[33m 756^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:37:15.7066537Z  ^[[32m✓^[[39m tests/festival-town-lamp-lod.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[33m 1156^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:37:15.7067365Z    ^[[33m^[[2m✓^[[22m^[[39m selects streetlamp detail from the live road scene without moving the light pool ^[[33m 1144^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:37:16.4048083Z  ^[[32m✓^[[39m tests/vehicle-footprints.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 7^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:37:17.8766040Z  ^[[32m✓^[[39m tests/clutch.test.ts ^[[2m(^[[22m^[[2m7 tests^[[22m^[[2m)^[[22m^[[33m 781^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:37:17.8782679Z    ^[[33m^[[2m✓^[[22m^[[39m a real car can free-rev with its clutch open, then launch without a velocity override ^[[33m 553^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:37:18.5071561Z  ^[[32m✓^[[39m tests/audio.test.ts ^[[2m(^[[22m^[[2m5 tests^[[22m^[[2m)^[[22m^[[32m 4^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:37:19.7238672Z  ^[[32m✓^[[39m tests/gp-track-drains.test.ts ^[[2m(^[[22m^[[2m5 tests^[[22m^[[2m)^[[22m^[[33m 376^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:37:19.9062623Z  ^[[32m✓^[[39m tests/delivery-status.test.ts ^[[2m(^[[22m^[[2m7 tests^[[22m^[[2m)^[[22m^[[32m 10^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:37:20.9341157Z  ^[[32m✓^[[39m tests/gp-broadcast-grid.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 223^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:37:21.2764117Z  ^[[32m✓^[[39m tests/driver.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 145^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:37:22.3584103Z  ^[[32m✓^[[39m tests/motocross-finish-line.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[33m 390^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:37:22.3603870Z    ^[[33m^[[2m✓^[[22m^[[39m places two readable finish faces at the valley-ridge-mx scoring loop with clear lanes under the span ^[[33m 348^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:37:23.0432632Z  ^[[32m✓^[[39m tests/gp-wet-finish-order.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 5^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:08.6715182Z  ^[[32m✓^[[39m tests/secondary-stand-traversal.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[33m 44937^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:08.6716568Z    ^[[33m^[[2m✓^[[22m^[[39m A12 clear: visits all six stands with exact live, ordered production frames ^[[33m 14511^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:08.6717395Z    ^[[33m^[[2m✓^[[22m^[[39m A12 rain: visits all six stands with exact live, ordered production frames ^[[33m 29945^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:08.6718223Z    ^[[33m^[[2m✓^[[22m^[[39m A12 stops advancing when an asynchronous evidence sink rejects ^[[33m 415^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:09.4927792Z  ^[[32m✓^[[39m tests/motocross-hidden-transforms.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 4^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:10.1810981Z  ^[[32m✓^[[39m tests/photoreal-wet.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 3^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:10.3715920Z  ^[[32m✓^[[39m tests/stadium-seat.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 16^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:11.5662316Z  ^[[32m✓^[[39m tests/festival-paint-tessellation.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[33m 545^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:11.5663912Z    ^[[33m^[[2m✓^[[22m^[[39m preserves the painted footprint and deck clearance across every paved road class ^[[33m 544^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:11.8872025Z  ^[[32m✓^[[39m tests/bundle-budget.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 175^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:12.0324233Z  ^[[32m✓^[[39m tests/browser-backend.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 5^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:12.2100132Z  ^[[32m✓^[[39m tests/motocross-textile-structure.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 4^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:30.6729212Z  ^[[32m✓^[[39m tests/wet-night-traffic-start.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[33m 17759^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:30.6730588Z    ^[[33m^[[2m✓^[[22m^[[39m hosted wet-night traffic session^[[2m > ^[[22mfollows a wet car for long, observable stretches from the back of the grid ^[[33m 17758^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:33.2031335Z  ^[[32m✓^[[39m tests/venue-pit-data.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[33m 1832^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:33.2032568Z    ^[[33m^[[2m✓^[[22m^[[39m WP10 venue-owned pit and grid geometry^[[2m > ^[[22mdrives a full AI pit stop into a left-hand box and rejoins ^[[33m 1741^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:34.2930602Z  ^[[32m✓^[[39m tests/dusk-readability.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[33m 383^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:34.2932041Z    ^[[33m^[[2m✓^[[22m^[[39m shared dusk skylight balance^[[2m > ^[[22mlifts indirect readability without changing the key, camera exposure, sky or fog ^[[33m 382^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:37.7672867Z  ^[[32m✓^[[39m tests/gp-input-cadence.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[33m 2765^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:37.7673926Z    ^[[33m^[[2m✓^[[22m^[[39m replays GP wheel, rider and race snapshots identically at steady and uneven clock cadences ^[[33m 2765^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:37.9494033Z  ^[[32m✓^[[39m tests/secondary-stand-artifacts.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 7^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:39.4546082Z  ^[[32m✓^[[39m tests/vehicle-rollover.test.ts ^[[2m(^[[22m^[[2m5 tests^[[22m^[[2m)^[[22m^[[33m 849^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:39.4546873Z    ^[[33m^[[2m✓^[[22m^[[39m rollover resistance^[[2m > ^[[22mslides rather than overturning at full lock (sport, runway) ^[[33m 360^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:40.1961501Z  ^[[32m✓^[[39m tests/festival-harbour-pennants.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 4^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:40.4161258Z  ^[[32m✓^[[39m tests/gp-terrace.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 28^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:41.1797439Z  ^[[32m✓^[[39m tests/pit-replay-selection.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 3^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:42.0425346Z  ^[[32m✓^[[39m tests/motocross-roost-budget.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 137^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:42.2415460Z  ^[[32m✓^[[39m tests/phase27g-seams.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 25^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:43.9793958Z  ^[[32m✓^[[39m tests/formula-front-wing.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[33m 969^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:43.9794821Z    ^[[33m^[[2m✓^[[22m^[[39m retains a slotted, detachable fx26 front assembly through the three optical tiers ^[[33m 433^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:44.1765118Z  ^[[32m✓^[[39m tests/gp-steering-damper.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 14^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:44.3956670Z  ^[[32m✓^[[39m tests/gp-equipment-print.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 27^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:44.5425276Z  ^[[32m✓^[[39m tests/draw-ledger.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 3^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:45.1971222Z  ^[[32m✓^[[39m tests/engine-physics-adversarial.test.ts ^[[2m(^[[22m^[[2m13 tests^[[22m^[[2m)^[[22m^[[32m 4^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:45.3536023Z  ^[[32m✓^[[39m tests/pixel-difference.test.ts ^[[2m(^[[22m^[[2m6 tests^[[22m^[[2m)^[[22m^[[32m 6^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:45.5280690Z  ^[[32m✓^[[39m tests/specular-aa.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 3^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:45.7242320Z  ^[[32m✓^[[39m tests/solvane-finial-mount.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 19^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:46.5368689Z  ^[[32m✓^[[39m tests/sky-order.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 111^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:47.2236318Z  ^[[32m✓^[[39m tests/bindings-migration.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 5^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:47.3799183Z  ^[[32m✓^[[39m tests/rain-ring.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 13^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:48.8779810Z  ^[[32m✓^[[39m tests/phase27c.test.ts ^[[2m(^[[22m^[[2m7 tests^[[22m^[[2m)^[[22m^[[33m 639^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:38:49.0384798Z  ^[[32m✓^[[39m tests/directive.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 5^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.0054023Z  ^[[32m✓^[[39m tests/venue-kit.test.ts ^[[2m(^[[22m^[[2m25 tests^[[22m^[[2m)^[[22m^[[33m 16783^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.0055009Z    ^[[33m^[[2m✓^[[22m^[[39m WP30 procedural venue kit^[[2m > ^[[22mdresses riviera from its CircuitDefinition ^[[33m 2868^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.0055796Z    ^[[33m^[[2m✓^[[22m^[[39m WP30 procedural venue kit^[[2m > ^[[22mdresses dockyard from its CircuitDefinition ^[[33m 2672^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.0056513Z    ^[[33m^[[2m✓^[[22m^[[39m WP30 procedural venue kit^[[2m > ^[[22mdresses alpine-pass from its CircuitDefinition ^[[33m 4054^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.0057689Z    ^[[33m^[[2m✓^[[22m^[[39m WP30 procedural venue kit^[[2m > ^[[22mdresses speedbowl from its CircuitDefinition ^[[33m 2375^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2332872Z  ^[[32m✓^[[39m tests/instruments.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 12^[[2mms^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2520609Z 
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2521722Z ^[[31m⎯⎯⎯⎯⎯⎯⎯^[[39m^[[1m^[[41m Failed Tests 1 ^[[49m^[[22m^[[31m⎯⎯⎯⎯⎯⎯⎯^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2522195Z 
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2523747Z ^[[41m^[[1m FAIL ^[[22m^[[49m tests/vehicle-catalogue.test.ts^[[2m > ^[[22mWP30 destination catalogue^[[2m > ^[[22mrecords every machine inside its design bands at both timesteps
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2540187Z ^[[31m^[[1mAssertionError^[[22m: gpr1 calibration is stale: run npm run test:vehicles: expected 'eca1c71a' to be '5f121c00' // Object.is equality^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2540684Z 
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2540926Z Expected: ^[[32m"5f121c00"^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2541285Z Received: ^[[31m"eca1c71a"^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2541423Z 
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2542014Z ^[[36m ^[[2m❯^[[22m tests/vehicle-catalogue.test.ts:^[[2m109:83^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2577696Z     ^[[90m107| ^[[39m      ^[[35mconst^[[39m entry ^[[33m=^[[39m report^[[33m.^[[39mvehicles[id]^[[33m;^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2578471Z     ^[[90m108| ^[[39m      expect(entry, `${id} missing from docs/vehicle-calibration.json`…
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2579262Z     ^[[90m109| ^[[39m      expect(entry.hash, `${id} calibration is stale: run npm run test…
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2579948Z     ^[[90m   | ^[[39m                                                                                  ^[[31m^^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2580670Z     ^[[90m110| ^[[39m        ^[[34mvehicleHash^[[39m(^[[33mVEHICLES^[[39m[id])^[[33m,^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2581168Z     ^[[90m111| ^[[39m      )^[[33m;^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2582105Z 
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2582403Z ^[[31m^[[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯^[[22m^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2582606Z 
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2583315Z 
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2602264Z ^[[2m Test Files ^[[22m ^[[1m^[[31m1 failed^[[39m^[[22m^[[2m | ^[[22m^[[1m^[[32m253 passed^[[39m^[[22m^[[90m (254)^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2623763Z ^[[2m      Tests ^[[22m ^[[1m^[[31m1 failed^[[39m^[[22m^[[2m | ^[[22m^[[1m^[[32m2808 passed^[[39m^[[22m^[[90m (2809)^[[39m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2642843Z ^[[2m   Start at ^[[22m 18:28:00
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2672822Z ^[[2m   Duration ^[[22m 666.78s^[[2m (transform 8.34s, setup 0ms, collect 137.13s, tests 493.50s, environment 38ms, prepare 12.37s)^[[22m
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2673400Z 
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:07.2798947Z JSON report written to /home/runner/work/_temp/unit-1.json
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.1122327Z (node:2229) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.1123361Z (Use `node --trace-warnings ...` to show where the warning was created)
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.1224989Z ##[error]Process completed with exit code 1.
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.1302608Z ##[group]Run actions/upload-artifact@v4
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.1302908Z with:
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.1303163Z   name: unit-validation-1-of-4
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.1303567Z   path: /home/runner/work/_temp/unit-1.json
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.1160688Z ^[[22m^[[39mCommand rewrote application inputs:
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.1161188Z docs/browser-backend.json
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.1161296Z 
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.1412308Z ^[[90mstderr^[[2m | tests/source-stability.test.ts^[[2m > ^[[22m^[[2mstill rejects changes to public/browser-backend.json while generating the root browser receipts
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.1412841Z ^[[22m^[[39mCommand rewrote application inputs:
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.1413747Z public/browser-backend.json
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.1413857Z 
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.1856619Z ^[[90mstderr^[[2m | tests/source-stability.test.ts^[[2m > ^[[22m^[[2mstill rejects changes to src/browser-progress.json while generating the root browser receipts
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.1857184Z ^[[22m^[[39mCommand rewrote application inputs:
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.1857393Z src/browser-progress.json
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.1857502Z 
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.2111689Z ^[[90mstderr^[[2m | tests/source-stability.test.ts^[[2m > ^[[22m^[[2mstill rejects changes to docs/browser-progress.json while generating the root browser receipts
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.2112197Z ^[[22m^[[39mCommand rewrote application inputs:
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.2112433Z docs/browser-progress.json
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.2112533Z 
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.2366701Z ^[[90mstderr^[[2m | tests/source-stability.test.ts^[[2m > ^[[22m^[[2mstill rejects changes to public/browser-progress.json while generating the root browser receipts
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.2367216Z ^[[22m^[[39mCommand rewrote application inputs:
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.2367418Z public/browser-progress.json
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.2367532Z 
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.2619221Z ^[[90mstderr^[[2m | tests/source-stability.test.ts^[[2m > ^[[22m^[[2mstill rejects changes to src/example.ts while generating the root browser receipts
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.2619962Z ^[[22m^[[39mCommand rewrote application inputs:
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.2620145Z src/example.ts
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.2620229Z 
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.2867093Z ^[[90mstderr^[[2m | tests/source-stability.test.ts^[[2m > ^[[22m^[[2mstill rejects changes to package.json while generating the root browser receipts
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.2867901Z ^[[22m^[[39mCommand rewrote application inputs:
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.2868295Z package.json
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.2868693Z 
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.3282325Z ^[[90mstderr^[[2m | tests/source-stability.test.ts^[[2m > ^[[22m^[[2mpropagates a failing command and fails closed for a missing executable
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.3282894Z ^[[22m^[[39mspawnSync /tmp/source-stability-mmmBts/nonexistent-executable ENOENT
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.3283405Z 
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:13.3324400Z  ^[[32m✓^[[39m tests/source-stability.test.ts ^[[2m(^[[22m^[[2m19 tests^[[22m^[[2m)^[[22m^[[33m 515^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:31.3747170Z  ^[[32m✓^[[39m tests/motocross-heading-guard.test.ts ^[[2m(^[[22m^[[2m6 tests^[[22m^[[2m)^[[22m^[[33m 17341^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:31.3747854Z    ^[[33m^[[2m✓^[[22m^[[39m heading guard of the off-road riders^[[2m > ^[[22mreleases a cautioned turn-one queue with stadium event ^[[33m 6382^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:31.3748497Z    ^[[33m^[[2m✓^[[22m^[[39m heading guard of the off-road riders^[[2m > ^[[22mreleases a cautioned turn-one queue with twelve MX450s ^[[33m 5473^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:31.3749155Z    ^[[33m^[[2m✓^[[22m^[[39m heading guard of the off-road riders^[[2m > ^[[22mreleases a cautioned turn-one queue with wet mixed grid ^[[33m 5483^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:32.4323207Z  ^[[32m✓^[[39m tests/road-bike-intent-capacity.test.ts ^[[2m(^[[22m^[[2m27 tests^[[22m^[[2m)^[[22m^[[33m 864^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:34.3786962Z  ^[[32m✓^[[39m tests/scenery-cube-camera.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[33m 1092^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:34.3788180Z    ^[[33m^[[2m✓^[[22m^[[39m real cubemap cameras in the production scenery callbacks^[[2m > ^[[22mvegetation draws all six signed cube lenses without changing main-view LOD or resources ^[[33m 506^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:34.3789136Z    ^[[33m^[[2m✓^[[22m^[[39m real cubemap cameras in the production scenery callbacks^[[2m > ^[[22mquarry draws all six signed cube lenses without changing main-view LOD or resources ^[[33m 583^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:35.5050449Z  ^[[32m✓^[[39m tests/gp-race-control.test.ts ^[[2m(^[[22m^[[2m8 tests^[[22m^[[2m)^[[22m^[[33m 448^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:36.2420128Z  ^[[32m✓^[[39m tests/engine-frozen-thermal-signature.test.ts ^[[2m(^[[22m^[[2m8 tests^[[22m^[[2m)^[[22m^[[32m 117^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:36.9103614Z  ^[[32m✓^[[39m tests/audio-rig-scenarios.test.ts ^[[2m(^[[22m^[[2m6 tests^[[22m^[[2m)^[[22m^[[33m 444^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:36.9104322Z    ^[[33m^[[2m✓^[[22m^[[39m audio rig scenarios^[[2m > ^[[22mkeeps every engine plan inside the rev range, in a real gear, with revs falling on each upshift ^[[33m 382^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:37.5849002Z  ^[[32m✓^[[39m tests/engine-raf-witness.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 3^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:39.0176369Z  ^[[32m✓^[[39m tests/motocross-dab-ground.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[33m 696^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:39.0177144Z    ^[[33m^[[2m✓^[[22m^[[39m motocross boot on presented dirt^[[2m > ^[[22mreturns the displayed triangle under the boot at valley-ridge-mx ^[[33m 503^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:39.2048249Z  ^[[32m✓^[[39m tests/motocross-contact-impulse.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 14^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:43.2818730Z  ^[[32m✓^[[39m tests/gp-crowd-atlas.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[33m 3343^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:43.2819784Z    ^[[33m^[[2m✓^[[22m^[[39m GP far spectator sculpts^[[2m > ^[[22mbakes every authored silhouette, garment and unit normal into adjacent, padded views ^[[33m 3240^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:44.1793169Z  ^[[32m✓^[[39m tests/powertrain.test.ts ^[[2m(^[[22m^[[2m6 tests^[[22m^[[2m)^[[22m^[[32m 211^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:44.3777859Z  ^[[32m✓^[[39m tests/gp-contact-momentum.test.ts ^[[2m(^[[22m^[[2m5 tests^[[22m^[[2m)^[[22m^[[32m 11^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:44.6252862Z  ^[[32m✓^[[39m tests/telemetry-plots.test.ts ^[[2m(^[[22m^[[2m13 tests^[[22m^[[2m)^[[22m^[[32m 40^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:45.3861014Z  ^[[32m✓^[[39m tests/crowd-flags.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 85^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:47.4957954Z  ^[[32m✓^[[39m tests/open-world-static-height.test.ts ^[[2m(^[[22m^[[2m6 tests^[[22m^[[2m)^[[22m^[[33m 1354^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:47.4958701Z    ^[[33m^[[2m✓^[[22m^[[39m finite-height Festival static contacts^[[2m > ^[[22mkeeps the real trunk collision at ground level ^[[33m 637^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:49.5007264Z  ^[[32m✓^[[39m tests/festival-airfield.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[33m 1174^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:07:49.5007953Z    ^[[33m^[[2m✓^[[22m^[[39m mounts red and green in opposite directions at the same flush threshold sockets ^[[33m 1152^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:29.4378929Z  ^[[32m✓^[[39m tests/endurance-mode.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[33m 39238^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:29.4379589Z    ^[[33m^[[2m✓^[[22m^[[39m endurance: long race with the mandatory stop rule^[[2m > ^[[22mpenalises a finish without the stop ^[[33m 3665^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:29.4380317Z    ^[[33m^[[2m✓^[[22m^[[39m endurance: long race with the mandatory stop rule^[[2m > ^[[22mruns a full endurance race: every car stops once onto a second dry compound ^[[33m 35509^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:30.1980253Z  ^[[32m✓^[[39m tests/cloud-shadow.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 50^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:30.8691485Z  ^[[32m✓^[[39m tests/phase27g-media.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 58^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:31.1639949Z  ^[[32m✓^[[39m tests/gp-radial-caliper.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 98^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:32.1259093Z  ^[[32m✓^[[39m tests/motocross-rider-recovery.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 270^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:33.1247053Z  ^[[32m✓^[[39m tests/gp-road-air.test.ts ^[[2m(^[[22m^[[2m5 tests^[[22m^[[2m)^[[22m^[[32m 235^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:37.4556744Z  ^[[32m✓^[[39m tests/snapshot-header-contract.test.ts ^[[2m(^[[22m^[[2m16 tests^[[22m^[[2m)^[[22m^[[33m 3590^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:37.4557867Z    ^[[33m^[[2m✓^[[22m^[[39m snapshot header weather contract^[[2m > ^[[22mclear^[[2m > ^[[22mcircuit Simulation writes the preset ambient from the first frame and while it runs ^[[33m 414^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:37.4559573Z    ^[[33m^[[2m✓^[[22m^[[39m snapshot header weather contract^[[2m > ^[[22mclear^[[2m > ^[[22mfestival OpenWorldSimulation writes the preset ambient from the first frame and while it runs ^[[33m 707^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:38.1869507Z  ^[[32m✓^[[39m tests/suspension-link-forces.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 75^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:39.7231041Z  ^[[32m✓^[[39m tests/formula-sidepod.test.ts ^[[2m(^[[22m^[[2m7 tests^[[22m^[[2m)^[[22m^[[33m 726^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:39.7234307Z    ^[[33m^[[2m✓^[[22m^[[39m binds each feeder car’s actual paint to the venue probe and releases it on a replay cut ^[[33m 398^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:45.5419841Z  ^[[32m✓^[[39m tests/vehicle-definitions.test.ts ^[[2m(^[[22m^[[2m5 tests^[[22m^[[2m)^[[22m^[[33m 5098^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:45.5420563Z    ^[[33m^[[2m✓^[[22m^[[39m WP08 per-entry vehicle definitions^[[2m > ^[[22mraces a mixed field whose identities survive into snapshots ^[[33m 5093^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:46.4812514Z  ^[[32m✓^[[39m tests/photoreal-night.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 117^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:47.3313903Z  ^[[32m✓^[[39m tests/motocross-automatic-shift.test.ts ^[[2m(^[[22m^[[2m8 tests^[[22m^[[2m)^[[22m^[[32m 148^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:47.5303871Z  ^[[32m✓^[[39m tests/gp-steering-inverse.test.ts ^[[2m(^[[22m^[[2m10 tests^[[22m^[[2m)^[[22m^[[32m 9^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:51.6272207Z  ^[[32m✓^[[39m tests/motocross-grass-tufts.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[33m 3231^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:51.6274379Z    ^[[33m^[[2m✓^[[22m^[[39m MX close-cropped shoulder turf^[[2m > ^[[22mroots every tuft on the rendered terrain beside, never inside, the riding lanes ^[[33m 2792^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:51.6275618Z    ^[[33m^[[2m✓^[[22m^[[39m MX close-cropped shoulder turf^[[2m > ^[[22mleaves the indoor arena without outdoor turf ^[[33m 436^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:53.1761246Z  ^[[32m✓^[[39m tests/festival-quay-warehouse.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[33m 800^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:53.1787068Z    ^[[33m^[[2m✓^[[22m^[[39m seats the Harbour Front net loft off the live road without displacing a frontage ^[[33m 749^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:55.1220654Z  ^[[32m✓^[[39m tests/festival-town-lamp-lod.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[33m 1214^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:55.1221296Z    ^[[33m^[[2m✓^[[22m^[[39m selects streetlamp detail from the live road scene without moving the light pool ^[[33m 1204^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:55.8576118Z  ^[[32m✓^[[39m tests/vehicle-footprints.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 7^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:57.2090175Z  ^[[32m✓^[[39m tests/clutch.test.ts ^[[2m(^[[22m^[[2m7 tests^[[22m^[[2m)^[[22m^[[33m 651^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:57.2117460Z    ^[[33m^[[2m✓^[[22m^[[39m a real car can free-rev with its clutch open, then launch without a velocity override ^[[33m 450^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:57.8457428Z  ^[[32m✓^[[39m tests/audio.test.ts ^[[2m(^[[22m^[[2m5 tests^[[22m^[[2m)^[[22m^[[32m 4^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:58.9403968Z  ^[[32m✓^[[39m tests/gp-track-drains.test.ts ^[[2m(^[[22m^[[2m5 tests^[[22m^[[2m)^[[22m^[[33m 358^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:08:59.1424257Z  ^[[32m✓^[[39m tests/delivery-status.test.ts ^[[2m(^[[22m^[[2m7 tests^[[22m^[[2m)^[[22m^[[32m 13^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:09:00.1499080Z  ^[[32m✓^[[39m tests/gp-broadcast-grid.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 229^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:09:00.5318688Z  ^[[32m✓^[[39m tests/driver.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 155^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:09:01.6475201Z  ^[[32m✓^[[39m tests/motocross-finish-line.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[33m 377^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:09:01.6485996Z    ^[[33m^[[2m✓^[[22m^[[39m places two readable finish faces at the valley-ridge-mx scoring loop with clear lanes under the span ^[[33m 331^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:09:02.3341746Z  ^[[32m✓^[[39m tests/gp-wet-finish-order.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 5^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:09:03.2279238Z  ^[[32m✓^[[39m tests/gt-body-construction.test.ts ^[[2m(^[[22m^[[2m6 tests^[[22m^[[2m)^[[22m^[[32m 103^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:09:03.4261156Z  ^[[32m✓^[[39m tests/car-brake-glow.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 3^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:09:43.9720388Z  ^[[32m✓^[[39m tests/secondary-stand-traversal.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[33m 39876^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:09:43.9721585Z    ^[[33m^[[2m✓^[[22m^[[39m A12 clear: visits all six stands with exact live, ordered production frames ^[[33m 12788^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:09:43.9722372Z    ^[[33m^[[2m✓^[[22m^[[39m A12 rain: visits all six stands with exact live, ordered production frames ^[[33m 26625^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:09:43.9723157Z    ^[[33m^[[2m✓^[[22m^[[39m A12 stops advancing when an asynchronous evidence sink rejects ^[[33m 394^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:09:44.8041953Z  ^[[32m✓^[[39m tests/motocross-hidden-transforms.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 5^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:09:45.5213775Z  ^[[32m✓^[[39m tests/photoreal-wet.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 3^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:09:45.7355879Z  ^[[32m✓^[[39m tests/stadium-seat.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 17^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:09:46.9295188Z  ^[[32m✓^[[39m tests/festival-paint-tessellation.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[33m 533^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:09:46.9295820Z    ^[[33m^[[2m✓^[[22m^[[39m preserves the painted footprint and deck clearance across every paved road class ^[[33m 532^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:09:47.1235878Z  ^[[32m✓^[[39m tests/terrain.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 19^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:09:47.4811126Z  ^[[32m✓^[[39m tests/bundle-budget.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 196^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:09:47.6556319Z  ^[[32m✓^[[39m tests/browser-backend.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 5^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:09:47.8530648Z  ^[[32m✓^[[39m tests/motocross-textile-structure.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 4^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:05.7074593Z  ^[[32m✓^[[39m tests/wet-night-traffic-start.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[33m 17187^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:05.7075695Z    ^[[33m^[[2m✓^[[22m^[[39m hosted wet-night traffic session^[[2m > ^[[22mfollows a wet car for long, observable stretches from the back of the grid ^[[33m 17185^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:08.2057663Z  ^[[32m✓^[[39m tests/venue-pit-data.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[33m 1818^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:08.2058385Z    ^[[33m^[[2m✓^[[22m^[[39m WP10 venue-owned pit and grid geometry^[[2m > ^[[22mdrives a full AI pit stop into a left-hand box and rejoins ^[[33m 1721^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:09.2951152Z  ^[[32m✓^[[39m tests/dusk-readability.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[33m 372^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:09.2951842Z    ^[[33m^[[2m✓^[[22m^[[39m shared dusk skylight balance^[[2m > ^[[22mlifts indirect readability without changing the key, camera exposure, sky or fog ^[[33m 370^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:12.8511944Z  ^[[32m✓^[[39m tests/gp-input-cadence.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[33m 2865^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:12.8512586Z    ^[[33m^[[2m✓^[[22m^[[39m replays GP wheel, rider and race snapshots identically at steady and uneven clock cadences ^[[33m 2864^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:13.0458942Z  ^[[32m✓^[[39m tests/secondary-stand-artifacts.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 7^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:13.2453491Z  ^[[32m✓^[[39m tests/motocross-wake.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 6^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:14.8337309Z  ^[[32m✓^[[39m tests/vehicle-rollover.test.ts ^[[2m(^[[22m^[[2m5 tests^[[22m^[[2m)^[[22m^[[33m 913^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:14.8337959Z    ^[[33m^[[2m✓^[[22m^[[39m rollover resistance^[[2m > ^[[22mslides rather than overturning at full lock (sport, runway) ^[[33m 394^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:15.5383273Z  ^[[32m✓^[[39m tests/festival-harbour-pennants.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 4^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:15.7705705Z  ^[[32m✓^[[39m tests/gp-terrace.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 25^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:16.5866531Z  ^[[32m✓^[[39m tests/pit-replay-selection.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 3^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:17.4627029Z  ^[[32m✓^[[39m tests/motocross-roost-budget.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 128^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:17.7336512Z  ^[[32m✓^[[39m tests/motocross-wheel-exposure.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 48^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:17.9551292Z  ^[[32m✓^[[39m tests/phase27g-seams.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[32m 24^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:19.6824205Z  ^[[32m✓^[[39m tests/formula-front-wing.test.ts ^[[2m(^[[22m^[[2m3 tests^[[22m^[[2m)^[[22m^[[33m 931^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:19.6824831Z    ^[[33m^[[2m✓^[[22m^[[39m retains a slotted, detachable fx26 front assembly through the three optical tiers ^[[33m 413^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:19.9267642Z  ^[[32m✓^[[39m tests/gp-steering-damper.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 16^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:20.1653974Z  ^[[32m✓^[[39m tests/gp-equipment-print.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 26^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:20.3354501Z  ^[[32m✓^[[39m tests/draw-ledger.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 3^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:21.0360533Z  ^[[32m✓^[[39m tests/engine-physics-adversarial.test.ts ^[[2m(^[[22m^[[2m13 tests^[[22m^[[2m)^[[22m^[[32m 4^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:21.2128785Z  ^[[32m✓^[[39m tests/pixel-difference.test.ts ^[[2m(^[[22m^[[2m6 tests^[[22m^[[2m)^[[22m^[[32m 5^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:21.4071753Z  ^[[32m✓^[[39m tests/specular-aa.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 3^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:21.6328320Z  ^[[32m✓^[[39m tests/solvane-finial-mount.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 21^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:22.4319982Z  ^[[32m✓^[[39m tests/sky-order.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 99^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:23.1340656Z  ^[[32m✓^[[39m tests/bindings-migration.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 5^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:23.3250739Z  ^[[32m✓^[[39m tests/rain-ring.test.ts ^[[2m(^[[22m^[[2m2 tests^[[22m^[[2m)^[[22m^[[32m 13^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:24.8100353Z  ^[[32m✓^[[39m tests/phase27c.test.ts ^[[2m(^[[22m^[[2m7 tests^[[22m^[[2m)^[[22m^[[33m 657^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:25.0011202Z  ^[[32m✓^[[39m tests/directive.test.ts ^[[2m(^[[22m^[[2m1 test^[[22m^[[2m)^[[22m^[[32m 5^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.2815127Z  ^[[32m✓^[[39m tests/venue-kit.test.ts ^[[2m(^[[22m^[[2m25 tests^[[22m^[[2m)^[[22m^[[33m 15074^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.2815739Z    ^[[33m^[[2m✓^[[22m^[[39m WP30 procedural venue kit^[[2m > ^[[22mdresses riviera from its CircuitDefinition ^[[33m 2661^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.2816310Z    ^[[33m^[[2m✓^[[22m^[[39m WP30 procedural venue kit^[[2m > ^[[22mdresses dockyard from its CircuitDefinition ^[[33m 2454^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.2816902Z    ^[[33m^[[2m✓^[[22m^[[39m WP30 procedural venue kit^[[2m > ^[[22mdresses alpine-pass from its CircuitDefinition ^[[33m 3785^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.2817464Z    ^[[33m^[[2m✓^[[22m^[[39m WP30 procedural venue kit^[[2m > ^[[22mdresses speedbowl from its CircuitDefinition ^[[33m 2218^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5550779Z  ^[[32m✓^[[39m tests/instruments.test.ts ^[[2m(^[[22m^[[2m4 tests^[[22m^[[2m)^[[22m^[[32m 12^[[2mms^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5793987Z 
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5795476Z ^[[31m⎯⎯⎯⎯⎯⎯⎯^[[39m^[[1m^[[41m Failed Tests 3 ^[[49m^[[22m^[[31m⎯⎯⎯⎯⎯⎯⎯^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5795873Z 
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5796985Z ^[[41m^[[1m FAIL ^[[22m^[[49m tests/texture-source-ownership.test.ts^[[2m > ^[[22mscene GPU handles and retained decoded image ownership^[[2m > ^[[22mkeeps real scanned-map clones usable through three production renderer teardowns
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5804490Z ^[[31m^[[1mTypeError^[[22m: Cannot read properties of undefined (reading 'dispose')^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5814094Z ^[[36m ^[[2m❯^[[22m src/rendering/renderer.ts:^[[2m3610:31^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5819977Z     ^[[90m3608| ^[[39m    const geometries = new Set<T.BufferGeometry>(),
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5820509Z     ^[[90m3609| ^[[39m      textures = new Set<T.Texture>();
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5820970Z     ^[[90m3610| ^[[39m    release(() => this.debris.dispose());
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5821414Z     ^[[90m   | ^[[39m                              ^[[31m^^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5821858Z     ^[[90m3611| ^[[39m    let materials = new Set<T.Material>();
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5822256Z     ^[[90m3612| ^[[39m    release(() => {
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5823179Z ^[[90m ^[[2m❯^[[22m release src/rendering/renderer.ts:^[[2m3531:9^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5823868Z ^[[90m ^[[2m❯^[[22m RacingRenderer.dispose src/rendering/renderer.ts:^[[2m3610:5^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5834349Z ^[[90m ^[[2m❯^[[22m tests/texture-source-ownership.test.ts:^[[2m113:16^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5834842Z 
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5835452Z ^[[31m^[[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5835699Z 
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5836769Z ^[[41m^[[1m FAIL ^[[22m^[[49m tests/texture-source-ownership.test.ts^[[2m > ^[[22mscene GPU handles and retained decoded image ownership^[[2m > ^[[22mcloses exclusive bitmap storage once while releasing every aliased texture handle
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5837925Z ^[[31m^[[1mTypeError^[[22m: Cannot read properties of undefined (reading 'dispose')^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5838587Z ^[[36m ^[[2m❯^[[22m src/rendering/renderer.ts:^[[2m3610:31^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5847608Z     ^[[90m3608| ^[[39m    const geometries = new Set<T.BufferGeometry>(),
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5848304Z     ^[[90m3609| ^[[39m      textures = new Set<T.Texture>();
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5848944Z     ^[[90m3610| ^[[39m    release(() => this.debris.dispose());
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5849529Z     ^[[90m   | ^[[39m                              ^[[31m^^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5850097Z     ^[[90m3611| ^[[39m    let materials = new Set<T.Material>();
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5850604Z     ^[[90m3612| ^[[39m    release(() => {
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5851252Z ^[[90m ^[[2m❯^[[22m release src/rendering/renderer.ts:^[[2m3531:9^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5852003Z ^[[90m ^[[2m❯^[[22m RacingRenderer.dispose src/rendering/renderer.ts:^[[2m3610:5^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5852785Z ^[[90m ^[[2m❯^[[22m tests/texture-source-ownership.test.ts:^[[2m170:14^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5853423Z 
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5853825Z ^[[31m^[[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5854163Z 
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5855051Z ^[[41m^[[1m FAIL ^[[22m^[[49m tests/vehicle-catalogue.test.ts^[[2m > ^[[22mWP30 destination catalogue^[[2m > ^[[22mrecords every machine inside its design bands at both timesteps
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5856460Z ^[[31m^[[1mAssertionError^[[22m: gpr1 calibration is stale: run npm run test:vehicles: expected 'eca1c71a' to be '5f121c00' // Object.is equality^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5857103Z 
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5857429Z Expected: ^[[32m"5f121c00"^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5857905Z Received: ^[[31m"eca1c71a"^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5858482Z 
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5858940Z ^[[36m ^[[2m❯^[[22m tests/vehicle-catalogue.test.ts:^[[2m109:83^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5915484Z     ^[[90m107| ^[[39m      ^[[35mconst^[[39m entry ^[[33m=^[[39m report^[[33m.^[[39mvehicles[id]^[[33m;^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5944737Z     ^[[90m108| ^[[39m      expect(entry, `${id} missing from docs/vehicle-calibration.json`…
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5945650Z     ^[[90m109| ^[[39m      expect(entry.hash, `${id} calibration is stale: run npm run test…
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5946365Z     ^[[90m   | ^[[39m                                                                                  ^[[31m^^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5947037Z     ^[[90m110| ^[[39m        ^[[34mvehicleHash^[[39m(^[[33mVEHICLES^[[39m[id])^[[33m,^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5947526Z     ^[[90m111| ^[[39m      )^[[33m;^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5947746Z 
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5948557Z ^[[31m^[[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯^[[22m^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5948814Z 
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5948952Z 
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.5974255Z ^[[2m Test Files ^[[22m ^[[1m^[[31m2 failed^[[39m^[[22m^[[2m | ^[[22m^[[1m^[[32m259 passed^[[39m^[[22m^[[90m (261)^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.6014487Z ^[[2m      Tests ^[[22m ^[[1m^[[31m3 failed^[[39m^[[22m^[[2m | ^[[22m^[[1m^[[32m2840 passed^[[39m^[[22m^[[90m (2843)^[[39m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.6015322Z ^[[2m   Start at ^[[22m 20:00:09
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.6016239Z ^[[2m   Duration ^[[22m 632.41s^[[2m (transform 7.84s, setup 0ms, collect 129.20s, tests 462.12s, environment 42ms, prepare 13.46s)^[[22m
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.6016801Z 
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:41.6135825Z JSON report written to /home/runner/work/_temp/unit-1.json
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:42.3849433Z (node:2208) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:42.3849948Z (Use `node --trace-warnings ...` to show where the warning was created)
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:42.4010201Z ##[error]Process completed with exit code 1.
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:42.4072442Z ##[group]Run actions/upload-artifact@v4
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:42.4072638Z with:
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:42.4072771Z   name: unit-validation-1-of-4
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:42.4073243Z   path: /home/runner/work/_temp/unit-1.json
 unit-tests (1)	UNKNOWN STEP	/home/runner/work/_temp/unit-1.log
 unit-tests (1)	UNKNOWN STEP	
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.1303966Z   retention-days: 7
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.1304252Z   if-no-files-found: error
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.1304519Z   compression-level: 6
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.1304764Z   overwrite: false
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.1305075Z   include-hidden-files: false
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.1305320Z ##[endgroup]
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.2723633Z (node:7917) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.2725094Z (Use `node --trace-deprecation ...` to show where the warning was created)
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.2786487Z Multiple search paths detected. Calculating the least common ancestor of all paths
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.2797440Z The least common ancestor is /home/runner/work/_temp. This will be the root directory of the artifact
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.2798550Z With the provided path, there will be 2 files uploaded
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.2807002Z Artifact name is valid!
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.2808960Z Root directory input is valid!
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.5615547Z Beginning upload of artifact content to blob storage
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.5919106Z (node:7917) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.8433825Z Uploaded bytes 150262
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.8920036Z Finished uploading artifact content to blob storage!
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.8921269Z SHA256 digest of uploaded artifact zip is 27ee13f7740412313ab7f56d6186927242b981f31265f8ee54ff8ebb421755b5
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:08.8922087Z Finalizing artifact upload
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:09.2295208Z Artifact unit-validation-1-of-4.zip successfully finalized. Artifact ID 16631974325
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:09.2296112Z Artifact unit-validation-1-of-4 has been successfully uploaded! Final size is 150262 bytes. Artifact ID is 16631974325
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:09.2299602Z Artifact download URL: https://github.com/cheshmakzanoon-ops/Experiment-3/actions/runs/49009476332/artifacts/16631974325
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:09.2481867Z Post job cleanup.
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:09.3169142Z [command]/usr/bin/git version
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:09.3194909Z git version 2.56.1
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:09.3221482Z Temporarily overriding HOME='/home/runner/work/_temp/8efb3259-7b94-407e-ac75-1fa6691c03d7' before making global git config changes
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:09.3223062Z Adding repository directory to the temporary git global config as a safe directory
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:09.3224278Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Experiment-3/Experiment-3
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:09.3252566Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:09.3277808Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:09.3478689Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:09.3509093Z http.https://github.com/.extraheader
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:09.3518054Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:09.3547268Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:09.3729732Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:09.3756322Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:09.4064497Z Cleaning up orphan processes
-unit-tests (1)	UNKNOWN STEP	2026-12-12T18:39:09.4434422Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:42.4073488Z   retention-days: 7
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:42.4073623Z   if-no-files-found: error
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:42.4073773Z   compression-level: 6
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:42.4073911Z   overwrite: false
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:42.4074048Z   include-hidden-files: false
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:42.4074200Z ##[endgroup]
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:42.5334240Z (node:8047) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:42.5334777Z (Use `node --trace-deprecation ...` to show where the warning was created)
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:42.5395142Z Multiple search paths detected. Calculating the least common ancestor of all paths
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:42.5396012Z The least common ancestor is /home/runner/work/_temp. This will be the root directory of the artifact
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:42.5396367Z With the provided path, there will be 2 files uploaded
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:42.5396683Z Artifact name is valid!
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:42.5396858Z Root directory input is valid!
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:42.8172668Z Beginning upload of artifact content to blob storage
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:42.8462517Z (node:8047) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:43.0572912Z Uploaded bytes 152585
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:43.0952898Z Finished uploading artifact content to blob storage!
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:43.0953833Z SHA256 digest of uploaded artifact zip is 02d579b08ae6debed1f9e79bd258164c2398cd645d677688a7be348e9bc75a70
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:43.0954439Z Finalizing artifact upload
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:43.4328387Z Artifact unit-validation-1-of-4.zip successfully finalized. Artifact ID 16636850752
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:43.4328992Z Artifact unit-validation-1-of-4 has been successfully uploaded! Final size is 152585 bytes. Artifact ID is 16636850752
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:43.4334784Z Artifact download URL: https://github.com/cheshmakzanoon-ops/Experiment-3/actions/runs/49018106296/artifacts/16636850752
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:43.4533872Z Post job cleanup.
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:43.5219607Z [command]/usr/bin/git version
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:43.5260362Z git version 2.56.1
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:43.5290792Z Temporarily overriding HOME='/home/runner/work/_temp/66830195-044d-4c2e-b9ef-44dadac5687d' before making global git config changes
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:43.5291637Z Adding repository directory to the temporary git global config as a safe directory
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:43.5296315Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Experiment-3/Experiment-3
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:43.5340134Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:43.5379574Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:43.5650278Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:43.5686725Z http.https://github.com/.extraheader
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:43.5695719Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:43.5746959Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:43.6043855Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:43.6089831Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:43.6468962Z Cleaning up orphan processes
+unit-tests (1)	UNKNOWN STEP	2026-12-12T20:10:43.6755204Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
